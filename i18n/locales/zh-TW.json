@@ -422,6 +422,7 @@
   "iscn_form.epub": "EPUB",
   "iscn_form.filename": "檔案名稱",
   "iscn_form.from_store_data": "已從書店資料帶入，儲存後寫上鏈",
+  "iscn_form.genre_ai_suggested": "AI 建議",
   "iscn_form.genre_none": "不指定",
   "iscn_form.image": "圖片",
   "iscn_form.license": "授權",
