@@ -445,6 +445,7 @@
   "iscn_form.update_content_fingerprint": "更新內容指紋",
   "iscn_form.upload_files": "上傳文本",
   "iscn_form.url": "網址",
+  "iscn_form.use_chain_genre": "改用鏈上分類：{genre}",
   "iscn_form.use_store_genre": "使用書店分類：{genre}",
   "iscn_form.use_store_value": "使用書店資料：{value}",
   "iscn_form.use_suggested_genre": "使用建議分類：{genre}",

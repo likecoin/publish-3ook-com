@@ -38,12 +38,12 @@ test('an empty chain genre is filled from the store', () => {
   assert.deepEqual(conflicts, [])
 })
 
-test('a differing chain genre is a conflict, never staged', () => {
+test('a differing chain genre is staged and still offered as a conflict', () => {
   const { staged, conflicts } = drift({
     listing: { genre: 'Poetry' },
     formData: { genre: 'Fiction' },
   })
-  assert.equal(staged.genre, undefined)
+  assert.equal(staged.genre, 'Poetry')
   assert.deepEqual(conflicts, [{ field: 'genre', storeValue: 'Poetry' }])
 })
 
@@ -52,6 +52,12 @@ test('a matching genre is neither staged nor flagged', () => {
     listing: { genre: 'Poetry' },
     formData: { genre: 'Poetry' },
   })
+  assert.deepEqual(staged, {})
+  assert.deepEqual(conflicts, [])
+})
+
+test('an empty store genre leaves the chain genre alone', () => {
+  const { staged, conflicts } = drift({ formData: { genre: 'Fiction' } })
   assert.deepEqual(staged, {})
   assert.deepEqual(conflicts, [])
 })

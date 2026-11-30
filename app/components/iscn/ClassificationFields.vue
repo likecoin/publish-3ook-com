@@ -47,11 +47,19 @@
           :label="$t('iscn_form.use_suggested_genre', { genre: suggestedGenreLabel })"
           @click="applySuggestedGenre"
         />
-        <!-- The store holds a different genre from the chain. Offered rather
-             than filled in: overwriting a category the author did pick with one
-             only as fresh as the last store refresh is theirs to decide. -->
+        <!-- A store genre filled in over the chain's is still the author's call,
+             so each side offers a way to the other. -->
         <UButton
-          v-if="storeGenreConflictLabel"
+          v-if="storeReplacedGenre"
+          class="mt-2"
+          size="xs"
+          variant="soft"
+          icon="i-heroicons-arrow-uturn-left"
+          :label="$t('iscn_form.use_chain_genre', { genre: getGenreLabel(storeReplacedGenre) })"
+          @click="emit('revertStoreValue', 'genre')"
+        />
+        <UButton
+          v-else-if="storeGenreConflictLabel"
           class="mt-2"
           size="xs"
           variant="soft"
@@ -114,6 +122,7 @@ const {
   descriptionFull = '',
   storeSourcedFields = [],
   storeConflicts = [],
+  storeReplacedGenre = '',
 } = defineProps<{
   prefilledFields?: ISCNPrefillableField[]
   contentExcerpt?: string
@@ -124,9 +133,14 @@ const {
   // Genre and keywords only; the identity and identifier groups take the other drift fields.
   storeSourcedFields?: StoreMetadataDriftField[]
   storeConflicts?: StoreMetadataConflict[]
+  // The chain genre a staged store genre replaced, while the form still holds the store's.
+  storeReplacedGenre?: string
 }>()
 
-const emit = defineEmits<{ applyStoreValue: [field: StoreMetadataDriftField] }>()
+const emit = defineEmits<{
+  applyStoreValue: [field: StoreMetadataDriftField]
+  revertStoreValue: [field: StoreMetadataDriftField]
+}>()
 
 const formData = defineModel<ISCNFormData>({ required: true })
 
@@ -151,8 +165,7 @@ function getGenreLabel(genre: string) {
   return bookCategoryOptions.find(option => option.value === genre)?.label || genre
 }
 
-// Only set while the store's genre differs from the chain's; the button it
-// renders is the only way that value is ever applied.
+// Only set while the form holds a genre other than the store's.
 const storeGenreConflictLabel = computed(() => {
   const conflict = storeConflicts.find(entry => entry.field === 'genre')
   return conflict ? getGenreLabel(conflict.storeValue) : ''
