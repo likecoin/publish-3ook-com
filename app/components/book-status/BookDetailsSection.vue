@@ -74,7 +74,9 @@
         :guard-unsaved-changes="false"
         :store-sourced-fields="storeSourcedFields"
         :store-conflicts="storeConflicts"
+        :store-replaced-genre="storeReplacedGenre"
         @apply-store-value="applyStoreValue"
+        @revert-store-value="revertStoreValue"
       />
 
       <BookTableOfContentsField v-model="tableOfContents" />
@@ -219,6 +221,22 @@ function writeFormField(field: StoreMetadataDriftField, value: string | string[]
 function applyStoreValue(field: StoreMetadataDriftField) {
   const conflict = storeConflicts.value.find(entry => entry.field === field)
   if (conflict) { stageStoreValue(field, conflict.storeValue) }
+}
+
+// Read from the snapshot, not the staging baseline: applying a store value
+// over an unsaved edit records that edit there, and it is not the chain's.
+const savedFormData = computed(() => (
+  chainFormSnapshot.value ? JSON.parse(chainFormSnapshot.value) as ISCNFormData : null
+))
+
+const storeReplacedGenre = computed(() => (
+  storeSourcedFields.value.includes('genre') ? savedFormData.value?.genre || '' : ''
+))
+
+// The chain's value back under one staged field. That leaves a conflict behind,
+// so the store's value stays on offer.
+function revertStoreValue(field: StoreMetadataDriftField) {
+  writeFormField(field, savedFormData.value?.[field])
 }
 
 // Puts the chain values back under every field still holding a staged one.

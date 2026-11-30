@@ -35,8 +35,8 @@ export interface StoreMetadataDrift {
   // Values to write into the form after its baseline snapshot, so they land in
   // the pending-changes ledger and the author's next save carries them on chain.
   staged: Partial<Pick<ISCNFormData, StoreMetadataDriftField>>
-  // Where the store disagrees rather than adds. Never staged: the store copy is
-  // only as fresh as its last refresh, so overwriting a chain value the author
+  // Where the store disagrees rather than adds. Not staged, genre aside: the store copy
+  // is only as fresh as its last refresh, so overwriting a chain value the author
   // did set could push a stale one back on chain. They apply these by hand.
   conflicts: StoreMetadataConflict[]
 }
@@ -76,6 +76,8 @@ const TEXT_FIELD_RULES: Record<StoreMetadataTextField, {
  * - union — keywords → chain ∪ store, capped, chain's own order and casing kept
  * - conflict — both set and different → offered, not staged
  * Values are compared normalized, so formatting alone is never a conflict.
+ * A differing genre is both staged and offered: moderators set it on purpose,
+ * so it goes on chain unless the author picks theirs back.
  */
 export function getStoreMetadataDrift({
   listing,
@@ -108,13 +110,9 @@ export function getStoreMetadataDrift({
   const chainGenre = (formData.genre || '').trim()
   // An off-vocabulary genre would render as a blank USelectMenu and write a
   // category nothing recognises, so it is not offered at all.
-  if (storeGenre && genreVocabulary.includes(storeGenre)) {
-    if (!chainGenre) {
-      staged.genre = storeGenre
-    }
-    else if (chainGenre !== storeGenre) {
-      conflicts.push({ field: 'genre', storeValue: storeGenre })
-    }
+  if (storeGenre && genreVocabulary.includes(storeGenre) && storeGenre !== chainGenre) {
+    staged.genre = storeGenre
+    if (chainGenre) { conflicts.push({ field: 'genre', storeValue: storeGenre }) }
   }
 
   // The same merge the AI suggestion runs, so a keyword arriving from the store
