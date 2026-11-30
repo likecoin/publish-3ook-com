@@ -411,6 +411,7 @@
   "iscn_form.epub": "EPUB",
   "iscn_form.filename": "Filename",
   "iscn_form.from_store_data": "Filled in from the store — saving writes it on chain",
+  "iscn_form.genre_ai_suggested": "AI suggested",
   "iscn_form.genre_none": "Unspecified",
   "iscn_form.image": "Image",
   "iscn_form.license": "License",

@@ -8,6 +8,7 @@
       <UFormField
         :label="$t('form.genre')"
         class="w-fit shrink-0"
+        :hint="isGenreAiApplied ? $t('iscn_form.genre_ai_suggested') : undefined"
         :help="storeHint('genre')"
       >
         <!-- Filtering is over the translated label, which is what the author
@@ -17,6 +18,7 @@
           value-key="value"
           :items="bookCategoryOptions"
           :placeholder="$t('iscn_form.select_genre')"
+          :loading="isSuggesting"
           :search-input="{ placeholder: $t('iscn_form.search_genre') }"
           :ui="{ content: 'w-fit min-w-(--reka-combobox-trigger-width)' }"
         />
@@ -197,6 +199,10 @@ const { isSuggesting, suggestBookMetadata } = useBookMetadataSuggest()
 // the chip renders only while it differs from the author's pick, so it is
 // applied via explicit click, never silently.
 const suggestedGenre = ref('')
+// Marks the pick as the AI's, as the bulk upload table does, until the author picks another.
+const aiAppliedGenre = ref('')
+const isGenreAiApplied = computed(() =>
+  !!aiAppliedGenre.value && aiAppliedGenre.value === formData.value.genre)
 
 const effectiveDescription = computed(() =>
   descriptionFull || formData.value.description)
@@ -284,6 +290,7 @@ async function suggestMetadata(trigger: 'auto' | 'manual') {
     if (!isGenreValid) { return }
     if (isGenreAutoApplied) {
       formData.value.genre = result.genre
+      aiAppliedGenre.value = result.genre
     }
     else {
       suggestedGenre.value = result.genre
@@ -304,5 +311,6 @@ async function suggestMetadata(trigger: 'auto' | 'manual') {
 function applySuggestedGenre() {
   useLogEvent('book_metadata_suggest_genre_applied', { genre: suggestedGenre.value })
   formData.value.genre = suggestedGenre.value
+  aiAppliedGenre.value = suggestedGenre.value
 }
 </script>
