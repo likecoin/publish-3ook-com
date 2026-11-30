@@ -96,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import { watchDebounced } from '@vueuse/core'
 import type { ISCNFormData } from '~/types'
 import type { ISCNPrefillableField } from '~/types/iscn'
 import { buildGenreSuggestPayload } from '~/utils/genreSuggestPayload'
@@ -163,6 +164,8 @@ const genreModel = computed({
   get: () => formData.value.genre || GENRE_NONE_VALUE,
   set: (value: string) => {
     formData.value.genre = value === GENRE_NONE_VALUE ? '' : value
+    // 不指定 is stored as an empty genre too, so it has to be told apart here.
+    shouldAutoSuggest.value = false
   },
 })
 
@@ -204,9 +207,42 @@ const canSuggestMetadata = computed(() => {
 
 const suggestedGenreLabel = computed(() => getGenreLabel(suggestedGenre.value))
 
-async function handleSuggestMetadata() {
+// Set by the wizard for a book being published, and cleared once the author picks
+// a category or a request settles, so a remount never asks again.
+const shouldAutoSuggest = defineModel<boolean>('autoSuggest', { default: false })
+
+// A result arriving after the author left the step must not change a form
+// they have reviewed, or one a publish is already reading.
+let isDisposed = false
+onScopeDispose(() => { isDisposed = true })
+
+function tryAutoSuggest() {
+  if (isDisposed || !shouldAutoSuggest.value || isSuggesting.value) { return }
+  if (formData.value.genre) {
+    shouldAutoSuggest.value = false
+    return
+  }
+  if (!canSuggestMetadata.value) { return }
+  suggestMetadata('auto')
+}
+
+tryAutoSuggest()
+// A file without a title or description waits for the author to stop typing them,
+// so the suggestion is not made from a half-written description.
+watchDebounced(
+  [() => formData.value.title, effectiveDescription],
+  tryAutoSuggest,
+  { debounce: 2000 },
+)
+
+function handleSuggestMetadata() {
   if (isSuggesting.value) { return }
   useLogEvent('book_metadata_suggest_click')
+  shouldAutoSuggest.value = false
+  suggestMetadata('manual')
+}
+
+async function suggestMetadata(trigger: 'auto' | 'manual') {
   try {
     const result = await suggestBookMetadata({
       ...buildGenreSuggestPayload(
@@ -219,6 +255,7 @@ async function handleSuggestMetadata() {
       ),
       existingKeywords: formData.value.tags,
     })
+    if (isDisposed) { return }
 
     // The same merge the bookstore-drift staging runs: keywords the author did
     // not type are appended, deduped and capped, never replacing theirs.
@@ -230,13 +267,19 @@ async function handleSuggestMetadata() {
 
     // Guards against cross-repo drift of the duplicated category list.
     const isGenreValid = BOOK_CATEGORY_VALUES.includes(result.genre)
+    // An automatic request whose flag was cleared mid-flight met the author's own pick.
+    const hasAuthorPickedGenre = (
+      !!formData.value.genre
+      || (trigger === 'auto' && !shouldAutoSuggest.value)
+    )
     // Logged before the early return below so a rejected genre still counts as
     // a suggestion; an empty genre with keywords is a partial success, not none.
-    const isGenreAutoApplied = isGenreValid && !formData.value.genre
+    const isGenreAutoApplied = isGenreValid && !hasAuthorPickedGenre
     useLogEvent('book_metadata_suggest_success', {
       keywords_added: mergedTags.length - existingTags.length,
       suggested_genre: isGenreValid ? result.genre : '',
       is_genre_auto_applied: isGenreAutoApplied,
+      trigger,
     })
     if (!isGenreValid) { return }
     if (isGenreAutoApplied) {
@@ -247,8 +290,14 @@ async function handleSuggestMetadata() {
     }
   }
   catch (error) {
-    useLogEvent('book_metadata_suggest_failed', { error: (error as Error)?.message })
-    showErrorToast($t('iscn_form.ai_suggest_failed'))
+    if (isDisposed) { return }
+    useLogEvent('book_metadata_suggest_failed', { error: (error as Error)?.message, trigger })
+    // The author did not ask for this one; the button is still there to retry.
+    if (trigger === 'manual') { showErrorToast($t('iscn_form.ai_suggest_failed')) }
+  }
+  finally {
+    // Still set when the author left mid-request, so the next visit asks again.
+    if (trigger === 'auto' && !isDisposed) { shouldAutoSuggest.value = false }
   }
 }
 
