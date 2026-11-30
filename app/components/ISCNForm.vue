@@ -25,7 +25,9 @@
       :description-full="descriptionFull"
       :store-sourced-fields="storeSourcedFields"
       :store-conflicts="storeConflicts"
+      :store-replaced-genre="storeReplacedGenre"
       @apply-store-value="(field: StoreMetadataDriftField) => emit('applyStoreValue', field)"
+      @revert-store-value="(field: StoreMetadataDriftField) => emit('revertStoreValue', field)"
     />
 
     <IscnIdentifierFields
@@ -96,6 +98,7 @@ const props = withDefaults(defineProps<{
   // in the wizard: a book being published has no listing to differ from.
   storeSourcedFields?: StoreMetadataDriftField[]
   storeConflicts?: StoreMetadataConflict[]
+  storeReplacedGenre?: string
 }>(), {
   guardUnsavedChanges: true,
   contentExcerpt: '',
@@ -103,9 +106,13 @@ const props = withDefaults(defineProps<{
   prefilledFields: () => [],
   storeSourcedFields: () => [],
   storeConflicts: () => [],
+  storeReplacedGenre: '',
 })
 
-const emit = defineEmits<{ applyStoreValue: [field: StoreMetadataDriftField] }>()
+const emit = defineEmits<{
+  applyStoreValue: [field: StoreMetadataDriftField]
+  revertStoreValue: [field: StoreMetadataDriftField]
+}>()
 
 const formData = defineModel<ISCNFormData>({ required: true })
 
