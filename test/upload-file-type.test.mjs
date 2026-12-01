@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 const { normalizeUploadFileType } = await import('../app/utils/uploadFileType.ts')
-const { UPLOADABLE_FILE_TYPE_BY_EXTENSION, UPLOADABLE_FILE_TYPES }
+const { UPLOAD_ACCEPT_ATTRIBUTE, UPLOADABLE_FILE_TYPE_BY_EXTENSION, UPLOADABLE_FILE_TYPES }
   = await import('../app/constant/index.ts')
 
 const typeOf = (name, type) => normalizeUploadFileType(new File(['x'], name, { type })).type
@@ -52,4 +52,11 @@ test('covers every uploadable type by extension', () => {
     new Set(UPLOADABLE_FILE_TYPE_BY_EXTENSION.values()),
     new Set(UPLOADABLE_FILE_TYPES),
   )
+})
+
+test('offers both types and extensions in the picker', () => {
+  const accepted = UPLOAD_ACCEPT_ATTRIBUTE.split(',')
+  assert.ok(UPLOADABLE_FILE_TYPES.every(type => accepted.includes(type)))
+  assert.ok(accepted.includes('.epub'))
+  assert.ok(accepted.includes('.pdf'))
 })
