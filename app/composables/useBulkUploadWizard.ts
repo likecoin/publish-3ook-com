@@ -13,6 +13,7 @@ import {
 } from '~/utils/bulk-upload'
 import { loadBulkUploadSession, restoreBooksFromSession } from '~/utils/bulkUploadSession'
 import type { DraftFileRequest } from '~/utils/draftFiles'
+import { normalizeUploadFileType } from '~/utils/uploadFileType'
 import { UPLOADABLE_FILE_TYPES } from '~/constant'
 
 // The three file slots a book can carry. Named once so persisting, restoring
@@ -268,7 +269,7 @@ export function useBulkUploadWizard() {
     const target = event.target as HTMLInputElement
     const files: File[] = []
     const unsupported: File[] = []
-    for (const file of Array.from(target.files || [])) {
+    for (const file of Array.from(target.files || [], normalizeUploadFileType)) {
       (UPLOADABLE_FILE_TYPES.includes(file.type) ? files : unsupported).push(file)
     }
     unsupportedFiles.value = unsupported

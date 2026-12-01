@@ -53,9 +53,25 @@ export const OPEN_IMAGE_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', '
 // type allowlist exactly; every accepted file must resolve to a storage tier.
 export const UPLOADABLE_FILE_TYPES = [...OPEN_IMAGE_FILE_TYPES, ...EBOOK_FILE_TYPES]
 
+// A Map, so that a name like `x.constructor` cannot hit an inherited key.
+export const UPLOADABLE_FILE_TYPE_BY_EXTENSION = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['avif', 'image/avif'],
+  ['epub', 'application/epub+zip'],
+  ['pdf', 'application/pdf'],
+])
+
+// Extensions too: a picker greys out files whose type the system does not know.
 // `accept` is only a picker hint — drag-and-drop and folder selection bypass it,
 // so callers must still validate against UPLOADABLE_FILE_TYPES.
-export const UPLOAD_ACCEPT_ATTRIBUTE = UPLOADABLE_FILE_TYPES.join(',')
+export const UPLOAD_ACCEPT_ATTRIBUTE = [
+  ...UPLOADABLE_FILE_TYPES,
+  ...[...UPLOADABLE_FILE_TYPE_BY_EXTENSION.keys()].map(extension => `.${extension}`),
+].join(',')
 
 export const COVER_ACCEPT_ATTRIBUTE = OPEN_IMAGE_FILE_TYPES.join(',')
 
