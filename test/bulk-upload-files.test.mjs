@@ -1,0 +1,77 @@
+// Lives outside app/ so Nuxt never auto-imports it into the bundle.
+import './helpers/app-loader.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { computed, ref } from 'vue'
+
+const savedEntries = []
+
+// The composable leans on Nuxt auto-imports, so provide them before loading it.
+Object.assign(globalThis, {
+  ref,
+  computed,
+  onMounted: () => {},
+  useI18n: () => ({ t: key => key }),
+  useToastComposable: () => ({}),
+  useNFTContractReader: () => ({}),
+  usePublishBook: () => ({}),
+  bulkUploadFileStore: {
+    clearDraftFiles: async () => {},
+    saveDraftFiles: async (entries) => {
+      savedEntries.push(...entries)
+      return true
+    },
+  },
+})
+
+const { useBulkUploadWizard } = await import('../app/composables/useBulkUploadWizard.ts')
+
+function pickFiles(...files) {
+  const wizard = useBulkUploadWizard()
+  wizard.books.value = [{
+    title: 'Book',
+    coverImageFilename: 'cover.jpg',
+    pdfFilename: 'book.pdf',
+    epubFilename: 'book.epub',
+  }]
+  wizard.handleFilesChange({ target: { files } })
+  return wizard
+}
+
+for (const type of ['', 'application/octet-stream', 'application/zip']) {
+  test(`matches files reported as "${type}" to their book by extension`, async () => {
+    savedEntries.length = 0
+    const { books, unsupportedFiles } = pickFiles(
+      new File(['c'], 'COVER.JPG', { type }),
+      new File(['p'], 'book.Pdf', { type }),
+      new File(['e'], 'book.EPUB', { type }),
+    )
+    const [book] = books.value
+    assert.equal(book.coverFile.type, 'image/jpeg')
+    assert.equal(book.pdfFile.type, 'application/pdf')
+    assert.equal(book.epubFile.type, 'application/epub+zip')
+    assert.deepEqual(unsupportedFiles.value, [])
+
+    // A resumed session rebuilds its files from these blobs, so they carry the type too.
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(
+      savedEntries.map(([key, blob]) => [key, blob.type]),
+      [['cover.jpg', 'image/jpeg'], ['book.pdf', 'application/pdf'], ['book.epub', 'application/epub+zip']],
+    )
+  })
+}
+
+test('still sets unsupported files aside', () => {
+  const files = [
+    new File(['m'], 'book.mobi', { type: '' }),
+    new File(['s'], 'cover.svg', { type: 'image/svg+xml' }),
+  ]
+  const { selectedFiles, unsupportedFiles } = pickFiles(...files)
+  assert.deepEqual(selectedFiles.value, [])
+  assert.deepEqual(unsupportedFiles.value.map(file => file.name), files.map(file => file.name))
+})
+
+test('keeps the reported type of a supported file', () => {
+  const { books } = pickFiles(new File(['c'], 'cover.jpg', { type: 'image/png' }))
+  assert.equal(books.value[0].coverFile.type, 'image/png')
+})
