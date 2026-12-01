@@ -92,6 +92,7 @@
 <script setup lang="ts">
 import { EBOOK_FILE_TYPES, UPLOAD_ACCEPT_ATTRIBUTE, UPLOADABLE_FILE_TYPES } from '~/constant'
 import { isGeneratedCoverRecord, isManualCoverRecord, isRecordUploaded } from '~/utils/arweave'
+import { normalizeUploadFileType } from '~/utils/uploadFileType'
 
 import type { FileRecord, EpubMetadata } from '~/types'
 
@@ -307,7 +308,7 @@ const onFileUpload = async (event: Event) => {
     if (files?.length) {
       // Sort files so images are processed last,
       // ensuring EPUB metadata is ready before assigning cover images.
-      const sortedFiles = Array.from(files).sort((a, b) => {
+      const sortedFiles = Array.from(files, normalizeUploadFileType).sort((a, b) => {
         const isImageA = a.type.startsWith('image/')
         const isImageB = b.type.startsWith('image/')
 
