@@ -434,6 +434,7 @@
   "iscn_form.update_content_fingerprint": "update Content Fingerprint",
   "iscn_form.upload_files": "Upload Files",
   "iscn_form.url": "URL",
+  "iscn_form.use_chain_genre": "Use on-chain category: {genre}",
   "iscn_form.use_store_genre": "Use store category: {genre}",
   "iscn_form.use_store_value": "Use store value: {value}",
   "iscn_form.use_suggested_genre": "Use suggested category: {genre}",
