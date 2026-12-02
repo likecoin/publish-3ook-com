@@ -128,6 +128,7 @@ export interface PublishSession {
   epubMetadata?: EpubMetadata
   encryptEbook: boolean
   iscnFormData: ISCNFormData
+  shouldAutoSuggestMetadata?: boolean
   listingDraft: PublishListingDraft
   classId?: string
   mintTxHash?: string

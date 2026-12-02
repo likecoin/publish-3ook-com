@@ -96,6 +96,7 @@
               ref="detailsFormRef"
               v-model="iscnFormData"
               v-model:description-full="listingDraft.descriptionFull"
+              v-model:auto-suggest-metadata="shouldAutoSuggestMetadata"
               :guard-unsaved-changes="false"
               :prefilled-fields="prefilledFields"
               :content-excerpt="epubMetadata?.contentExcerpt"
@@ -269,6 +270,8 @@ const iscnFormData = ref<ISCNFormData>(createEmptyISCNFormData())
 // present them as the author's own. Deliberately not persisted: seeding only
 // runs on a fresh step 1, and a resumed draft has already been through step 2.
 const prefilledFields = ref<ISCNPrefillableField[]>([])
+// Cleared once the details step has suggested a category and keywords on its own.
+const shouldAutoSuggestMetadata = ref(true)
 const listingDraft = ref<PublishListingDraft>(createDefaultListingDraft())
 const signatureImage = ref<File | null>(null)
 // A resumed draft can't restore the signature blob (blobs never persist); this
@@ -450,6 +453,8 @@ function resumeDraft() {
     hydrateCoverPreview()
     encryptEbook.value = session.encryptEbook
     iscnFormData.value = session.iscnFormData
+    // A draft from before the flag existed may already hold a suggestion, so it is not asked again.
+    shouldAutoSuggestMetadata.value = session.shouldAutoSuggestMetadata ?? false
     const draft = { ...createDefaultListingDraft(), ...session.listingDraft }
     // Drafts saved before the price select had a placeholder carry the old -1
     // sentinel; blank is how "not chosen" is spelled now, and only blank opens
@@ -548,6 +553,7 @@ function serializeDraft(): PublishSession {
       : undefined,
     encryptEbook: encryptEbook.value,
     iscnFormData: iscnFormData.value,
+    shouldAutoSuggestMetadata: shouldAutoSuggestMetadata.value || undefined,
     listingDraft: listingDraft.value,
     classId: classId.value || undefined,
     mintTxHash: mintTxHash.value || undefined,
@@ -593,7 +599,7 @@ function persistDraft() {
 }
 
 watchDebounced(
-  [fileRecords, epubMetadata, iscnFormData, listingDraft, encryptEbook, signatureImage, step],
+  [fileRecords, epubMetadata, iscnFormData, shouldAutoSuggestMetadata, listingDraft, encryptEbook, signatureImage, step],
   persistDraft,
   { debounce: 500, deep: true },
 )
