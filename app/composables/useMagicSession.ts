@@ -1,5 +1,6 @@
 import { connect, disconnect } from '@wagmi/vue/actions'
 import type { Magic } from 'magic-sdk'
+import { recoverMagicSession } from '~/utils/wagmi/disconnect'
 
 let pendingSessionCheck: Promise<void> | null = null
 
@@ -11,7 +12,7 @@ export function useMagicSession() {
     const connector = currentKey
       ? $wagmiConfig.state.connections.get(currentKey)?.connector
       : undefined
-    if (!connector || connector.id !== 'magic' || !('getMagic' in connector)) { return }
+    if (!currentKey || !connector || connector.id !== 'magic' || !('getMagic' in connector)) { return }
 
     let needsReauth = false
     try {
@@ -23,8 +24,12 @@ export function useMagicSession() {
     }
 
     if (needsReauth) {
-      await disconnect($wagmiConfig)
-      await connect($wagmiConfig, { connector, chainId: $wagmiConfig.chains[0].id })
+      await recoverMagicSession({
+        wagmiConfig: $wagmiConfig,
+        currentKey,
+        disconnectFn: () => disconnect($wagmiConfig, { connector }),
+        connectFn: () => connect($wagmiConfig, { connector, chainId: $wagmiConfig.chains[0].id }),
+      })
     }
   }
 

@@ -75,10 +75,10 @@ function onClickAccount() {
   useLogEvent('site_menu_click_account')
 }
 
-function onClickDisconnect() {
+async function onClickDisconnect() {
   useLogEvent('logout')
   useSetLogUser(null)
-  disconnect()
   clearSession()
+  await disconnect()
 }
 </script>

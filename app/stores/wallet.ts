@@ -4,6 +4,7 @@ import { base, baseSepolia } from '@wagmi/vue/chains'
 import { checksumAddress, UserRejectedRequestError } from 'viem'
 import type { Magic } from 'magic-sdk'
 import { RegistrationModal } from '#components'
+import { safeDisconnectWagmi } from '~/utils/wagmi/disconnect'
 
 export const useWalletStore = defineStore('wallet', () => {
   const { connectors, connectAsync: wagmiConnect, status } = useConnect()
@@ -77,7 +78,7 @@ export const useWalletStore = defineStore('wallet', () => {
   async function connect(connectorId = 'magic') {
     try {
       // Disconnect any existing connection
-      await wagmiDisconnect()
+      await disconnect()
 
       const { IS_TESTNET } = useRuntimeConfig().public
       const chainId = IS_TESTNET ? baseSepolia.id : base.id
@@ -128,8 +129,7 @@ export const useWalletStore = defineStore('wallet', () => {
       return { walletAddress, email, loginMethod, magicUserId, magicDIDToken }
     }
     catch (error) {
-      await wagmiDisconnect().catch(() => {
-      })
+      await disconnect()
 
       if (error instanceof UserRejectedRequestError) {
         return
@@ -170,7 +170,7 @@ export const useWalletStore = defineStore('wallet', () => {
   // The publish draft intentionally survives disconnects (localStorage);
   // the wizard's resume prompt lets the user discard it.
   function disconnect() {
-    return wagmiDisconnect()
+    return safeDisconnectWagmi($wagmiConfig, () => wagmiDisconnect())
   }
 
   // Validate chain ID on reconnect
