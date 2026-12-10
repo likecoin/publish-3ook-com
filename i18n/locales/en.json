@@ -1162,6 +1162,8 @@
   "upload_form.missing_cover_for_pdf": "PDF cover extraction failed. Please upload a cover image (JPG/PNG).",
   "upload_form.missing_ebook_file": "Please upload an EPUB or PDF file.",
   "upload_form.only_one_cover_image": "Only one cover image is allowed.",
+  "upload_form.pdf_encrypted": "Could not add {fileName}. It has an open password or permission restrictions (such as no printing or copying), so readers would not be able to preview it. Please upload a version without any password or permission restrictions.",
+  "upload_form.pdf_encrypted_title": "PDF is protected by a password or permissions",
   "upload_form.pdf_garbled_text": "This PDF's text cannot be read",
   "upload_form.pdf_garbled_text_notice": "The file does have text, but its fonts were embedded without the mapping that turns them back into characters, so it extracts as symbols like ¡¢£. Readers can still read it, but they cannot search, select or have the text read aloud, and AI cannot suggest the book's details from its contents. Re-exporting the PDF from the original layout file usually fixes this.",
   "upload_form.pdf_no_text_layer": "This PDF has no searchable text",

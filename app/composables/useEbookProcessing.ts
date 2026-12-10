@@ -530,23 +530,36 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     }
   }
 
-  // Best-effort by design: an encrypted or damaged file simply leaves the book
-  // without a cover or metadata, and validateFiles then asks the author for a
-  // cover. That path is recoverable, so it stays silent rather than raising
-  // onError.
-  const processPdf = async (
-    { buffer, file }: { buffer: ArrayBuffer, file: File },
-  ): Promise<PdfTextLayerVerdict> => {
+  // The reader preview is cut by pdf-lib, which refuses any file whose trailer has an Encrypt dictionary,
+  // so a permissions-only file is as unusable as one behind an open password. Detaches `buffer`.
+  const openPdf = async (
+    buffer: ArrayBuffer,
+  ): Promise<{ pdf?: PDFDocumentProxy, isEncrypted?: boolean }> => {
     let pdf: PDFDocumentProxy
     try {
       pdf = await getPdfDocument(buffer)
     }
     catch (error) {
+      if ((error as Error)?.name === 'PasswordException') { return { isEncrypted: true } }
       // eslint-disable-next-line no-console
       console.error('Failed to open the PDF:', error)
       return {}
     }
+    // pdf.js opens a permissions-only file without asking for a password,
+    // and reports permissions only when the trailer has an Encrypt dictionary.
+    if (await pdf.getPermissions().catch(() => null)) {
+      await pdf.destroy().catch(() => {})
+      return { isEncrypted: true }
+    }
+    return { pdf }
+  }
 
+  // Best-effort by design: a damaged file simply leaves the book without a cover or metadata,
+  // and validateFiles then asks the author for a cover.
+  // That path is recoverable, so it stays silent rather than raising onError.
+  const processPdf = async (
+    { pdf, file }: { pdf: PDFDocumentProxy, file: File },
+  ): Promise<PdfTextLayerVerdict> => {
     try {
       // Named after the PDF so removeMetadataForDeletedFile can find this entry
       // again; without it a deleted PDF would leave its cover behind.
@@ -632,6 +645,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     epubMetadataList,
     validateEpub,
     processEPub,
+    openPdf,
     processPdf,
     removeMetadataForDeletedFile,
   }
