@@ -40,7 +40,7 @@ export function useAuth() {
     }
   }
 
-  async function authenticateByConnectorId(connectorId = 'magic') {
+  async function authenticateByConnectorId(connectorId = 'magic', magicEmail?: string) {
     let connectResult: { walletAddress: string, email?: string, loginMethod: string, magicUserId?: string, magicDIDToken?: string } | undefined
     loginStatus.value = $t('auth_state.connecting')
 
@@ -52,7 +52,7 @@ export function useAuth() {
       useLogEvent('login_started', { method: connectorId })
 
       if (!wallet.value) {
-        connectResult = await connect(connectorId) || undefined
+        connectResult = await connect(connectorId, { magicEmail }) || undefined
       }
 
       isAuthenticating.value = true
@@ -72,6 +72,20 @@ export function useAuth() {
       let isRegistered = await store.checkIsRegistered({ walletAddress, email, magicDIDToken, loginMethod })
 
       if (!isRegistered) {
+        if (!magicDIDToken) {
+          // The API only registers accounts verified through Magic's OTP,
+          // so stop here rather than open a form whose submission it would refuse.
+          await disconnect()
+          if (loginMethod === 'magic') {
+            showErrorToast($t('auth_state.session_expired'))
+          }
+          else {
+            showErrorToast($t('auth_state.wallet_register_not_allowed'), { duration: 8000 })
+          }
+          bookstoreApiStore.openLoginPanel()
+          return
+        }
+
         useLogEvent('sign_up_started', { method: loginMethod, wallet: walletAddress })
         const maxRetries = 2
 
@@ -111,6 +125,10 @@ export function useAuth() {
       clearSession()
       if (isConnected.value) {
         await disconnect()
+      }
+      // clearSession() closes the login panel, which is where the user renews it.
+      if (err instanceof MagicSessionExpiredError) {
+        bookstoreApiStore.openLoginPanel()
       }
       // eslint-disable-next-line no-console
       console.error(err)
