@@ -366,7 +366,7 @@ export const useWalletStore = defineStore('wallet', () => {
     email?: string
     loginMethod: string
     magicUserId?: string
-    magicDIDToken?: string
+    magicDIDToken: string
   }) {
     let tempAccountId = generateAccountIdFromWalletAddress(walletAddress)
     try {

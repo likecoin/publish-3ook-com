@@ -72,6 +72,20 @@ export function useAuth() {
       let isRegistered = await store.checkIsRegistered({ walletAddress, email, magicDIDToken, loginMethod })
 
       if (!isRegistered) {
+        if (!magicDIDToken) {
+          // The API only registers accounts verified through Magic's OTP,
+          // so stop here rather than open a form whose submission it would refuse.
+          await disconnect()
+          if (loginMethod === 'magic') {
+            showErrorToast($t('auth_state.session_expired'))
+          }
+          else {
+            showErrorToast($t('auth_state.wallet_register_not_allowed'), { duration: 8000 })
+          }
+          bookstoreApiStore.openLoginPanel()
+          return
+        }
+
         useLogEvent('sign_up_started', { method: loginMethod, wallet: walletAddress })
         const maxRetries = 2
 

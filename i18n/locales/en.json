@@ -49,6 +49,7 @@
   "auth_state.sign_out": "Sign out",
   "auth_state.success": "Completed",
   "auth_state.wallet": "Wallet",
+  "auth_state.wallet_register_not_allowed": "This wallet has no account yet. Please sign up with your email instead. Wallets that already have an account can still log in.",
   "batch_qrcode.download": "Download",
   "batch_qrcode.generate": "Generate",
   "batch_qrcode.input_csv": "Input CSV content",

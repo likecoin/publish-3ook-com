@@ -49,6 +49,7 @@
   "auth_state.sign_out": "登出",
   "auth_state.success": "已完成",
   "auth_state.wallet": "錢包",
+  "auth_state.wallet_register_not_allowed": "此錢包尚未註冊帳戶，請改以電子信箱註冊。已有帳戶的錢包仍可照常登入。",
   "batch_qrcode.download": "下載",
   "batch_qrcode.generate": "產生",
   "batch_qrcode.input_csv": "輸入 CSV 內容",
