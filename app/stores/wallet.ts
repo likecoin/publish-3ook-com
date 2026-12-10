@@ -5,6 +5,8 @@ import { checksumAddress, UserRejectedRequestError } from 'viem'
 import type { Magic } from 'magic-sdk'
 import { RegistrationModal } from '#components'
 
+const MAGIC_EMAIL_INPUT_ELEMENT_ID = 'MagicFormInput'
+
 export const useWalletStore = defineStore('wallet', () => {
   const { connectors, connectAsync: wagmiConnect, status } = useConnect()
   const { disconnectAsync: wagmiDisconnect } = useDisconnect()
@@ -20,7 +22,7 @@ export const useWalletStore = defineStore('wallet', () => {
   const registrationModal = overlay.create(RegistrationModal)
   const { t: $t } = useI18n()
 
-  const { ensureMagicSession } = useMagicSession()
+  const { ensureMagicSession, expireMagicSession } = useMagicSession()
   const isLoginLoading = ref(false)
 
   const wallet = computed(() => address.value ? checksumAddress(address.value) : undefined)
@@ -74,22 +76,49 @@ export const useWalletStore = defineStore('wallet', () => {
     return true
   }
 
-  async function connect(connectorId = 'magic') {
+  // The connector reads the email from this element and goes straight to OTP.
+  function prefillMagicEmail(email: string) {
+    document.getElementById(MAGIC_EMAIL_INPUT_ELEMENT_ID)?.remove()
+    const input = document.createElement('input')
+    input.id = MAGIC_EMAIL_INPUT_ELEMENT_ID
+    input.type = 'hidden'
+    input.value = email
+    document.body.appendChild(input)
+    const removeMagicOTPHint = showMagicOTPHint($t('login_magic_otp_hint', { email }))
+    return () => {
+      input.remove()
+      removeMagicOTPHint()
+    }
+  }
+
+  async function connect(connectorId = 'magic', { magicEmail }: { magicEmail?: string } = {}) {
+    const connector = connectors.find(
+      (c: { id: string }) => c.id === connectorId,
+    )
+    if (!connector) { return }
+    // `connectors` is a Vue reactive array, so unwrap the proxy before
+    // handing it to wagmi core: its cycle-detection-free `deepEqual` would
+    // otherwise recurse through the proxy's circular connector→config graph
+    // and throw "Maximum call stack size exceeded".
+    const rawConnector = toRaw(connector)
+    // Without an email, Magic can only reconnect while its session is alive.
+    if (connectorId === 'magic' && !magicEmail && !(await isMagicSessionAlive(rawConnector))) {
+      throw await expireMagicSession()
+    }
+
     try {
       // Disconnect any existing connection
       await wagmiDisconnect()
 
       const { IS_TESTNET } = useRuntimeConfig().public
       const chainId = IS_TESTNET ? baseSepolia.id : base.id
-      const connector = connectors.find(
-        (c: { id: string }) => c.id === connectorId,
-      )
-      if (!connector) { return }
-      // `connectors` is a Vue reactive array, so unwrap the proxy before
-      // handing it to wagmi core: its cycle-detection-free `deepEqual` would
-      // otherwise recurse through the proxy's circular connector→config graph
-      // and throw "Maximum call stack size exceeded".
-      await wagmiConnect({ connector: toRaw(connector), chainId })
+      const clearMagicEmail = connectorId === 'magic' && magicEmail ? prefillMagicEmail(magicEmail) : undefined
+      try {
+        await wagmiConnect({ connector: rawConnector, chainId })
+      }
+      finally {
+        clearMagicEmail?.()
+      }
 
       isLoginLoading.value = true
 

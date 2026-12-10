@@ -40,7 +40,7 @@ export function useAuth() {
     }
   }
 
-  async function authenticateByConnectorId(connectorId = 'magic') {
+  async function authenticateByConnectorId(connectorId = 'magic', magicEmail?: string) {
     let connectResult: { walletAddress: string, email?: string, loginMethod: string, magicUserId?: string, magicDIDToken?: string } | undefined
     loginStatus.value = $t('auth_state.connecting')
 
@@ -52,7 +52,7 @@ export function useAuth() {
       useLogEvent('login_started', { method: connectorId })
 
       if (!wallet.value) {
-        connectResult = await connect(connectorId) || undefined
+        connectResult = await connect(connectorId, { magicEmail }) || undefined
       }
 
       isAuthenticating.value = true
@@ -111,6 +111,10 @@ export function useAuth() {
       clearSession()
       if (isConnected.value) {
         await disconnect()
+      }
+      // clearSession() closes the login panel, which is where the user renews it.
+      if (err instanceof MagicSessionExpiredError) {
+        bookstoreApiStore.openLoginPanel()
       }
       // eslint-disable-next-line no-console
       console.error(err)
