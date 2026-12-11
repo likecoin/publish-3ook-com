@@ -188,3 +188,40 @@ test('recoverMagicSession rejects before disconnecting a session reconnected und
   assert.equal(connected, false)
   assert.equal(config.state.connections.get('uid-magic'), reconnectedConnection)
 })
+
+test('recoverMagicSession rejects without reconnecting while another wallet is still connecting', async () => {
+  await withMutedConsoleWarn(async () => {
+    const magicConnection = createMagicConnection()
+    const config = createMockWagmiConfig({
+      chainId: 8453,
+      connections: new Map([['uid-magic', magicConnection]]),
+      current: 'uid-magic',
+      status: 'connected',
+    })
+
+    let connected = false
+    await assert.rejects(
+      recoverMagicSession({
+        wagmiConfig: config,
+        currentConnection: magicConnection,
+        disconnectFn: async () => {
+          config.setState(prev => ({
+            ...prev,
+            connections: new Map(),
+            current: null,
+            status: 'connecting',
+          }))
+          throw new Error('Chrome port not connected')
+        },
+        connectFn: async () => {
+          connected = true
+        },
+      }),
+      { message: 'WALLET_CHANGED_DURING_REAUTH' },
+    )
+
+    assert.equal(connected, false)
+    assert.equal(config.state.status, 'connecting')
+    assert.equal(config.state.current, null)
+  })
+})

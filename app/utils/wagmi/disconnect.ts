@@ -87,7 +87,10 @@ export async function recoverMagicSession({
 
   await safeDisconnectWagmi(wagmiConfig, disconnectFn)
 
-  if (wagmiConfig.state.current) {
+  // Reconnect only into a fully idle store. A null `current` alone is not enough:
+  // wagmi sets `connecting` before `current`, so another wallet may be mid-connection.
+  const { current: currentAfterDisconnect, status } = wagmiConfig.state
+  if (currentAfterDisconnect || status !== 'disconnected') {
     throw new Error('WALLET_CHANGED_DURING_REAUTH')
   }
 
