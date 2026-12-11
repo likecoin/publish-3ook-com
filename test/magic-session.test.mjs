@@ -29,10 +29,15 @@ async function withMutedConsoleWarn(fn) {
   /* eslint-enable no-console */
 }
 
+function createMagicConnection() {
+  return { connector: { uid: 'uid-magic', emitter: { listenerCount: () => 0 } } }
+}
+
 test('recoverMagicSession reconnects when disconnect clears the active Magic session', async () => {
+  const magicConnection = createMagicConnection()
   const config = createMockWagmiConfig({
     chainId: 8453,
-    connections: new Map([['uid-magic', { connector: { uid: 'uid-magic', emitter: { listenerCount: () => 0 } } }]]),
+    connections: new Map([['uid-magic', magicConnection]]),
     current: 'uid-magic',
     status: 'connected',
   })
@@ -40,7 +45,7 @@ test('recoverMagicSession reconnects when disconnect clears the active Magic ses
   let connected = false
   await recoverMagicSession({
     wagmiConfig: config,
-    currentKey: 'uid-magic',
+    currentConnection: magicConnection,
     disconnectFn: async () => {
       config.setState(prev => ({
         ...prev,
@@ -59,9 +64,10 @@ test('recoverMagicSession reconnects when disconnect clears the active Magic ses
 
 test('recoverMagicSession reconnects after fallback cleanup when Magic disconnect rejects', async () => {
   await withMutedConsoleWarn(async () => {
+    const magicConnection = createMagicConnection()
     const config = createMockWagmiConfig({
       chainId: 8453,
-      connections: new Map([['uid-magic', { connector: { uid: 'uid-magic', emitter: { listenerCount: () => 0 } } }]]),
+      connections: new Map([['uid-magic', magicConnection]]),
       current: 'uid-magic',
       status: 'connected',
     })
@@ -69,7 +75,7 @@ test('recoverMagicSession reconnects after fallback cleanup when Magic disconnec
     let connected = false
     await recoverMagicSession({
       wagmiConfig: config,
-      currentKey: 'uid-magic',
+      currentConnection: magicConnection,
       disconnectFn: async () => {
         throw new Error('disconnect failed')
       },
@@ -85,9 +91,10 @@ test('recoverMagicSession reconnects after fallback cleanup when Magic disconnec
 
 test('recoverMagicSession rejects without reconnecting when another wallet becomes active after failed disconnect', async () => {
   await withMutedConsoleWarn(async () => {
+    const magicConnection = createMagicConnection()
     const config = createMockWagmiConfig({
       chainId: 8453,
-      connections: new Map([['uid-magic', { connector: { uid: 'uid-magic', emitter: { listenerCount: () => 0 } } }]]),
+      connections: new Map([['uid-magic', magicConnection]]),
       current: 'uid-magic',
       status: 'connected',
     })
@@ -96,7 +103,7 @@ test('recoverMagicSession rejects without reconnecting when another wallet becom
     await assert.rejects(
       recoverMagicSession({
         wagmiConfig: config,
-        currentKey: 'uid-magic',
+        currentConnection: magicConnection,
         disconnectFn: async () => {
           config.setState(prev => ({
             ...prev,
@@ -135,7 +142,7 @@ test('recoverMagicSession rejects before disconnecting when another wallet is al
   await assert.rejects(
     recoverMagicSession({
       wagmiConfig: config,
-      currentKey: 'uid-magic',
+      currentConnection: createMagicConnection(),
       disconnectFn: async () => {
         disconnected = true
       },
@@ -149,4 +156,35 @@ test('recoverMagicSession rejects before disconnecting when another wallet is al
   assert.equal(disconnected, false)
   assert.equal(connected, false)
   assert.equal(config.state.current, 'uid-b')
+})
+
+test('recoverMagicSession rejects before disconnecting a session reconnected under the same UID', async () => {
+  const staleConnection = createMagicConnection()
+  const reconnectedConnection = { connector: staleConnection.connector }
+  const config = createMockWagmiConfig({
+    chainId: 8453,
+    connections: new Map([['uid-magic', reconnectedConnection]]),
+    current: 'uid-magic',
+    status: 'connected',
+  })
+
+  let disconnected = false
+  let connected = false
+  await assert.rejects(
+    recoverMagicSession({
+      wagmiConfig: config,
+      currentConnection: staleConnection,
+      disconnectFn: async () => {
+        disconnected = true
+      },
+      connectFn: async () => {
+        connected = true
+      },
+    }),
+    { message: 'WALLET_CHANGED_DURING_REAUTH' },
+  )
+
+  assert.equal(disconnected, false)
+  assert.equal(connected, false)
+  assert.equal(config.state.connections.get('uid-magic'), reconnectedConnection)
 })

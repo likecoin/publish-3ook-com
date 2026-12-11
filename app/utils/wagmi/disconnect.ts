@@ -69,16 +69,19 @@ export async function safeDisconnectWagmi(
 
 export async function recoverMagicSession({
   wagmiConfig,
-  currentKey,
+  currentConnection,
   disconnectFn,
   connectFn,
 }: {
   wagmiConfig: Pick<Config, 'state' | 'setState'>
-  currentKey: string
+  currentConnection: Connection
   disconnectFn: () => Promise<unknown>
   connectFn: () => Promise<unknown>
 }) {
-  if (wagmiConfig.state.current !== currentKey) {
+  // A reconnect through the same connector reuses its UID,
+  // so the connection object is what identifies the session being recovered.
+  const { current, connections } = wagmiConfig.state
+  if (!current || connections.get(current) !== currentConnection) {
     throw new Error('WALLET_CHANGED_DURING_REAUTH')
   }
 

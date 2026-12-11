@@ -9,10 +9,12 @@ export function useMagicSession() {
 
   async function doEnsureMagicSession() {
     const currentKey = $wagmiConfig.state.current
-    const connector = currentKey
-      ? $wagmiConfig.state.connections.get(currentKey)?.connector
+    const currentConnection = currentKey
+      ? $wagmiConfig.state.connections.get(currentKey)
       : undefined
-    if (!currentKey || !connector || connector.id !== 'magic' || !('getMagic' in connector)) { return }
+    if (!currentConnection) { return }
+    const { connector } = currentConnection
+    if (connector.id !== 'magic' || !('getMagic' in connector)) { return }
 
     let needsReauth = false
     try {
@@ -26,7 +28,7 @@ export function useMagicSession() {
     if (needsReauth) {
       await recoverMagicSession({
         wagmiConfig: $wagmiConfig,
-        currentKey,
+        currentConnection,
         disconnectFn: () => disconnect($wagmiConfig, { connector }),
         connectFn: () => connect($wagmiConfig, { connector, chainId: $wagmiConfig.chains[0].id }),
       })
