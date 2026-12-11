@@ -19,6 +19,7 @@
     <IscnClassificationFields
       v-model="formData"
       v-model:has-suggested="hasSuggested"
+      v-model:auto-suggest="autoSuggestMetadata"
       :prefilled-fields="prefilledFields"
       :content-excerpt="contentExcerpt"
       :table-of-contents="tableOfContents"
@@ -124,6 +125,9 @@ const descriptionFull = defineModel<string>('descriptionFull')
 // Owned here rather than in the classification group: it means "the suggested
 // keywords are not saved yet", which resetSnapshot below decides, not the group.
 const hasSuggested = ref(false)
+
+// Owned by the host so it outlives this form, which remounts on every visit to the step.
+const autoSuggestMetadata = defineModel<boolean>('autoSuggestMetadata', { default: false })
 
 const initialFormDataSnapshot = ref<string>('')
 
