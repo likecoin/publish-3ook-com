@@ -2414,10 +2414,10 @@
   dependencies:
     qrcode-generator "^1.4.3"
 
-"@likecoin/wagmi-magic-connector@^2.4.1":
-  version "2.4.1"
-  resolved "https://registry.yarnpkg.com/@likecoin/wagmi-magic-connector/-/wagmi-magic-connector-2.4.1.tgz#e4d68e71445dbea1c9c2d65ebcd6b23935818d3a"
-  integrity sha512-Fo4J4uAPO0kZXVSInjXKYB6p7A1SMd2mUl9NRwQ1TM8rAACYIvhsDQokMbrbPk0nlmaAvDrqvs1jN5voG5Z75A==
+"@likecoin/wagmi-connector@2.4.2-like.1":
+  version "2.4.2-like.1"
+  resolved "https://registry.yarnpkg.com/@likecoin/wagmi-connector/-/wagmi-connector-2.4.2-like.1.tgz#b6156ebe69bd060135d5cc530353d9299d5e4b7e"
+  integrity sha512-U7KiYqUF0BoVSiVmpQxUBFPN58zIu/XvkltjH6VD8pgLsf8chiehEDh5KZvbCozFRPWol3gfPtPCciV7iVL4nQ==
   dependencies:
     "@magic-ext/evm" "^1.2.1"
     "@magic-ext/oauth2" "^15.3.1"
@@ -2453,29 +2453,29 @@
     "@lukeed/csprng" "^1.1.0"
 
 "@magic-ext/evm@^1.2.1":
-  version "1.4.1"
-  resolved "https://registry.yarnpkg.com/@magic-ext/evm/-/evm-1.4.1.tgz#306d9d1d11abfadf16a0875da0f63ee80a260e84"
-  integrity sha512-z3efjiYotJfjwlV+BqGfF1ySX4MLSCCEVgYvT5p+vBZ3IFhnQFqAlCcp2QkDKgt70xVwoPCCJrMVlXzgU7B/+A==
+  version "1.12.0"
+  resolved "https://registry.yarnpkg.com/@magic-ext/evm/-/evm-1.12.0.tgz#246ba2ff0406a117e6abdaba4f3b32d82b0a31b0"
+  integrity sha512-GyVvQ4qErbPkKPXVAnUtviGpbm85xtqchUq07WYLWBpQ7fMJ9Y24rN64g+mSRttZC7DNJT6wa/8NIT8Iz8aGJw==
 
 "@magic-ext/oauth2@^15.3.1":
-  version "15.5.1"
-  resolved "https://registry.yarnpkg.com/@magic-ext/oauth2/-/oauth2-15.5.1.tgz#e5b217cab7e78a4e30bf71b235eb307dfa595d6d"
-  integrity sha512-+lBKnuRfvRULzETIHVzXhJMyR7qebvbwUYHiNZVkj63D0Tq7x9XZBHYcduXBsvHvekS69eTHczcTW7Hmafkg6Q==
+  version "15.15.0"
+  resolved "https://registry.yarnpkg.com/@magic-ext/oauth2/-/oauth2-15.15.0.tgz#329025715d6313a6808862977ed05d501fb24192"
+  integrity sha512-dh15ZhE3JBQUNaQmbxy2h7pM0vuEkPx0nh2x5s/GO95amTNF19lu3Nqe1B2E63S35eQqgbFKHtQ2sbmgLZAD4A==
   dependencies:
     crypto-js "^4.2.0"
 
-"@magic-sdk/provider@^33.6.1":
-  version "33.6.1"
-  resolved "https://registry.yarnpkg.com/@magic-sdk/provider/-/provider-33.6.1.tgz#1c5971c69d24b0edb27091fd078b52d1c8a4ebfd"
-  integrity sha512-W4qDE7/H/Y1NRwa0mGpy6vOvIU+pYXiExMdudnUmy53exk3wGy5dj9xztylHKxkHRMI//ANa6CfstnFeTL81ZA==
+"@magic-sdk/provider@^33.14.0":
+  version "33.14.0"
+  resolved "https://registry.yarnpkg.com/@magic-sdk/provider/-/provider-33.14.0.tgz#788b9f3542a75e71a32ce0cced1feaad3669b897"
+  integrity sha512-jaTJdZSQSP1WBUSRe1R70zQO7iyl6o+3nMqBNYIF7vndoDQx93Ix8gRr+oVS1i43MNwfPB3NQW3Lyi8sacN7Hw==
   dependencies:
-    "@magic-sdk/types" "^27.6.0"
+    "@magic-sdk/types" "^27.14.0"
     eventemitter3 "^4.0.4"
 
-"@magic-sdk/types@^27.6.0":
-  version "27.6.0"
-  resolved "https://registry.yarnpkg.com/@magic-sdk/types/-/types-27.6.0.tgz#98653011b61d9259b04d6bb9a8790ab2b4ffc465"
-  integrity sha512-qsR+zZacfYZV5VSJQsYfVkiBIhf1O0l2grO1XRLmWuPpQg3y9NPerGUJalucnLwITsSZrhghqSqooJdkelVZzA==
+"@magic-sdk/types@^27.14.0":
+  version "27.14.0"
+  resolved "https://registry.yarnpkg.com/@magic-sdk/types/-/types-27.14.0.tgz#41c5c0cf858894b59810cca230935ec80e68dfa9"
+  integrity sha512-Xsjx8hNrz01MsasiFr2z4i8gwVMUvMkNxBZFgqOKmCgkq29mdNL0+0zYCoFJ1eta3Y15S7VeAKPut+ifRi+3oA==
 
 "@mapbox/node-pre-gyp@^2.0.0":
   version "2.0.0"
@@ -8189,7 +8189,7 @@ crypt@0.0.2:
 
 crypto-js@^4.2.0:
   version "4.2.0"
-  resolved "https://registry.npmjs.org/crypto-js/-/crypto-js-4.2.0.tgz"
+  resolved "https://registry.yarnpkg.com/crypto-js/-/crypto-js-4.2.0.tgz#4d931639ecdfd12ff80e8186dba6af2c2e856631"
   integrity sha512-KALDyEYgpY+Rlob/iriUtjV6d5Eq+Y191A5g4UqLAi8CyGP9N1+FdVbkc1SxKc2r4YAYqG8JzO2KGL+AizD70Q==
 
 css-select@^5.1.0:
@@ -9246,7 +9246,7 @@ eventemitter3@5.0.1, eventemitter3@^5.0.1:
 
 eventemitter3@^4.0.4:
   version "4.0.7"
-  resolved "https://registry.npmjs.org/eventemitter3/-/eventemitter3-4.0.7.tgz"
+  resolved "https://registry.yarnpkg.com/eventemitter3/-/eventemitter3-4.0.7.tgz#2de9b68f6528d5644ef5c59526a1b4a07306169f"
   integrity sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw==
 
 events@3.3.0, events@^3.3.0:
@@ -10542,7 +10542,7 @@ libxml2-wasm@^0.6.0:
 
 lie@3.1.1:
   version "3.1.1"
-  resolved "https://registry.npmjs.org/lie/-/lie-3.1.1.tgz"
+  resolved "https://registry.yarnpkg.com/lie/-/lie-3.1.1.tgz#9a436b2cc7746ca59de7a41fa469b3efb76bd87e"
   integrity sha512-RiNhHysUjhrDQntfYSfY4MU24coXXdEOgw9WGcKHNeEwffDYbF//u87M1EWaMGzuFoSbqW0C9C6lEEhDOAswfw==
   dependencies:
     immediate "~3.0.5"
@@ -10798,7 +10798,7 @@ local-pkg@^1.2.0, local-pkg@^1.2.1:
 
 localforage@^1.7.4:
   version "1.10.0"
-  resolved "https://registry.npmjs.org/localforage/-/localforage-1.10.0.tgz"
+  resolved "https://registry.yarnpkg.com/localforage/-/localforage-1.10.0.tgz#5c465dc5f62b2807c3a84c0c6a1b1b3212781dd4"
   integrity sha512-14/H1aX7hzBBmmh7sGPd+AOMkkIrHM3Z1PAyGgZigA1H1p5O5ANnMyWzvpAETtG68/dC4pC0ncy3+PPGzXZHPg==
   dependencies:
     lie "3.1.1"
@@ -10880,12 +10880,12 @@ magic-regexp@^0.10.0:
     unplugin "^2.0.0"
 
 magic-sdk@^33.4.1:
-  version "33.6.1"
-  resolved "https://registry.yarnpkg.com/magic-sdk/-/magic-sdk-33.6.1.tgz#f89f6cd744270167008c299325d111bb751169b0"
-  integrity sha512-F5RyTEwT2TnxlkitXPLjUXXVfShd3FbA0lOJFhqgavlda4pti7wnTG+jdFsEG7PpF/cPndKB5sOHXVj64bf93A==
+  version "33.14.0"
+  resolved "https://registry.yarnpkg.com/magic-sdk/-/magic-sdk-33.14.0.tgz#c6ed6a75e40a50659f539f11b7b28ccfb67a7c8f"
+  integrity sha512-kuFUShImw929a059CJB2JgmUTTKA+p45Zj8kUgcJqqDGHWgpp2kwNe79RnmrIKeSZj4J6mMVOrRmsc1iXONpUg==
   dependencies:
-    "@magic-sdk/provider" "^33.6.1"
-    "@magic-sdk/types" "^27.6.0"
+    "@magic-sdk/provider" "^33.14.0"
+    "@magic-sdk/types" "^27.14.0"
     localforage "^1.7.4"
 
 magic-string-ast@^1.0.2:
@@ -13360,16 +13360,7 @@ streamx@^2.15.0:
   optionalDependencies:
     bare-events "^2.2.0"
 
-"string-width-cjs@npm:string-width@^4.2.0":
-  version "4.2.3"
-  resolved "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz"
-  integrity sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==
-  dependencies:
-    emoji-regex "^8.0.0"
-    is-fullwidth-code-point "^3.0.0"
-    strip-ansi "^6.0.1"
-
-string-width@^4.1.0, string-width@^4.2.0:
+"string-width-cjs@npm:string-width@^4.2.0", string-width@^4.1.0, string-width@^4.2.0:
   version "4.2.3"
   resolved "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz"
   integrity sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==
@@ -13410,14 +13401,7 @@ string_decoder@~1.1.1:
   dependencies:
     safe-buffer "~5.1.0"
 
-"strip-ansi-cjs@npm:strip-ansi@^6.0.1":
-  version "6.0.1"
-  resolved "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz"
-  integrity sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==
-  dependencies:
-    ansi-regex "^5.0.1"
-
-strip-ansi@^6.0.0, strip-ansi@^6.0.1:
+"strip-ansi-cjs@npm:strip-ansi@^6.0.1", strip-ansi@^6.0.0, strip-ansi@^6.0.1:
   version "6.0.1"
   resolved "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz"
   integrity sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==

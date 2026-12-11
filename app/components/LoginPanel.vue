@@ -7,20 +7,34 @@
         v-text="$t('login_panel_title')"
       />
     </div>
-    <UButton
-      class="mt-6"
-      icon="i-material-symbols-mail-outline-rounded"
-      size="lg"
-      block
-      color="neutral"
-      variant="solid"
-      @click="handleConnect('magic')"
+    <form
+      class="mt-6 flex flex-col gap-2"
+      @submit.prevent="handleConnect('magic', normalizedEmail)"
     >
-      <span
-        class="grow mr-[28px]"
-        v-text="$t('login_panel_continue_with_email')"
+      <UInput
+        v-model="emailInput"
+        type="email"
+        name="email"
+        autocomplete="email"
+        autocapitalize="off"
+        :placeholder="$t('login_panel_email_placeholder')"
+        size="lg"
       />
-    </UButton>
+      <UButton
+        type="submit"
+        icon="i-material-symbols-mail-outline-rounded"
+        size="lg"
+        block
+        color="neutral"
+        variant="solid"
+        :disabled="!isEmailValid"
+      >
+        <span
+          class="grow mr-[28px]"
+          v-text="$t('login_panel_continue_with_email')"
+        />
+      </UButton>
+    </form>
 
     <template v-if="othersConnectors.length">
       <USeparator
@@ -71,15 +85,20 @@
 <script setup lang="ts">
 import { useConnect } from '@wagmi/vue'
 
-const emit = defineEmits<{ connect: [any] }>()
+const emit = defineEmits<{ connect: [connectorId: string, email?: string] }>()
 
 const { t: $t } = useI18n()
 const { connectors, error } = useConnect()
 
+const emailInput = ref('')
+const normalizedEmail = computed(() => emailInput.value.trim().toLowerCase())
+const isEmailValid = computed(() => verifyEmail(normalizedEmail.value))
+
 const othersConnectors = computed(() => connectors.filter(c => !['magic', 'injected'].includes(c.id)))
 
-function handleConnect(connectorId = '') {
+function handleConnect(connectorId: string, email?: string) {
+  if (connectorId === 'magic' && !isEmailValid.value) { return }
   useLogEvent('login_panel_connect', { method: connectorId })
-  emit('connect', connectorId)
+  emit('connect', connectorId, email)
 }
 </script>

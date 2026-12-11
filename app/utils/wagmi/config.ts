@@ -1,7 +1,7 @@
 import { http, createConfig, type Config, type CreateConnectorFn } from '@wagmi/core'
 import { base, baseSepolia } from '@wagmi/vue/chains'
 import { injected, metaMask, walletConnect, coinbaseWallet } from '@wagmi/vue/connectors'
-import { dedicatedWalletConnector } from '@likecoin/wagmi-magic-connector'
+import { dedicatedWalletConnector } from '@likecoin/wagmi-connector'
 
 export function createWagmiConfig({
   apiKey,
@@ -38,6 +38,7 @@ export function createWagmiConfig({
           customHeaderText: '3ook.com',
           customLogo: logoURL,
           isDarkMode: false,
+          isCustomModal: true,
           magicSdkConfiguration: {
             deferPreload: true,
             network: {
