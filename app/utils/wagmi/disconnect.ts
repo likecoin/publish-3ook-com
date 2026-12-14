@@ -73,24 +73,45 @@ export async function recoverMagicSession({
   disconnectFn,
   connectFn,
 }: {
-  wagmiConfig: Pick<Config, 'state' | 'setState'>
+  wagmiConfig: Pick<Config, 'state' | 'setState' | 'subscribe'>
   currentConnection: Connection
   disconnectFn: () => Promise<unknown>
   connectFn: () => Promise<unknown>
 }) {
-  // A reconnect through the same connector reuses its UID,
-  // so the connection object is what identifies the session being recovered.
-  const { current, connections } = wagmiConfig.state
-  if (!current || connections.get(current) !== currentConnection) {
+  // A reconnect through the same connector reuses its UID, so the connection object identifies the session.
+  // Any status but `connected` means another connection attempt is already in flight.
+  const { current, connections, status } = wagmiConfig.state
+  if (
+    !current
+    || connections.get(current) !== currentConnection
+    || status !== 'connected'
+  ) {
     throw new Error('WALLET_CHANGED_DURING_REAUTH')
   }
 
-  await safeDisconnectWagmi(wagmiConfig, disconnectFn)
+  // The final status cannot reveal an attempt that began during the disconnect:
+  // emptying the connection map resets it to `disconnected`, on success as well as on cleanup.
+  let hasOtherConnectionAttempt = false
+  const unsubscribe = wagmiConfig.subscribe(
+    state => state.status,
+    (nextStatus) => {
+      if (nextStatus !== 'disconnected') {
+        hasOtherConnectionAttempt = true
+      }
+    },
+  )
+  try {
+    await safeDisconnectWagmi(wagmiConfig, disconnectFn)
+  }
+  finally {
+    unsubscribe()
+  }
 
-  // Reconnect only into a fully idle store. A null `current` alone is not enough:
-  // wagmi sets `connecting` before `current`, so another wallet may be mid-connection.
-  const { current: currentAfterDisconnect, status } = wagmiConfig.state
-  if (currentAfterDisconnect || status !== 'disconnected') {
+  if (
+    hasOtherConnectionAttempt
+    || wagmiConfig.state.current
+    || wagmiConfig.state.status !== 'disconnected'
+  ) {
     throw new Error('WALLET_CHANGED_DURING_REAUTH')
   }
 
