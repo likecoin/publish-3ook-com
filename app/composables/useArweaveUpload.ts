@@ -1,4 +1,4 @@
-import { estimateBundlrFilePrice, uploadEbookToGcsDirect, uploadFileToGcsOpen, getUploadTier, isRecordUploaded, clearStaleOpenTierResults } from '~/utils/arweave'
+import { estimateBundlrFilePrice, readUploadBlob, uploadEbookToGcsDirect, uploadFileToGcsOpen, getUploadTier, isRecordUploaded, clearStaleOpenTierResults } from '~/utils/arweave'
 
 // Minimal record shape the pipelined uploader needs; UploadForm's FileRecord
 // and the publish pipeline's PublishFileRecordWithBlob both satisfy it.
@@ -98,7 +98,7 @@ export function useArweaveUpload() {
         // chained upload below — that sends the Blob, so the buffer can be freed
         // at once rather than held across a 200MB transfer.
         if (!record.fileSHA256 || (tier === 'open' && !record.ipfsHash)) {
-          const arrayBuffer = await fileBlob.arrayBuffer()
+          const arrayBuffer = await readUploadBlob(fileBlob)
           record.fileSHA256 ??= await digestFileSHA256(arrayBuffer)
           if (tier === 'open' && !record.ipfsHash) {
             record.ipfsHash = await calculateIPFSHash(Buffer.from(arrayBuffer)) || undefined

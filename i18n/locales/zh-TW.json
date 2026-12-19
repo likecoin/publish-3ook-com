@@ -317,6 +317,7 @@
   "errors.unknown": "發生未知錯誤，請再試一次。",
   "errors.unsupported_file_type": "不支援的檔案類型",
   "errors.upload_image_error": "無法將圖片檔案 {fileName} 上傳至 Arweave",
+  "errors.upload_interrupted": "檔案上傳中斷。請檢查網路連線後再試一次；如果持續失敗，請把檔案存到電腦本機的資料夾（不要使用雲端同步中的檔案），再重新選擇檔案。",
   "form.add_edition": "新增版本",
   "form.advanced_settings": "進階設定",
   "form.allow_custom_price": "開啟打賞功能",
