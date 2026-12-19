@@ -344,7 +344,12 @@ const onFileUpload = async (event: Event) => {
               fileType: file.type,
               ipfsHash: ipfsHash || undefined,
               fileSHA256,
-              fileBlob: file,
+              // A copy of the bytes just hashed, not the picked File: Chrome aborts uploading a disk-backed File
+              // whose mtime moved after picking (cloud sync, antivirus, a re-save).
+              fileBlob: new File([fileBytes], file.name, {
+                type: file.type,
+                lastModified: file.lastModified,
+              }),
             }
             if (EBOOK_FILE_TYPES.includes(file.type)) {
               releaseEbookSlot(file.type)
