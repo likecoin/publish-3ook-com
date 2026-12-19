@@ -337,6 +337,12 @@ const onFileUpload = async (event: Event) => {
           const info = await getFileInfoWithToast(file)
           if (info) {
             const { fileBytes, fileSHA256, ipfsHash } = info
+            // A copy of the bytes just hashed, read from here on instead of the picked File: Chrome fails
+            // any later read of a disk-backed File whose mtime moved (cloud sync, antivirus, a re-save).
+            const snapshot = new File([fileBytes], file.name, {
+              type: file.type,
+              lastModified: file.lastModified,
+            })
             fileRecord = {
               ...fileRecord,
               fileName: file.name,
@@ -344,12 +350,7 @@ const onFileUpload = async (event: Event) => {
               fileType: file.type,
               ipfsHash: ipfsHash || undefined,
               fileSHA256,
-              // A copy of the bytes just hashed, not the picked File: Chrome aborts uploading a disk-backed File
-              // whose mtime moved after picking (cloud sync, antivirus, a re-save).
-              fileBlob: new File([fileBytes], file.name, {
-                type: file.type,
-                lastModified: file.lastModified,
-              }),
+              fileBlob: snapshot,
             }
             if (EBOOK_FILE_TYPES.includes(file.type)) {
               releaseEbookSlot(file.type)
@@ -376,7 +377,7 @@ const onFileUpload = async (event: Event) => {
               // Images only: a data URL is ~33% larger than the bytes it
               // encodes, so a 200MB ebook would hold ~267MB of string for the
               // record's lifetime.
-              fileRecord.fileData = await fileToDataUrl(file)
+              fileRecord.fileData = await fileToDataUrl(snapshot)
               applyManualCover(fileRecord)
               useLogEvent('book_publish_cover_replaced')
               uploadStatus.value = ''
