@@ -4,7 +4,7 @@
  * Converts INDD bytes to an IDML package: `{ idml: Uint8Array, warnings: string[] }`.
  * @param {Uint8Array | number[]} bytes
  * @param {string} name
- * @returns {object}
+ * @returns {{ idml: Uint8Array, warnings: string[] }}
  */
 export function convert(bytes, name) {
     let ptr0, len0, ptr1, len1;

@@ -4,7 +4,7 @@
 /**
  * Converts INDD bytes to an IDML package: `{ idml: Uint8Array, warnings: string[] }`.
  */
-export function convert(bytes: Uint8Array | number[], name: string): object;
+export function convert(bytes: Uint8Array | number[], name: string): { idml: Uint8Array, warnings: string[] };
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 

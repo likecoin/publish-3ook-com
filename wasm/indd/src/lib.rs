@@ -4,7 +4,7 @@ use js_sys::{Array, Object, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
 
 /// Converts INDD bytes to an IDML package: `{ idml: Uint8Array, warnings: string[] }`.
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "{ idml: Uint8Array, warnings: string[] }")]
 pub fn convert(bytes: &[u8], name: &str) -> Result<Object, JsError> {
     let conversion = indd::convert(bytes, name).map_err(|e| JsError::new(&e.to_string()))?;
     let warnings: Array = conversion
