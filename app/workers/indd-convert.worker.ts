@@ -1,23 +1,12 @@
 import init, { convert } from '../wasm/indd/indd_wasm.js'
 import wasmUrl from '../wasm/indd/indd_wasm_bg.wasm?url'
-
-export interface InddConvertRequest {
-  id: string
-  file: File
-}
-
-export type InddConvertResponse
-  = | { id: string, ok: true, idml: Uint8Array, warnings: string[] }
-    | { id: string, ok: false, error: string }
-
-let ready: Promise<unknown> | undefined
+import type { InddConvertRequest, InddConvertResponse } from '../utils/indd-worker-run'
 
 self.onmessage = async (event: MessageEvent<InddConvertRequest>) => {
   const { id, file } = event.data
   let response: InddConvertResponse
   try {
-    ready ??= init({ module_or_path: wasmUrl })
-    await ready
+    await init({ module_or_path: wasmUrl })
     const bytes = new Uint8Array(await file.arrayBuffer())
     const { idml, warnings } = convert(bytes, file.name)
     response = { id, ok: true, idml, warnings }

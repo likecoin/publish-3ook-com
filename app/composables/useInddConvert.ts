@@ -1,4 +1,4 @@
-import type { InddConvertRequest, InddConvertResponse } from '~/workers/indd-convert.worker'
+import type { InddConvertResponse } from '~/utils/indd-worker-run'
 
 export type InddItemStatus = 'queued' | 'converting' | 'done' | 'failed'
 
@@ -14,17 +14,15 @@ export interface InddItem {
 
 export function useInddConvert() {
   const items = ref<InddItem[]>([])
-  let worker: Worker | undefined
   let currentId: string | undefined
+  let activeWorker: Worker | undefined
+  let isDisposed = false
 
   const isConverting = computed(() => items.value.some(item => item.status === 'converting'))
 
-  function getWorker(): Worker {
-    if (!worker) {
-      worker = new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
-      worker.onmessage = (event: MessageEvent<InddConvertResponse>) => onResult(event.data)
-    }
-    return worker
+  function createWorker() {
+    activeWorker = new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
+    return activeWorker
   }
 
   function onResult(response: InddConvertResponse) {
@@ -46,13 +44,12 @@ export function useInddConvert() {
 
   // One file at a time, so several large INDD files never sit in memory together.
   function convertNext() {
-    if (currentId) return
+    if (currentId || isDisposed) return
     const next = items.value.find(item => item.status === 'queued')
     if (!next) return
     next.status = 'converting'
     currentId = next.id
-    const request: InddConvertRequest = { id: next.id, file: next.file }
-    getWorker().postMessage(request)
+    runInddConversion(createWorker, { id: next.id, file: next.file }).then(onResult)
   }
 
   /** Queues the INDD files among `files` and returns how many were rejected. */
@@ -77,7 +74,10 @@ export function useInddConvert() {
     items.value = items.value.filter(item => item.id === currentId)
   }
 
-  onScopeDispose(() => worker?.terminate())
+  onScopeDispose(() => {
+    isDisposed = true
+    activeWorker?.terminate()
+  })
 
   return { items, addFiles, removeItem, clear, isConverting }
 }
