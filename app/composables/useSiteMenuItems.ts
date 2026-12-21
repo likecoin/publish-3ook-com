@@ -87,6 +87,12 @@ export function useSiteMenuItems() {
             to: localeRoute({ name: 'bulk-upload' }),
             exact: true,
           },
+          {
+            label: $t('menu.indd_to_idml'),
+            icon: 'i-heroicons-document-arrow-down',
+            to: localeRoute({ name: 'indd-to-idml' }),
+            exact: true,
+          },
         ],
       },
       {
