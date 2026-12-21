@@ -1177,7 +1177,6 @@
   "upload_form.too_many_pdfs": "只允許上傳一個 PDF 檔案。",
   "upload_form.unsupported_file_type": "未能加入 {fileName}。封面須為 JPEG、PNG、WebP、GIF 或 AVIF；書檔須為 EPUB 或 PDF。",
   "upload_form.unsupported_file_type_title": "不支援的檔案格式",
-  "upload_form.upload_error_occurred": "上傳過程中發生錯誤。",
   "upload_form.uploading": "上傳中...",
   "upload_form.valid_combinations": "有效的檔案組合：\n• 僅 EPUB（自動擷取封面）\n• PDF + 封面圖片（PNG/JPG）\n• EPUB + PDF + 封面圖片（PNG/JPG）",
   "upload_form.validation_error": "檔案驗證錯誤",

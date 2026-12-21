@@ -1177,7 +1177,6 @@
   "upload_form.too_many_pdfs": "Only one PDF file is allowed.",
   "upload_form.unsupported_file_type": "{fileName} was not added. Covers must be JPEG, PNG, WebP, GIF or AVIF; books must be EPUB or PDF.",
   "upload_form.unsupported_file_type_title": "Unsupported file format",
-  "upload_form.upload_error_occurred": "An error occurred during the upload process.",
   "upload_form.uploading": "Uploading...",
   "upload_form.valid_combinations": "Valid file combinations:\n• EPUB only (cover auto-extracted)\n• PDF + cover image (PNG/JPG)\n• EPUB + PDF + cover image (PNG/JPG)",
   "upload_form.validation_error": "File validation error",

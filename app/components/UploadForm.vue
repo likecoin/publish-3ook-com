@@ -191,7 +191,7 @@ const getFileInfoWithToast = async (file: Blob) => {
   }
   catch (error) {
     showErrorToast($t('upload_form.error_during_upload'), {
-      description: (error as Error).message || $t('upload_form.upload_error_occurred'),
+      description: getApiErrorMessage(error, $t),
     })
     return null
   }
