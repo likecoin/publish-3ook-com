@@ -315,6 +315,7 @@ export function useBulkUploadWizard() {
     if (runId !== persistRunId) { return }
 
     const entries: [string, Blob][] = []
+    const written: { book: BulkUploadBook, slot: typeof BOOK_FILE_SLOTS[number], key: string, file: File }[] = []
     let total = 0
     for (const book of books.value) {
       if (hasArweaveUploads(book)) { continue }
@@ -323,6 +324,7 @@ export function useBulkUploadWizard() {
         const file = book[slot.file]
         if (!key || !file) { continue }
         entries.push([key, file])
+        written.push({ book, slot, key, file })
         total += file.size
       }
     }
@@ -332,15 +334,26 @@ export function useBulkUploadWizard() {
     // be deleted unread.
     if (total > await getPersistBudget()) { return }
 
+    const stored = new Map<string, Blob>()
     for (let index = 0; index < entries.length; index += PERSIST_CHUNK_SIZE) {
       if (runId !== persistRunId) { return }
       // A failed chunk — quota, eviction, no IndexedDB — strands the ones
       // already written, so drop them rather than carry on with the rest.
-      if (!await bulkUploadFileStore.saveDraftFiles(entries.slice(index, index + PERSIST_CHUNK_SIZE))) {
+      const chunk = await bulkUploadFileStore.saveAndReloadDraftFiles(entries.slice(index, index + PERSIST_CHUNK_SIZE))
+      if (!chunk) {
         if (runId === persistRunId) { await bulkUploadFileStore.clearDraftFiles() }
         return
       }
+      chunk.forEach((blob, key) => stored.set(key, blob))
     }
+    // Only once the whole batch is stored, and never over a file re-picked meanwhile.
+    if (runId !== persistRunId) { return }
+    written.forEach(({ book, slot, key, file }) => {
+      const blob = stored.get(key)
+      if (blob && book[slot.file] === file) {
+        book[slot.file] = toFile(blob, file.name)
+      }
+    })
   }
 
   // Reattaches whatever survived, so a fully-restored batch stops claiming its

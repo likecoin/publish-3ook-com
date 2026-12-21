@@ -17,12 +17,18 @@ Object.assign(globalThis, {
   usePublishBook: () => ({}),
   bulkUploadFileStore: {
     clearDraftFiles: async () => {},
-    saveDraftFiles: async (entries) => {
+    // Hands back fresh File objects, standing in for the browser's stored copies.
+    saveAndReloadDraftFiles: async (entries) => {
       savedEntries.push(...entries)
-      return true
+      await reloadGate
+      return new Map(entries.map(([key, blob]) => [key, new File([blob], blob.name, { type: blob.type })]))
     },
   },
 })
+
+let reloadGate = Promise.resolve()
+
+const flush = () => new Promise(resolve => setImmediate(resolve))
 
 const { useBulkUploadWizard } = await import('../app/composables/useBulkUploadWizard.ts')
 
@@ -53,7 +59,7 @@ for (const type of ['', 'application/octet-stream', 'application/zip']) {
     assert.deepEqual(unsupportedFiles.value, [])
 
     // A resumed session rebuilds its files from these blobs, so they carry the type too.
-    await new Promise(resolve => setImmediate(resolve))
+    await flush()
     assert.deepEqual(
       savedEntries.map(([key, blob]) => [key, blob.type]),
       [['cover.jpg', 'image/jpeg'], ['book.pdf', 'application/pdf'], ['book.epub', 'application/epub+zip']],
@@ -69,6 +75,29 @@ test('still sets unsupported files aside', () => {
   const { selectedFiles, unsupportedFiles } = pickFiles(...files)
   assert.deepEqual(selectedFiles.value, [])
   assert.deepEqual(unsupportedFiles.value.map(file => file.name), files.map(file => file.name))
+})
+
+test('swaps picked files for their stored copies once the batch is stored', async () => {
+  const picked = new File(['p'], 'book.pdf', { type: 'application/pdf' })
+  const { books } = pickFiles(picked)
+  await flush()
+  const [book] = books.value
+  assert.notEqual(book.pdfFile, picked)
+  assert.equal(book.pdfFile.name, 'book.pdf')
+  assert.equal(book.pdfFile.type, 'application/pdf')
+})
+
+test('leaves a file re-picked during the write alone', async () => {
+  let release
+  reloadGate = new Promise((resolve) => { release = resolve })
+  const { books } = pickFiles(new File(['p'], 'book.pdf', { type: 'application/pdf' }))
+  await flush()
+  const repicked = new File(['q'], 'book.pdf', { type: 'application/pdf' })
+  books.value[0].pdfFile = repicked
+  release()
+  reloadGate = Promise.resolve()
+  await flush()
+  assert.equal(books.value[0].pdfFile, repicked)
 })
 
 test('keeps the reported type of a supported file', () => {
