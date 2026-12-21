@@ -6,9 +6,9 @@ export interface InddConvertRequest {
   file: File
 }
 
-export type InddConvertResponse =
-  | { id: string, ok: true, idml: Uint8Array, warnings: string[] }
-  | { id: string, ok: false, error: string }
+export type InddConvertResponse
+  = | { id: string, ok: true, idml: Uint8Array, warnings: string[] }
+    | { id: string, ok: false, error: string }
 
 let ready: Promise<unknown> | undefined
 
