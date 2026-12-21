@@ -14,42 +14,33 @@ export interface InddItem {
 
 export function useInddConvert() {
   const items = ref<InddItem[]>([])
-  let currentId: string | undefined
-  let activeWorker: Worker | undefined
-  let isDisposed = false
-
-  const isConverting = computed(() => items.value.some(item => item.status === 'converting'))
+  const controller = new AbortController()
 
   function createWorker() {
-    activeWorker = new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
-    return activeWorker
+    return new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
   }
 
-  function onResult(response: InddConvertResponse) {
-    currentId = undefined
-    const item = items.value.find(item => item.id === response.id)
-    if (item) {
-      if (response.ok) {
-        item.status = 'done'
-        item.idml = new Blob([response.idml as Uint8Array<ArrayBuffer>], { type: 'application/vnd.adobe.indesign-idml-package' })
-        item.warnings = response.warnings
-      }
-      else {
-        item.status = 'failed'
-        item.error = response.error
-      }
+  function applyResult(item: InddItem, response: InddConvertResponse) {
+    if (response.ok) {
+      item.status = 'done'
+      item.idml = response.idml
+      item.warnings = markRaw(response.warnings)
+    }
+    else {
+      item.status = 'failed'
+      item.error = response.error
     }
     convertNext()
   }
 
   // One file at a time, so several large INDD files never sit in memory together.
   function convertNext() {
-    if (currentId || isDisposed) return
+    if (controller.signal.aborted || items.value.some(item => item.status === 'converting')) return
     const next = items.value.find(item => item.status === 'queued')
     if (!next) return
     next.status = 'converting'
-    currentId = next.id
-    runInddConversion(createWorker, { id: next.id, file: next.file }).then(onResult)
+    runInddConversion(createWorker, next.file, controller.signal)
+      .then(response => applyResult(next, response))
   }
 
   /** Queues the INDD files among `files` and returns how many were rejected. */
@@ -71,13 +62,10 @@ export function useInddConvert() {
   }
 
   function clear() {
-    items.value = items.value.filter(item => item.id === currentId)
+    items.value = items.value.filter(item => item.status === 'converting')
   }
 
-  onScopeDispose(() => {
-    isDisposed = true
-    activeWorker?.terminate()
-  })
+  onScopeDispose(() => controller.abort())
 
-  return { items, addFiles, removeItem, clear, isConverting }
+  return { items, addFiles, removeItem, clear }
 }

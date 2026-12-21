@@ -1,23 +1,40 @@
 /* tslint:disable */
 /* eslint-disable */
 
-/**
- * Converts INDD bytes to an IDML package: `{ idml: Uint8Array, warnings: string[] }`.
- */
-export function convert(bytes: Uint8Array | number[], name: string): { idml: Uint8Array, warnings: string[] };
+export class Conversion {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The IDML package (a ZIP file).
+     */
+    get idml(): Uint8Array;
+    /**
+     * The IDML package (a ZIP file).
+     */
+    set idml(value: Uint8Array | number[]);
+    warnings: string[];
+}
+
+export function convert(bytes: Uint8Array | number[], name: string): Conversion;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_conversion_free: (a: number, b: number) => void;
+    readonly __wbg_get_conversion_idml: (a: number) => [number, number];
+    readonly __wbg_get_conversion_warnings: (a: number) => [number, number];
+    readonly __wbg_set_conversion_idml: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_conversion_warnings: (a: number, b: number, c: number) => void;
     readonly convert: (a: number, b: number, c: number, d: number) => [number, number, number];
-    readonly __wbindgen_exn_store: (a: number) => void;
-    readonly __externref_table_alloc: () => number;
-    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __externref_drop_slice: (a: number, b: number) => void;
+    readonly __externref_table_alloc: () => number;
     readonly __wbindgen_start: () => void;
 }
 

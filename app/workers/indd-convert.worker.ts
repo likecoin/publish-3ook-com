@@ -1,19 +1,18 @@
 import init, { convert } from '../wasm/indd/indd_wasm.js'
 import wasmUrl from '../wasm/indd/indd_wasm_bg.wasm?url'
-import type { InddConvertRequest, InddConvertResponse } from '../utils/indd-worker-run'
+import { toErrorMessage, type InddConvertResponse } from '../utils/indd-worker-run'
 
-self.onmessage = async (event: MessageEvent<InddConvertRequest>) => {
-  const { id, file } = event.data
+self.onmessage = async (event: MessageEvent<File>) => {
+  const file = event.data
   let response: InddConvertResponse
   try {
-    await init({ module_or_path: wasmUrl })
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const { idml, warnings } = convert(bytes, file.name)
-    response = { id, ok: true, idml, warnings }
+    const [, buffer] = await Promise.all([init({ module_or_path: wasmUrl }), file.arrayBuffer()])
+    const { idml, warnings } = convert(new Uint8Array(buffer), file.name)
+    // A Blob crosses to the page by handle, so the main thread copies nothing.
+    response = { ok: true, idml: new Blob([idml], { type: 'application/vnd.adobe.indesign-idml-package' }), warnings }
   }
   catch (error) {
-    response = { id, ok: false, error: error instanceof Error ? error.message : String(error) }
+    response = { ok: false, error: toErrorMessage(error) }
   }
-  const transfer = response.ok ? [response.idml.buffer as ArrayBuffer] : []
-  self.postMessage(response, { transfer })
+  self.postMessage(response)
 }

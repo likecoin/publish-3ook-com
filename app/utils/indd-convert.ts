@@ -1,4 +1,5 @@
 const INDD_EXTENSION = /\.ind[dt]$/i
+export const INDD_ACCEPT_ATTRIBUTE = '.indd,.indt'
 
 export function isInddFileName(name: string): boolean {
   return INDD_EXTENSION.test(name)

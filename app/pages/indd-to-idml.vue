@@ -42,14 +42,13 @@
           type="button"
           variant="subtle"
           :label="$t('common.select_file')"
-          @click.stop="openFilePicker"
         />
         <input
           ref="fileInput"
           type="file"
           multiple
           class="hidden"
-          accept=".indd,.indt"
+          :accept="INDD_ACCEPT_ATTRIBUTE"
           @change="onSelect"
         >
       </form>
@@ -86,7 +85,7 @@
                 />
                 <p
                   class="text-xs text-muted"
-                  v-text="formatSize(item.file.size)"
+                  v-text="formatBytes(item.file.size)"
                 />
               </div>
               <UBadge
@@ -159,7 +158,7 @@ const fileInput = ref<HTMLInputElement>()
 const isDragging = ref(false)
 const isZipping = ref(false)
 
-const doneItems = computed(() => items.value.filter(item => item.status === 'done' && item.idml))
+const doneItems = computed(() => items.value.filter(item => item.status === 'done'))
 
 function openFilePicker() {
   fileInput.value?.click()
@@ -181,10 +180,6 @@ function onSelect(event: Event) {
   const input = event.target as HTMLInputElement
   enqueue(Array.from(input.files ?? []))
   input.value = ''
-}
-
-function formatSize(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 async function downloadItem(item: InddItem) {

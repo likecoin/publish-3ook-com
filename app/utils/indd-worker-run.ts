@@ -1,13 +1,12 @@
-export interface InddConvertRequest {
-  id: string
-  file: File
-}
-
 export type InddConvertResponse
-  = | { id: string, ok: true, idml: Uint8Array, warnings: string[] }
-    | { id: string, ok: false, error: string }
+  = | { ok: true, idml: Blob, warnings: string[] }
+    | { ok: false, error: string }
 
 type InddWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>
+
+export function toErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 /**
  * Converts one file in a fresh worker and always ends it: wasm memory never
@@ -15,7 +14,8 @@ type InddWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'oner
  */
 export function runInddConversion(
   createWorker: () => InddWorker,
-  request: InddConvertRequest,
+  file: File,
+  signal?: AbortSignal,
 ): Promise<InddConvertResponse> {
   return new Promise((resolve) => {
     let worker: InddWorker
@@ -23,19 +23,22 @@ export function runInddConversion(
       worker = createWorker()
     }
     catch (error) {
-      resolve({ id: request.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+      resolve({ ok: false, error: toErrorMessage(error) })
       return
     }
     const finish = (response: InddConvertResponse) => {
       worker.terminate()
+      signal?.removeEventListener('abort', onAbort)
       resolve(response)
     }
+    const onAbort = () => finish({ ok: false, error: 'Aborted' })
+    signal?.addEventListener('abort', onAbort)
     worker.onmessage = (event: MessageEvent<InddConvertResponse>) => finish(event.data)
     worker.onerror = (event: ErrorEvent) => {
       event.preventDefault()
-      finish({ id: request.id, ok: false, error: event.message || 'Worker error' })
+      finish({ ok: false, error: event.message || 'Worker error' })
     }
-    worker.onmessageerror = () => finish({ id: request.id, ok: false, error: 'Worker reply could not be read' })
-    worker.postMessage(request)
+    worker.onmessageerror = () => finish({ ok: false, error: 'Worker reply could not be read' })
+    worker.postMessage(file)
   })
 }
