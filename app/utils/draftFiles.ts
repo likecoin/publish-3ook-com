@@ -157,10 +157,6 @@ function createDraftFileStore(storeName: string) {
     return result !== null
   }
 
-  function saveDraftFile(key: string, blob: Blob): Promise<boolean> {
-    return saveDraftFiles([[key, blob]])
-  }
-
   // The stored copies are disk-backed but owned by the browser, so a flow can swap them in for the
   // picked files: cloud sync or a re-save can then no longer make Chrome refuse to read them.
   // Read back in a second transaction, since only a committed write is the browser's own copy.
@@ -215,7 +211,7 @@ function createDraftFileStore(storeName: string) {
     await runTransaction(storeName, 'readwrite', store => [store.clear()])
   }
 
-  return { saveDraftFile, saveDraftFiles, saveAndReloadDraftFiles, deleteDraftFiles, loadDraftFiles, clearDraftFiles }
+  return { saveAndReloadDraftFiles, deleteDraftFiles, loadDraftFiles, clearDraftFiles }
 }
 
 export const draftFileStore = createDraftFileStore(WIZARD_STORE_NAME)
