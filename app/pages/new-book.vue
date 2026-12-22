@@ -587,8 +587,16 @@ function persistDraftFiles() {
     // Marked before the write and left marked on failure: retrying a rejected
     // 200MB put every half second would be worse than the re-select prompt.
     persistedFileHashes.add(fileSHA256)
-    draftFileStore.saveDraftFile(fileSHA256, fileBlob)
+    adoptStoredDraftFile(record, fileSHA256, fileBlob)
   })
+}
+
+// Swapping in the stored copy frees the picker's in-memory snapshot.
+async function adoptStoredDraftFile(record: FileRecord, key: string, blob: Blob) {
+  const stored = (await draftFileStore.saveAndReloadDraftFiles([[key, blob]]))?.get(key)
+  if (stored && record.fileBlob === blob) {
+    record.fileBlob = stored
+  }
 }
 
 function persistDraft() {

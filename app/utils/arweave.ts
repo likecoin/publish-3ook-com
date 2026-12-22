@@ -2,6 +2,7 @@ import { getApiEndpoints } from '~/constant/api'
 import { EBOOK_FILE_TYPES, OPEN_IMAGE_FILE_TYPES, GENERATED_COVER_SUFFIX } from '~/constant'
 import type { ArweaveEstimate } from '~/types'
 import { hasOpenTierResult, isBulkEbookUploaded } from '~/utils/contentUri'
+import { UploadInterruptedError } from '~/utils/apiError'
 
 export type UploadTier = 'protected' | 'open'
 
@@ -153,6 +154,34 @@ export interface GcsStageParams {
   token: string
 }
 
+// GCS errors carry CORS headers and arrive as a status, so a rejection here is the network,
+// or Chrome aborting a body whose file changed on disk after it was picked.
+async function fetchGcs(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  }
+  catch (error) {
+    if (error instanceof TypeError) {
+      throw new UploadInterruptedError(error)
+    }
+    throw error
+  }
+}
+
+// Reading a picked File fails with NotReadableError once its mtime moved, or NotFoundError once it was deleted:
+// the same root cause fetchGcs sees, so both surface as one error.
+export async function readUploadBlob(blob: Blob): Promise<ArrayBuffer> {
+  try {
+    return await blob.arrayBuffer()
+  }
+  catch (error) {
+    if (['NotReadableError', 'NotFoundError'].includes((error as Error)?.name)) {
+      throw new UploadInterruptedError(error)
+    }
+    throw error
+  }
+}
+
 // Stage bytes in the tier's GCS bucket via a short-TTL signed resumable URL, and
 // return the upload id. Shared by both tiers: init → resumable session → PUT.
 // What happens next differs, so this deliberately stops before any finalize step.
@@ -179,7 +208,7 @@ async function stageFileInGcs(
   )
   // The signed URL only authorizes starting the session; GCS answers with the
   // session URI in Location (bucket CORS must expose that header).
-  const sessionRes = await fetch(uploadUrl, {
+  const sessionRes = await fetchGcs(uploadUrl, {
     method: 'POST',
     headers: { 'Content-Type': fileType, 'x-goog-resumable': 'start' },
   })
@@ -190,7 +219,7 @@ async function stageFileInGcs(
   if (!sessionUri) {
     throw new Error('GCS upload session URI missing; check bucket CORS exposes Location')
   }
-  const putRes = await fetch(sessionUri, { method: 'PUT', body: file })
+  const putRes = await fetchGcs(sessionUri, { method: 'PUT', body: file })
   if (!putRes.ok) {
     throw new Error(`Failed to upload file to GCS (${putRes.status})`)
   }

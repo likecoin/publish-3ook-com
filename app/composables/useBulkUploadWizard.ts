@@ -28,6 +28,12 @@ const BOOK_FILE_SLOTS = [
 // already trusts: matching and duplicate detection both run on it. The wizard
 // keys by content hash because it has one for upload; hashing a hundred 200MB
 // files here would cost a pass over every byte to learn nothing new.
+// The namespace is new for every selection, so no other tab, not even a duplicated one,
+// can overwrite a file of the same name.
+function draftFileKey(book: BulkUploadBook, filename: string | undefined): string {
+  const name = normalizeFilename(filename)
+  return name && book.fileNamespace ? `${book.fileNamespace}/${name}` : ''
+}
 
 // A draft is three files; a batch can be hundreds. Past this, nothing is
 // persisted and the re-select prompt covers the batch — the same place every
@@ -288,7 +294,9 @@ export function useBulkUploadWizard() {
       fileMap.set(normalizeFilename(file.name), file)
     })
 
+    const fileNamespace = crypto.randomUUID()
     books.value.forEach((book) => {
+      book.fileNamespace = fileNamespace
       BOOK_FILE_SLOTS.forEach((slot) => {
         const match = fileMap.get(normalizeFilename(book[slot.filename]))
         if (match) { book[slot.file] = match }
@@ -315,14 +323,16 @@ export function useBulkUploadWizard() {
     if (runId !== persistRunId) { return }
 
     const entries: [string, Blob][] = []
+    const written: { book: BulkUploadBook, slot: typeof BOOK_FILE_SLOTS[number], key: string, file: File }[] = []
     let total = 0
     for (const book of books.value) {
       if (hasArweaveUploads(book)) { continue }
       for (const slot of BOOK_FILE_SLOTS) {
-        const key = normalizeFilename(book[slot.filename])
+        const key = draftFileKey(book, book[slot.filename])
         const file = book[slot.file]
         if (!key || !file) { continue }
         entries.push([key, file])
+        written.push({ book, slot, key, file })
         total += file.size
       }
     }
@@ -332,15 +342,26 @@ export function useBulkUploadWizard() {
     // be deleted unread.
     if (total > await getPersistBudget()) { return }
 
+    const stored = new Map<string, Blob>()
     for (let index = 0; index < entries.length; index += PERSIST_CHUNK_SIZE) {
       if (runId !== persistRunId) { return }
       // A failed chunk — quota, eviction, no IndexedDB — strands the ones
       // already written, so drop them rather than carry on with the rest.
-      if (!await bulkUploadFileStore.saveDraftFiles(entries.slice(index, index + PERSIST_CHUNK_SIZE))) {
-        if (runId === persistRunId) { await bulkUploadFileStore.clearDraftFiles() }
+      const chunk = await bulkUploadFileStore.saveAndReloadDraftFiles(entries.slice(index, index + PERSIST_CHUNK_SIZE))
+      if (!chunk) {
+        if (runId === persistRunId) { await bulkUploadFileStore.deleteDraftFiles(entries.map(([key]) => key)) }
         return
       }
+      chunk.forEach((blob, key) => stored.set(key, blob))
     }
+    // Only once the whole batch is stored, and never over a file re-picked meanwhile.
+    if (runId !== persistRunId) { return }
+    written.forEach(({ book, slot, key, file }) => {
+      const blob = stored.get(key)
+      if (blob && book[slot.file] === file) {
+        book[slot.file] = toFile(blob, file.name)
+      }
+    })
   }
 
   // Reattaches whatever survived, so a fully-restored batch stops claiming its
@@ -349,7 +370,7 @@ export function useBulkUploadWizard() {
     const pending = restoredBooks.filter(book => !hasArweaveUploads(book))
     const requests: DraftFileRequest[] = pending.flatMap(book =>
       BOOK_FILE_SLOTS
-        .map(slot => normalizeFilename(book[slot.filename]))
+        .map(slot => draftFileKey(book, book[slot.filename]))
         .filter(Boolean)
         .map(key => ({ key })))
     if (!requests.length) { return }
@@ -360,7 +381,7 @@ export function useBulkUploadWizard() {
     pending.forEach((book) => {
       BOOK_FILE_SLOTS.forEach((slot) => {
         const filename = book[slot.filename]
-        const blob = blobs.get(normalizeFilename(filename))
+        const blob = blobs.get(draftFileKey(book, filename))
         if (blob && filename) { book[slot.file] = toFile(blob, filename) }
       })
     })
