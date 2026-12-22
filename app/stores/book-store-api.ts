@@ -6,6 +6,8 @@ export const useBookstoreApiStore = defineStore('book-api', () => {
   const sessionWallet = ref('')
   const intercomToken = ref('')
   const isShowLoginPanel = ref(false)
+  // Kept here because layout switches remount AuthRequiredView, which would prompt again after a dismissal.
+  const hasPromptedLogin = ref(false)
   const isRestoringSession = ref(true)
 
   const listingList = ref([] as BookListingItem[])
@@ -195,6 +197,7 @@ export const useBookstoreApiStore = defineStore('book-api', () => {
     isAuthenticated,
     canEditProfile,
     isShowLoginPanel,
+    hasPromptedLogin,
     isRestoringSession,
     clearSession,
     openLoginPanel,
