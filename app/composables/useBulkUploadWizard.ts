@@ -28,6 +28,11 @@ const BOOK_FILE_SLOTS = [
 // already trusts: matching and duplicate detection both run on it. The wizard
 // keys by content hash because it has one for upload; hashing a hundred 200MB
 // files here would cost a pass over every byte to learn nothing new.
+// The book id keeps another tab's batch from overwriting a file of the same name.
+function draftFileKey(book: BulkUploadBook, filename: string | undefined): string {
+  const name = normalizeFilename(filename)
+  return name && `${book.id}/${name}`
+}
 
 // A draft is three files; a batch can be hundreds. Past this, nothing is
 // persisted and the re-select prompt covers the batch — the same place every
@@ -320,7 +325,7 @@ export function useBulkUploadWizard() {
     for (const book of books.value) {
       if (hasArweaveUploads(book)) { continue }
       for (const slot of BOOK_FILE_SLOTS) {
-        const key = normalizeFilename(book[slot.filename])
+        const key = draftFileKey(book, book[slot.filename])
         const file = book[slot.file]
         if (!key || !file) { continue }
         entries.push([key, file])
@@ -341,7 +346,7 @@ export function useBulkUploadWizard() {
       // already written, so drop them rather than carry on with the rest.
       const chunk = await bulkUploadFileStore.saveAndReloadDraftFiles(entries.slice(index, index + PERSIST_CHUNK_SIZE))
       if (!chunk) {
-        if (runId === persistRunId) { await bulkUploadFileStore.clearDraftFiles() }
+        if (runId === persistRunId) { await bulkUploadFileStore.deleteDraftFiles(entries.map(([key]) => key)) }
         return
       }
       chunk.forEach((blob, key) => stored.set(key, blob))
@@ -362,7 +367,7 @@ export function useBulkUploadWizard() {
     const pending = restoredBooks.filter(book => !hasArweaveUploads(book))
     const requests: DraftFileRequest[] = pending.flatMap(book =>
       BOOK_FILE_SLOTS
-        .map(slot => normalizeFilename(book[slot.filename]))
+        .map(slot => draftFileKey(book, book[slot.filename]))
         .filter(Boolean)
         .map(key => ({ key })))
     if (!requests.length) { return }
@@ -373,7 +378,7 @@ export function useBulkUploadWizard() {
     pending.forEach((book) => {
       BOOK_FILE_SLOTS.forEach((slot) => {
         const filename = book[slot.filename]
-        const blob = blobs.get(normalizeFilename(filename))
+        const blob = blobs.get(draftFileKey(book, filename))
         if (blob && filename) { book[slot.file] = toFile(blob, filename) }
       })
     })

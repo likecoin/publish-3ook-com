@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { computed, ref } from 'vue'
 
 const savedEntries = []
+const deletedKeys = []
 
 // The composable leans on Nuxt auto-imports, so provide them before loading it.
 Object.assign(globalThis, {
@@ -17,16 +18,19 @@ Object.assign(globalThis, {
   usePublishBook: () => ({}),
   bulkUploadFileStore: {
     clearDraftFiles: async () => {},
+    deleteDraftFiles: async (keys) => { deletedKeys.push(...keys) },
     // Hands back fresh File objects, standing in for the browser's stored copies.
     saveAndReloadDraftFiles: async (entries) => {
       savedEntries.push(...entries)
       await reloadGate
+      if (isStoreFailing) { return null }
       return new Map(entries.map(([key, blob]) => [key, new File([blob], blob.name, { type: blob.type })]))
     },
   },
 })
 
 let reloadGate = Promise.resolve()
+let isStoreFailing = false
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
@@ -35,6 +39,7 @@ const { useBulkUploadWizard } = await import('../app/composables/useBulkUploadWi
 function pickFiles(...files) {
   const wizard = useBulkUploadWizard()
   wizard.books.value = [{
+    id: 'book-1',
     title: 'Book',
     coverImageFilename: 'cover.jpg',
     pdfFilename: 'book.pdf',
@@ -62,7 +67,7 @@ for (const type of ['', 'application/octet-stream', 'application/zip']) {
     await flush()
     assert.deepEqual(
       savedEntries.map(([key, blob]) => [key, blob.type]),
-      [['cover.jpg', 'image/jpeg'], ['book.pdf', 'application/pdf'], ['book.epub', 'application/epub+zip']],
+      [['book-1/cover.jpg', 'image/jpeg'], ['book-1/book.pdf', 'application/pdf'], ['book-1/book.epub', 'application/epub+zip']],
     )
   })
 }
@@ -85,6 +90,17 @@ test('swaps picked files for their stored copies once the batch is stored', asyn
   assert.notEqual(book.pdfFile, picked)
   assert.equal(book.pdfFile.name, 'book.pdf')
   assert.equal(book.pdfFile.type, 'application/pdf')
+})
+
+test('keeps picked files and drops only its own copies when storing fails', async () => {
+  isStoreFailing = true
+  deletedKeys.length = 0
+  const picked = new File(['p'], 'book.pdf', { type: 'application/pdf' })
+  const { books } = pickFiles(picked)
+  await flush()
+  isStoreFailing = false
+  assert.equal(books.value[0].pdfFile, picked)
+  assert.deepEqual(deletedKeys, ['book-1/book.pdf'])
 })
 
 test('leaves a file re-picked during the write alone', async () => {
