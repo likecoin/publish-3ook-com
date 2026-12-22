@@ -168,14 +168,14 @@ async function fetchGcs(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-// Reading a picked File whose mtime moved since picking fails with NotReadableError,
+// Reading a picked File fails with NotReadableError once its mtime moved, or NotFoundError once it was deleted:
 // the same root cause fetchGcs sees, so both surface as one error.
 export async function readUploadBlob(blob: Blob): Promise<ArrayBuffer> {
   try {
     return await blob.arrayBuffer()
   }
   catch (error) {
-    if ((error as Error)?.name === 'NotReadableError') {
+    if (['NotReadableError', 'NotFoundError'].includes((error as Error)?.name)) {
       throw new UploadInterruptedError(error)
     }
     throw error
