@@ -28,10 +28,11 @@ const BOOK_FILE_SLOTS = [
 // already trusts: matching and duplicate detection both run on it. The wizard
 // keys by content hash because it has one for upload; hashing a hundred 200MB
 // files here would cost a pass over every byte to learn nothing new.
-// The book id keeps another tab's batch from overwriting a file of the same name.
+// The namespace is new for every selection, so no other tab, not even a duplicated one,
+// can overwrite a file of the same name.
 function draftFileKey(book: BulkUploadBook, filename: string | undefined): string {
   const name = normalizeFilename(filename)
-  return name && `${book.id}/${name}`
+  return name && book.fileNamespace ? `${book.fileNamespace}/${name}` : ''
 }
 
 // A draft is three files; a batch can be hundreds. Past this, nothing is
@@ -293,7 +294,9 @@ export function useBulkUploadWizard() {
       fileMap.set(normalizeFilename(file.name), file)
     })
 
+    const fileNamespace = crypto.randomUUID()
     books.value.forEach((book) => {
+      book.fileNamespace = fileNamespace
       BOOK_FILE_SLOTS.forEach((slot) => {
         const match = fileMap.get(normalizeFilename(book[slot.filename]))
         if (match) { book[slot.file] = match }

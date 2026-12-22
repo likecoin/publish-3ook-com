@@ -35,11 +35,11 @@ let isStoreFailing = false
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
 const { useBulkUploadWizard } = await import('../app/composables/useBulkUploadWizard.ts')
+const { deserializeBook, serializeBook } = await import('../app/utils/bulk-upload.ts')
 
 function pickFiles(...files) {
   const wizard = useBulkUploadWizard()
   wizard.books.value = [{
-    id: 'book-1',
     title: 'Book',
     coverImageFilename: 'cover.jpg',
     pdfFilename: 'book.pdf',
@@ -58,6 +58,7 @@ for (const type of ['', 'application/octet-stream', 'application/zip']) {
       new File(['e'], 'book.EPUB', { type }),
     )
     const [book] = books.value
+    const { fileNamespace } = book
     assert.equal(book.coverFile.type, 'image/jpeg')
     assert.equal(book.pdfFile.type, 'application/pdf')
     assert.equal(book.epubFile.type, 'application/epub+zip')
@@ -67,7 +68,11 @@ for (const type of ['', 'application/octet-stream', 'application/zip']) {
     await flush()
     assert.deepEqual(
       savedEntries.map(([key, blob]) => [key, blob.type]),
-      [['book-1/cover.jpg', 'image/jpeg'], ['book-1/book.pdf', 'application/pdf'], ['book-1/book.epub', 'application/epub+zip']],
+      [
+        [`${fileNamespace}/cover.jpg`, 'image/jpeg'],
+        [`${fileNamespace}/book.pdf`, 'application/pdf'],
+        [`${fileNamespace}/book.epub`, 'application/epub+zip'],
+      ],
     )
   })
 }
@@ -100,7 +105,17 @@ test('keeps picked files and drops only its own copies when storing fails', asyn
   await flush()
   isStoreFailing = false
   assert.equal(books.value[0].pdfFile, picked)
-  assert.deepEqual(deletedKeys, ['book-1/book.pdf'])
+  assert.deepEqual(deletedKeys, [`${books.value[0].fileNamespace}/book.pdf`])
+})
+
+test('stores each selection under its own namespace and restores it from the session', () => {
+  const { books, handleFilesChange } = pickFiles(new File(['p'], 'book.pdf', { type: 'application/pdf' }))
+  const first = books.value[0].fileNamespace
+  handleFilesChange({ target: { files: [new File(['q'], 'book.pdf', { type: 'application/pdf' })] } })
+  const second = books.value[0].fileNamespace
+  assert.ok(first && second)
+  assert.notEqual(first, second)
+  assert.equal(deserializeBook(serializeBook(books.value[0])).fileNamespace, second)
 })
 
 test('leaves a file re-picked during the write alone', async () => {
