@@ -3,6 +3,10 @@ import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
   {
+    // wasm-bindgen output, rebuilt by wasm/indd/build.sh
+    ignores: ['app/wasm/**'],
+  },
+  {
     rules: {
       'no-console': 'warn',
       // The Node entries read the Buffer global at module scope, which crashes

@@ -117,6 +117,17 @@ export function useSiteMenuItems() {
         ],
       },
       {
+        label: $t('menu.tools'),
+        links: [
+          {
+            label: $t('menu.indd_to_idml'),
+            icon: 'i-heroicons-document-arrow-down',
+            to: localeRoute({ name: 'indd-to-idml' }),
+            exact: true,
+          },
+        ],
+      },
+      {
         ...helpGroup.value,
         links: [
           ...helpGroup.value.links,
