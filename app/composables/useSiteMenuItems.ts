@@ -87,12 +87,6 @@ export function useSiteMenuItems() {
             to: localeRoute({ name: 'bulk-upload' }),
             exact: true,
           },
-          {
-            label: $t('menu.indd_to_idml'),
-            icon: 'i-heroicons-document-arrow-down',
-            to: localeRoute({ name: 'indd-to-idml' }),
-            exact: true,
-          },
         ],
       },
       {
@@ -118,6 +112,17 @@ export function useSiteMenuItems() {
             label: $t('menu.latest_books'),
             icon: 'i-heroicons-book-open',
             to: localeRoute({ name: 'latest-books' }),
+            exact: true,
+          },
+        ],
+      },
+      {
+        label: $t('menu.tools'),
+        links: [
+          {
+            label: $t('menu.indd_to_idml'),
+            icon: 'i-heroicons-document-arrow-down',
+            to: localeRoute({ name: 'indd-to-idml' }),
             exact: true,
           },
         ],
