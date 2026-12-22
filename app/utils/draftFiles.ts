@@ -162,7 +162,8 @@ function createDraftFileStore(storeName: string) {
   // Read back in a second transaction, since only a committed write is the browser's own copy.
   async function saveAndReloadDraftFiles(entries: [string, Blob][]): Promise<Map<string, Blob> | null> {
     if (!await saveDraftFiles(entries)) { return null }
-    return loadDraftFiles(entries.map(([key, blob]) => ({ key, expectedSize: blob.size })))
+    const stored = await loadDraftFiles(entries.map(([key, blob]) => ({ key, expectedSize: blob.size })))
+    return entries.every(([key]) => stored.has(key)) ? stored : null
   }
 
   // Drops files the draft no longer refers to. Without this a file the author
