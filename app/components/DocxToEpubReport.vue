@@ -28,36 +28,52 @@
         <UIcon :name="FLAGGED_STYLES[level].icon" />
         {{ $t(`docx_to_epub.report_${level}`, { n: groups[level].length }) }}
       </h5>
-      <div
-        v-for="(item, index) in groups[level]"
-        :key="`${itemKey(item)}#${index}`"
-        class="flex flex-col gap-2 p-3 rounded-lg text-sm"
-        :class="FLAGGED_STYLES[level].card"
+      <template
+        v-for="group in byCode[level]"
+        :key="group.code"
       >
-        <div>
-          <p
-            class="font-medium"
-            v-text="item.message"
-          />
-          <p
-            v-if="positionOf(item)"
-            class="text-xs text-muted"
-            v-text="positionOf(item)"
-          />
-          <p
-            v-if="item.detail"
-            class="mt-1 text-xs break-words"
-            :class="FLAGGED_STYLES[level].detail"
-            v-text="item.detail"
+        <UButton
+          v-if="level === 'yellow' && group.items.length >= 2"
+          color="warning"
+          variant="subtle"
+          size="xs"
+          icon="i-heroicons-check"
+          class="self-start"
+          :label="$t('docx_to_epub.confirm_all', { n: group.items.length })"
+          :disabled="group.items.every(item => confirmed.has(itemKey(item)))"
+          @click="confirmed = confirmItems(confirmed, group.items)"
+        />
+        <div
+          v-for="(item, index) in group.items"
+          :key="`${itemKey(item)}#${index}`"
+          class="flex flex-col gap-2 p-3 rounded-lg text-sm"
+          :class="FLAGGED_STYLES[level].card"
+        >
+          <div>
+            <p
+              class="font-medium"
+              v-text="item.message"
+            />
+            <p
+              v-if="positionOf(item)"
+              class="text-xs text-muted"
+              v-text="positionOf(item)"
+            />
+            <p
+              v-if="item.detail"
+              class="mt-1 text-xs break-words"
+              :class="FLAGGED_STYLES[level].detail"
+              v-text="item.detail"
+            />
+          </div>
+          <UCheckbox
+            v-if="level === 'yellow'"
+            :model-value="confirmed.has(itemKey(item))"
+            :label="$t('docx_to_epub.confirmed')"
+            @update:model-value="toggle(item, !!$event)"
           />
         </div>
-        <UCheckbox
-          v-if="level === 'yellow'"
-          :model-value="confirmed.has(itemKey(item))"
-          :label="$t('docx_to_epub.confirmed')"
-          @update:model-value="toggle(item, !!$event)"
-        />
-      </div>
+      </template>
     </div>
 
     <div
@@ -89,7 +105,7 @@
 
 <script setup lang="ts">
 import type { ReportItem } from '@likecoin/docx-to-epub'
-import { groupReport, itemKey } from '~/utils/docxToEpub'
+import { confirmItems, groupByCode, groupReport, itemKey } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
@@ -115,6 +131,10 @@ const FLAGGED_STYLES = {
 } as const
 
 const groups = computed(() => groupReport(report))
+const byCode = computed(() => ({
+  red: groupByCode(groups.value.red),
+  yellow: groupByCode(groups.value.yellow),
+}))
 
 function positionOf(item: ReportItem) {
   const parts = [

@@ -290,6 +290,7 @@
   "docx_to_epub.column_heading": "章名",
   "docx_to_epub.column_level": "層級",
   "docx_to_epub.column_source": "來源",
+  "docx_to_epub.confirm_all": "全部確認（{n}）",
   "docx_to_epub.confirmed": "已確認",
   "docx_to_epub.cover_drop": "把封面圖片拖到此處，或按此選擇",
   "docx_to_epub.cover_hint": "只接受 JPG 或 PNG",

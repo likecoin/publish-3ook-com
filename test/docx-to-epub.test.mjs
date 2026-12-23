@@ -11,8 +11,10 @@ import {
   applyUserEdits,
   canDownload,
   canDownloadPreview,
+  confirmItems,
   coverMediaType,
   createGeneration,
+  groupByCode,
   detectStructure,
   fetchStructureLabels,
   groupReport,
@@ -302,4 +304,22 @@ test('headingCandidates lists a Word heading the AI demoted as an unticked AI ro
   ])
   assert.deepEqual(applyEditsToRows(candidates, new Map()).map(row => row.checked), [true, false])
   assert.deepEqual(applyEditsToRows(candidates, new Map([[1, 'h2']])).map(row => row.checked), [true, true])
+})
+
+test('groupByCode keeps first-appearance order, and confirmItems adds a whole group', () => {
+  const report = [
+    item('yellow', 'gap', { paragraph: 1 }),
+    item('yellow', 'colour'),
+    item('yellow', 'gap', { paragraph: 2 }),
+  ]
+  const groups = groupByCode(report)
+  assert.deepEqual(groups, [
+    { code: 'gap', items: [report[0], report[2]] },
+    { code: 'colour', items: [report[1]] },
+  ])
+  const before = new Set([itemKey(report[1])])
+  const after = confirmItems(before, groups[0].items)
+  assert.deepEqual([...after].sort(), report.map(itemKey).sort())
+  assert.equal(before.size, 1)
+  assert.equal(canDownload(report, after), true)
 })
