@@ -1,0 +1,640 @@
+<template>
+  <PageContainer>
+    <PageHeader :title="$t('docx_to_epub.page_title')">
+      <!-- Desktop only: at 390px the title and two buttons crowd the bar,
+         so phones get the same buttons in each card's footer. -->
+      <template #right>
+        <div class="hidden sm:flex items-center gap-2">
+          <UButton
+            v-if="step > 1"
+            variant="outline"
+            color="neutral"
+            :disabled="isBusy"
+            :label="$t('publish_wizard.back')"
+            @click="goBack"
+          />
+          <UButton
+            v-if="step < 4"
+            :label="$t('publish_wizard.next')"
+            :loading="isBusy"
+            :disabled="isBusy || !canGoNext"
+            @click="goNext"
+          />
+        </div>
+      </template>
+    </PageHeader>
+
+    <div class="sticky top-16 z-[9] bg-default border-b border-default">
+      <UStepper
+        :model-value="step"
+        :items="steps"
+        :linear="false"
+        :disabled="isBusy"
+        class="w-full max-w-5xl mx-auto px-4 py-3"
+        @update:model-value="goToStep"
+      />
+    </div>
+
+    <PageBody class="flex flex-col items-stretch grow">
+      <UCard
+        class="w-full max-w-5xl mx-auto"
+        :ui="{ body: 'flex flex-col gap-6' }"
+      >
+        <template #header>
+          <h3
+            class="font-bold"
+            v-text="cardTitle"
+          />
+        </template>
+
+        <p
+          v-if="progress"
+          class="flex items-center gap-2 text-sm text-muted"
+          role="status"
+        >
+          <UIcon
+            name="i-heroicons-arrow-path"
+            class="animate-spin shrink-0"
+          />
+          <span v-text="progress" />
+        </p>
+
+        <!-- ① 上載 -->
+        <template v-if="step === 1">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <UFormField
+              :label="$t('docx_to_epub.docx_label')"
+              :error="docxError || undefined"
+              required
+            >
+              <UFileUpload
+                v-model="docxModel"
+                :accept="DOCX_ACCEPT"
+                icon="i-heroicons-document-arrow-up"
+                :label="$t('docx_to_epub.docx_drop')"
+                :description="$t('docx_to_epub.docx_hint')"
+                class="w-full min-h-40"
+              />
+            </UFormField>
+            <UFormField
+              :label="$t('docx_to_epub.cover_label')"
+              :error="coverError || undefined"
+              required
+            >
+              <UFileUpload
+                v-model="coverModel"
+                :accept="COVER_ACCEPT"
+                icon="i-heroicons-photo"
+                :label="$t('docx_to_epub.cover_drop')"
+                :description="$t('docx_to_epub.cover_hint')"
+                class="w-full min-h-40"
+              />
+            </UFormField>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4">
+            <UFormField
+              :label="$t('docx_to_epub.title_label')"
+              required
+            >
+              <UInput
+                v-model="meta.title"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              :label="$t('docx_to_epub.author_label')"
+              required
+            >
+              <UInput
+                v-model="meta.author"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+
+          <UCollapsible>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              trailing-icon="i-heroicons-chevron-down"
+              class="self-start"
+            >
+              {{ $t('docx_to_epub.optional_meta') }}
+              <span
+                class="text-xs text-muted font-normal"
+                v-text="$t('docx_to_epub.optional_meta_hint')"
+              />
+            </UButton>
+            <template #content>
+              <div class="grid sm:grid-cols-2 gap-4 pt-4">
+                <UFormField :label="$t('docx_to_epub.publisher_label')">
+                  <UInput
+                    v-model="meta.publisher"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField :label="$t('docx_to_epub.language_label')">
+                  <USelect
+                    v-model="meta.lang"
+                    :items="LANGUAGE_ITEMS"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="ISBN">
+                  <UInput
+                    v-model="meta.isbn"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="$t('docx_to_epub.description_label')"
+                  class="sm:col-span-2"
+                >
+                  <UTextarea
+                    v-model="meta.description"
+                    :rows="3"
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+            </template>
+          </UCollapsible>
+
+          <UAlert
+            color="neutral"
+            variant="subtle"
+            icon="i-heroicons-information-circle"
+            :description="$t('docx_to_epub.ai_note')"
+          />
+
+          <div class="rounded-lg bg-elevated/50 ring ring-default p-4 text-sm">
+            <p class="flex items-center gap-1.5 font-semibold">
+              <UIcon
+                name="i-heroicons-document-text"
+                class="text-primary"
+              />
+              {{ $t('docx_to_epub.requirements_title') }}
+            </p>
+            <ul class="mt-2 flex flex-col gap-1.5">
+              <li
+                v-for="key in REQUIREMENT_KEYS"
+                :key="key"
+                class="flex items-start gap-2"
+              >
+                <UIcon
+                  name="i-heroicons-check-circle"
+                  class="text-primary shrink-0 mt-0.5"
+                />
+                <span v-text="$t(`docx_to_epub.${key}`)" />
+              </li>
+            </ul>
+          </div>
+        </template>
+
+        <!-- ② 確認章名 -->
+        <template v-else-if="step === 2">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span
+                class="text-sm"
+                v-text="$t('docx_to_epub.split_level')"
+              />
+              <UTabs
+                v-model="splitLevelTab"
+                :items="splitLevelItems"
+                :content="false"
+                variant="pill"
+                size="sm"
+              />
+            </div>
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-heroicons-arrow-path"
+              :label="$t('docx_to_epub.ai_recheck')"
+              :disabled="isBusy"
+              @click="runAi"
+            />
+          </div>
+
+          <UAlert
+            v-if="aiFailure === 'permission'"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-lock-closed"
+            :title="$t('docx_to_epub.ai_permission')"
+            :actions="[{
+              label: $t('docx_to_epub.ai_permission_action'),
+              color: 'neutral',
+              variant: 'solid',
+              loading: isUpgrading,
+              onClick: upgradeAndRetry,
+            }]"
+          />
+          <UAlert
+            v-else-if="aiFailure === 'quota'"
+            color="neutral"
+            variant="subtle"
+            icon="i-heroicons-clock"
+            :title="$t('docx_to_epub.ai_quota')"
+          />
+          <UAlert
+            v-else-if="aiFailure === 'failed'"
+            color="error"
+            variant="subtle"
+            icon="i-heroicons-exclamation-circle"
+            :title="$t('docx_to_epub.ai_failed')"
+          />
+          <UAlert
+            v-else-if="aiHeadingCount"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('docx_to_epub.ai_judged_title', { n: aiHeadingCount })"
+            :description="$t('docx_to_epub.ai_judged_description')"
+          />
+
+          <div
+            v-if="rows.length"
+            class="border border-default rounded-lg divide-y divide-default"
+          >
+            <div class="flex items-center gap-3 px-3 py-2 bg-elevated/50 text-xs text-muted">
+              <UCheckbox
+                :model-value="allChecked"
+                :aria-label="$t('docx_to_epub.column_heading')"
+                @update:model-value="setAll(!!$event)"
+              />
+              <span
+                class="flex-1"
+                v-text="$t('docx_to_epub.column_heading')"
+              />
+              <span
+                class="w-20"
+                v-text="$t('docx_to_epub.column_level')"
+              />
+              <span
+                class="w-20 hidden sm:block"
+                v-text="$t('docx_to_epub.column_source')"
+              />
+            </div>
+            <div
+              v-for="row in rows"
+              :key="row.index"
+              class="flex items-center gap-3 px-3 py-2 text-sm"
+            >
+              <UCheckbox
+                :model-value="row.checked"
+                :aria-label="row.text"
+                @update:model-value="setRole(row.index, $event ? roleOfLevel(row.level) : 'body')"
+              />
+              <span
+                class="flex-1 min-w-0 truncate"
+                :class="[INDENTS[row.level], row.checked ? 'font-medium' : 'text-muted']"
+                v-text="row.text"
+              />
+              <USelect
+                :model-value="row.level"
+                :items="LEVEL_ITEMS"
+                size="sm"
+                class="w-20"
+                @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
+              />
+              <UBadge
+                :color="row.source === 'ai' ? 'primary' : 'neutral'"
+                variant="subtle"
+                size="sm"
+                class="w-20 justify-center hidden sm:inline-flex"
+                :label="$t(`docx_to_epub.source_${row.source}`)"
+              />
+            </div>
+          </div>
+          <UAlert
+            v-else
+            color="neutral"
+            variant="subtle"
+            icon="i-heroicons-information-circle"
+            :title="$t('docx_to_epub.no_headings')"
+          />
+        </template>
+
+        <!-- ③ 預覽及報告 -->
+        <div
+          v-else-if="step === 3 && result"
+          class="grid lg:grid-cols-2 gap-6"
+        >
+          <DocxToEpubReport
+            v-model:confirmed="confirmed"
+            :report="result.report"
+          />
+          <div class="flex flex-col gap-6">
+            <div class="flex flex-col gap-2 p-4 rounded-lg bg-elevated/50 ring ring-default">
+              <div class="flex flex-wrap gap-2">
+                <UButton
+                  :to="readerPreviewUrl"
+                  target="_blank"
+                  external
+                  icon="i-heroicons-book-open"
+                  trailing-icon="i-heroicons-arrow-top-right-on-square"
+                  :label="$t('docx_to_epub.preview_reader')"
+                />
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  icon="i-heroicons-arrow-down-tray"
+                  :label="$t('docx_to_epub.preview_download')"
+                  @click="download"
+                />
+              </div>
+              <p
+                class="text-xs text-muted"
+                v-text="$t('docx_to_epub.preview_hint')"
+              />
+            </div>
+            <DocxToEpubOutline :entries="result.outline" />
+          </div>
+        </div>
+
+        <!-- ④ 下載 -->
+        <template v-else-if="step === 4 && result">
+          <div class="flex items-center gap-3 p-3 rounded-lg ring ring-default">
+            <UIcon
+              name="i-heroicons-document-text"
+              class="size-6 text-primary shrink-0"
+            />
+            <div class="min-w-0">
+              <p
+                class="font-medium truncate"
+                v-text="fileName"
+              />
+              <p
+                class="text-xs text-muted"
+                v-text="fileSummary"
+              />
+            </div>
+          </div>
+
+          <UAlert
+            v-if="!isDownloadable"
+            color="error"
+            variant="subtle"
+            icon="i-heroicons-x-circle"
+            :title="blockedTitle"
+            :description="$t('docx_to_epub.blocked_description')"
+            :actions="[{
+              label: $t('docx_to_epub.back_to_report'),
+              color: 'neutral',
+              variant: 'outline',
+              icon: 'i-heroicons-chevron-left',
+              onClick: () => { step = 3 },
+            }]"
+          />
+
+          <div class="flex flex-col items-start gap-1">
+            <UButton
+              size="lg"
+              icon="i-heroicons-arrow-down-tray"
+              :label="$t('docx_to_epub.download')"
+              :disabled="!isDownloadable"
+              @click="download"
+            />
+            <p
+              v-if="!isDownloadable"
+              class="text-xs text-muted"
+              v-text="$t('docx_to_epub.download_blocked_hint')"
+            />
+          </div>
+
+          <USeparator />
+
+          <div class="flex flex-col items-start gap-1">
+            <UButton
+              variant="link"
+              trailing-icon="i-heroicons-arrow-right"
+              class="p-0"
+              :to="localeRoute({ name: 'new-book' })"
+              :label="$t('docx_to_epub.create_book')"
+            />
+            <p
+              class="text-sm text-muted"
+              v-text="$t('docx_to_epub.create_book_hint')"
+            />
+          </div>
+        </template>
+
+        <template
+          v-if="step < 4"
+          #footer
+        >
+          <div class="flex justify-center gap-2">
+            <UButton
+              v-if="step > 1"
+              variant="outline"
+              color="neutral"
+              class="sm:hidden"
+              :disabled="isBusy"
+              :label="$t('publish_wizard.back')"
+              @click="goBack"
+            />
+            <UButton
+              :label="$t('publish_wizard.next')"
+              :loading="isBusy"
+              :disabled="isBusy || !canGoNext"
+              @click="goNext"
+            />
+          </div>
+        </template>
+      </UCard>
+    </PageBody>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import type { StructureLabel } from '@likecoin/docx-to-epub'
+import {
+  COVER_ACCEPT,
+  DOCX_ACCEPT,
+  canDownload,
+  coverMediaType,
+  groupReport,
+  headingRows,
+  isDocxFile,
+  itemKey,
+  roleOfLevel,
+} from '~/utils/docxToEpub'
+
+type Role = StructureLabel['role']
+type Step = 1 | 2 | 3 | 4
+
+const { t: $t } = useI18n()
+const localeRoute = useLocaleRoute()
+const { BOOK3_URL } = useRuntimeConfig().public
+const { showErrorToast } = useToastComposable()
+const { upgradeSessionPermissions } = useAuth()
+
+const {
+  step,
+  docx,
+  cover,
+  meta,
+  analysis,
+  labels,
+  edits,
+  splitLevel,
+  result,
+  confirmed,
+  progress,
+  aiFailure,
+  runAnalyze,
+  runAi,
+  runBuild,
+  download,
+} = useDocxToEpub()
+
+useSeoMeta({
+  title: () => $t('docx_to_epub.page_title'),
+  ogTitle: () => $t('docx_to_epub.page_title'),
+})
+
+const REQUIREMENT_KEYS = [
+  'requirement_headings',
+  'requirement_footnotes',
+  'requirement_images',
+  'requirement_unsupported',
+  'requirement_cover',
+] as const
+const LANGUAGE_ITEMS = [
+  { label: '繁體中文', value: 'zh-TW' },
+  { label: '简体中文', value: 'zh-CN' },
+  { label: 'English', value: 'en' },
+]
+const LEVEL_ITEMS = [
+  { label: 'H1', value: 1 },
+  { label: 'H2', value: 2 },
+  { label: 'H3', value: 3 },
+]
+const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
+const STEP_TITLE_KEYS: Record<Step, string> = {
+  1: 'docx_to_epub.upload_title',
+  2: 'docx_to_epub.step_headings',
+  3: 'docx_to_epub.preview_title',
+  4: 'docx_to_epub.download_title',
+}
+
+const isBusy = computed(() => !!progress.value)
+const cardTitle = computed(() => $t(STEP_TITLE_KEYS[step.value]))
+const steps = computed(() => (['upload', 'headings', 'preview', 'download'] as const).map((key, index) => ({
+  value: index + 1,
+  title: $t(`docx_to_epub.step_${key}`),
+  disabled: index + 1 > step.value,
+})))
+
+// Only backwards: going forward runs the analysis or build that the next button owns.
+function goToStep(value: string | number | undefined) {
+  const target = Number(value) as Step
+  if (target < step.value) { step.value = target }
+}
+
+const docxError = ref('')
+const coverError = ref('')
+
+// The dropzone ignores `accept`, so a dropped HEIC or .doc is refused here too.
+const docxModel = computed({
+  get: () => docx.value,
+  set: (file: File | null | undefined) => {
+    docxError.value = file && !isDocxFile(file) ? $t('docx_to_epub.docx_rejected') : ''
+    docx.value = file && !docxError.value ? file : null
+  },
+})
+const coverModel = computed({
+  get: () => cover.value,
+  set: (file: File | null | undefined) => {
+    coverError.value = file && !coverMediaType(file) ? $t('docx_to_epub.cover_rejected') : ''
+    cover.value = file && !coverError.value ? file : null
+  },
+})
+
+const canGoNext = computed(() => {
+  switch (step.value) {
+    case 1: return !!(docx.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
+    case 2: return !!analysis.value
+    default: return !!result.value
+  }
+})
+
+async function goNext() {
+  try {
+    if (step.value === 1 && !analysis.value) { await runAnalyze() }
+    if (step.value === 2 && !result.value) { await runBuild() }
+  }
+  catch (error) {
+    const title = step.value === 1 ? 'docx_to_epub.analyze_failed' : 'docx_to_epub.build_failed'
+    showErrorToast($t(title), { description: (error as Error)?.message })
+    return
+  }
+  if (step.value < 4) { step.value = (step.value + 1) as Step }
+}
+
+function goBack() {
+  if (step.value > 1) { step.value = (step.value - 1) as Step }
+}
+
+const splitLevelItems = computed(() => [
+  { label: $t('docx_to_epub.split_h1'), value: '1' },
+  { label: $t('docx_to_epub.split_h2'), value: '2' },
+])
+const splitLevelTab = computed({
+  get: () => String(splitLevel.value),
+  set: (value: string | number) => { splitLevel.value = Number(value) === 2 ? 2 : 1 },
+})
+
+const rows = computed(() => analysis.value
+  ? headingRows(analysis.value.paragraphs, labels.value, edits.value)
+  : [])
+const aiHeadingCount = computed(() => rows.value.filter(row => row.source === 'ai').length)
+const allChecked = computed(() => rows.value.every(row => row.checked))
+
+function setRole(index: number, role: Role) {
+  edits.value = new Map(edits.value).set(index, role)
+}
+
+function setAll(isChecked: boolean) {
+  const next = new Map(edits.value)
+  for (const row of rows.value) {
+    next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
+  }
+  edits.value = next
+}
+
+const isUpgrading = ref(false)
+
+async function upgradeAndRetry() {
+  isUpgrading.value = true
+  try {
+    if (await upgradeSessionPermissions()) { await runAi() }
+  }
+  finally {
+    isUpgrading.value = false
+  }
+}
+
+const readerPreviewUrl = computed(() => `${BOOK3_URL}/reader/epub?standalone=1`)
+
+const fileName = computed(() => `${meta.value.title.trim()}.epub`)
+const fileSummary = computed(() => [
+  meta.value.author.trim(),
+  $t('docx_to_epub.chapter_count', { n: result.value?.outline.length ?? 0 }),
+  formatBytes(result.value?.epub.byteLength ?? 0),
+].join(' · '))
+
+const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
+const blockedTitle = computed(() => {
+  const { red, yellow } = groupReport(result.value?.report ?? [])
+  const unconfirmed = yellow.filter(item => !confirmed.value.has(itemKey(item))).length
+  const parts = [
+    red.length && $t('docx_to_epub.blocked_red', { n: red.length }),
+    unconfirmed && $t('docx_to_epub.blocked_yellow', { n: unconfirmed }),
+  ].filter(Boolean)
+  return $t('docx_to_epub.blocked_title', { items: parts.join($t('docx_to_epub.list_separator')) })
+})
+</script>

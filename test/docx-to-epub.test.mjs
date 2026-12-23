@@ -3,12 +3,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  aiFailureOf,
   applyUserEdits,
   canDownload,
+  coverMediaType,
+  fetchStructureLabels,
   groupReport,
+  headingRows,
+  isDocxFile,
   itemKey,
   mergeBatchLabels,
   outlineFromLabels,
+  toStructureRequest,
 } from '../app/utils/docxToEpub.ts'
 
 const item = (level, code, extra = {}) => ({ level, code, message: code, ...extra })
@@ -96,4 +102,131 @@ test('outlineFromLabels keeps the Word level where no label overrides it', () =>
   assert.deepEqual(outlineFromLabels(paragraphs, labels), [
     { index: 0, level: 1, text: 'Word heading' },
   ])
+})
+
+const fullPara = (index, text) => ({
+  index,
+  text,
+  styleId: 'Normal',
+  styleName: 'Normal',
+  headingLevel: 0,
+  fontSizePt: 12,
+  bold: false,
+  centered: false,
+  pageBreakBefore: false,
+  inTable: false,
+  hasImage: false,
+})
+
+const httpError = (status, data) => Object.assign(new Error(String(status)), { status, statusCode: status, data })
+
+test('toStructureRequest drops styleId and cuts text to 80 code points', () => {
+  const emoji = '😀'.repeat(100)
+  const { paragraphs } = toStructureRequest([fullPara(3, emoji)])
+  assert.equal('styleId' in paragraphs[0], false)
+  assert.equal(paragraphs[0].index, 3)
+  assert.equal(paragraphs[0].styleName, 'Normal')
+  assert.equal(Array.from(paragraphs[0].text).length, 80)
+  assert.equal(paragraphs[0].text, '😀'.repeat(80))
+})
+
+test('aiFailureOf tells quota and permission apart from other failures', () => {
+  assert.equal(aiFailureOf(httpError(403, 'DAILY_QUOTA_EXCEEDED')), 'quota')
+  assert.equal(aiFailureOf(httpError(403, { error: 'DAILY_QUOTA_EXCEEDED' })), 'quota')
+  assert.equal(aiFailureOf(httpError(403, 'INSUFFICIENT_PERMISSION')), 'permission')
+  assert.equal(aiFailureOf(httpError(403, 'WALLET_NOT_SET')), 'failed')
+  assert.equal(aiFailureOf(httpError(403, 'LIKE_WALLET_NOT_SUPPORTED')), 'failed')
+  assert.equal(aiFailureOf(httpError(502, 'DOCX_STRUCTURE_FAILED')), 'failed')
+  assert.equal(aiFailureOf(httpError(429, 'Too many requests')), 'failed')
+  assert.equal(aiFailureOf(new TypeError('Failed to fetch')), 'failed')
+  assert.equal(aiFailureOf(undefined), 'failed')
+})
+
+test('fetchStructureLabels sends batches in order and merges them, later batch first', async () => {
+  const sent = []
+  const replies = [
+    [{ index: 0, role: 'h1' }, { index: 1, role: 'h2' }],
+    [{ index: 1, role: 'body' }, { index: 2, role: 'h1' }],
+  ]
+  const progress = []
+  const labels = await fetchStructureLabels(
+    [[fullPara(0, 'a'), fullPara(1, 'b')], [fullPara(1, 'b'), fullPara(2, 'c')]],
+    async (body) => {
+      sent.push(body.paragraphs.map(p => p.index))
+      return { labels: replies[sent.length - 1] }
+    },
+    { onBatch: (current, total) => { progress.push(`${current}/${total}`) } },
+  )
+  assert.deepEqual(sent, [[0, 1], [1, 2]])
+  assert.deepEqual(progress, ['1/2', '2/2'])
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }, { index: 1, role: 'body' }, { index: 2, role: 'h1' }])
+})
+
+test('fetchStructureLabels waits and retries a rate-limited batch once', async () => {
+  let calls = 0
+  const waits = []
+  const labels = await fetchStructureLabels(
+    [[fullPara(0, 'a')]],
+    async () => {
+      calls += 1
+      if (calls === 1) { throw httpError(429, 'Too many requests') }
+      return { labels: [{ index: 0, role: 'h1' }] }
+    },
+    { wait: async (ms) => { waits.push(ms) } },
+  )
+  assert.equal(calls, 2)
+  assert.deepEqual(waits, [2000])
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }])
+})
+
+test('fetchStructureLabels gives up after a second rate limit', async () => {
+  let calls = 0
+  await assert.rejects(
+    fetchStructureLabels([[fullPara(0, 'a')]], async () => {
+      calls += 1
+      throw httpError(429, 'Too many requests')
+    }, { wait: async () => {} }),
+    error => error.status === 429,
+  )
+  assert.equal(calls, 2)
+})
+
+test('fetchStructureLabels rejects as a whole when a later batch fails', async () => {
+  let calls = 0
+  await assert.rejects(
+    fetchStructureLabels([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
+      calls += 1
+      if (calls === 2) { throw httpError(502, 'DOCX_STRUCTURE_FAILED') }
+      return { labels: [{ index: 0, role: 'h1' }] }
+    }),
+    error => aiFailureOf(error) === 'failed',
+  )
+  assert.equal(calls, 2)
+})
+
+test('headingRows marks AI headings and keeps unticked rows listed', () => {
+  const paragraphs = [
+    para(0, 'Styled', { headingLevel: 1 }),
+    para(1, 'Guessed'),
+    para(2, 'Body'),
+    para(3, 'Agreed', { headingLevel: 2 }),
+  ]
+  const labels = [{ index: 1, role: 'h2' }, { index: 3, role: 'h2' }]
+  const edits = new Map([[0, 'body'], [1, 'h3']])
+  assert.deepEqual(headingRows(paragraphs, labels, edits), [
+    { index: 0, text: 'Styled', level: 1, checked: false, source: 'word' },
+    { index: 1, text: 'Guessed', level: 3, checked: true, source: 'ai' },
+    { index: 3, text: 'Agreed', level: 2, checked: true, source: 'word' },
+  ])
+})
+
+test('isDocxFile and coverMediaType go by extension and refuse other formats', () => {
+  const file = name => ({ name })
+  assert.equal(isDocxFile(file('Book.DOCX')), true)
+  assert.equal(isDocxFile(file('book.doc')), false)
+  assert.equal(coverMediaType(file('a.JPG')), 'image/jpeg')
+  assert.equal(coverMediaType(file('a.jpeg')), 'image/jpeg')
+  assert.equal(coverMediaType(file('a.png')), 'image/png')
+  assert.equal(coverMediaType(file('a.heic')), null)
+  assert.equal(coverMediaType(file('a.webp')), null)
 })
