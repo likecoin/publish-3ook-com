@@ -7,6 +7,7 @@ import {
   canDownload,
   canDownloadPreview,
   coverMediaType,
+  createGeneration,
   detectStructure,
   headingCandidates,
   roleOfLevel,
@@ -34,8 +35,12 @@ export function useDocxToEpub() {
   const aiFailure = ref<AiFailure | null>(null)
 
   let docxBytes: ArrayBuffer | null = null
+  // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
+  const structureGeneration = createGeneration()
+  const buildGeneration = createGeneration()
 
   watch(docx, () => {
+    structureGeneration.bump()
     docxBytes = null
     analysis.value = null
     labels.value = []
@@ -43,9 +48,12 @@ export function useDocxToEpub() {
     aiFailure.value = null
   })
   // Anything build() reads makes the last EPUB stale; entering step ③ rebuilds it.
-  const dropResult = () => { result.value = null }
-  watch([docx, cover, splitLevel, labels, edits], dropResult)
-  watch(meta, dropResult, { deep: true })
+  const dropResult = () => {
+    buildGeneration.bump()
+    result.value = null
+  }
+  watch([docx, cover, splitLevel, labels, edits], dropResult, { flush: 'sync' })
+  watch(meta, dropResult, { deep: true, flush: 'sync' })
 
   async function withProgress<T>(message: string, task: () => Promise<T>) {
     // Set before the first await so the buttons never look idle between stages, then about a frame's wait
@@ -64,6 +72,7 @@ export function useDocxToEpub() {
     const paragraphs = analysis.value?.paragraphs
     if (!paragraphs?.length) { return }
     aiFailure.value = null
+    const isCurrent = structureGeneration.start()
     const batches = chunkParagraphs(paragraphs)
     const outcome = await withProgress(
       $t('docx_to_epub.progress_ai', { current: 1, total: batches.length }),
@@ -80,6 +89,7 @@ export function useDocxToEpub() {
         },
       ),
     )
+    if (!isCurrent()) { return }
     labels.value = outcome.labels
     // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
     edits.value = new Map()
@@ -94,6 +104,7 @@ export function useDocxToEpub() {
   const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai').length)
 
   function setRole(index: number, role: Role) {
+    structureGeneration.bump()
     edits.value = new Map(edits.value).set(index, role)
   }
 
@@ -102,18 +113,23 @@ export function useDocxToEpub() {
     for (const row of rows.value) {
       next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
     }
+    structureGeneration.bump()
     edits.value = next
   }
 
   async function runAnalyze() {
     if (!docx.value) { return }
     const file = docx.value
-    await withProgress($t('docx_to_epub.progress_analyze'), async () => {
-      docxBytes = await file.arrayBuffer()
+    const isCurrent = structureGeneration.start()
+    const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
+      const bytes = await file.arrayBuffer()
       const { analyze } = await import('@likecoin/docx-to-epub')
-      analysis.value = await analyze(docxBytes)
+      return { bytes, analysis: await analyze(bytes) }
     })
-    if (analysis.value && !analysis.value.headingsConsistent) {
+    if (!isCurrent()) { return }
+    docxBytes = outcome.bytes
+    analysis.value = outcome.analysis
+    if (!analysis.value.headingsConsistent) {
       await runAi()
     }
   }
@@ -123,9 +139,10 @@ export function useDocxToEpub() {
     const bytes = docxBytes
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
-    await withProgress($t('docx_to_epub.progress_build'), async () => {
+    const isCurrent = buildGeneration.start()
+    const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { build } = await import('@likecoin/docx-to-epub')
-      result.value = await build({
+      return build({
         docx: bytes,
         cover: coverFile && mediaType
           ? { data: new Uint8Array(await coverFile.arrayBuffer()), mediaType }
@@ -135,6 +152,8 @@ export function useDocxToEpub() {
         options: { splitLevel: splitLevel.value },
       })
     })
+    if (!isCurrent()) { return }
+    result.value = built
     confirmed.value = new Set()
   }
 

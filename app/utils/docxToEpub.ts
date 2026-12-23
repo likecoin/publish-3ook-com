@@ -186,3 +186,15 @@ export function coverMediaType(file: File): 'image/jpeg' | 'image/png' | null {
   if (/\.jpe?g$/i.test(file.name)) { return 'image/jpeg' }
   return null
 }
+
+// Lets an async run tell whether its inputs changed while it awaited, so a late result never lands on newer inputs.
+export function createGeneration() {
+  let current = 0
+  return {
+    bump() { current += 1 },
+    start() {
+      const token = current
+      return () => token === current
+    },
+  }
+}
