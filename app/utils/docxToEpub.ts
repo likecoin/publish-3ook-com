@@ -134,6 +134,8 @@ export interface HeadingCandidate {
   text: string
   level: 1 | 2 | 3
   source: 'ai' | 'word'
+  /** False for a Word heading the AI called body: listed unticked, so the author can restore it. */
+  isHeading: boolean
 }
 
 export interface HeadingRow extends HeadingCandidate {
@@ -150,15 +152,28 @@ export function roleOfLevel(level: 1 | 2 | 3) {
 export function headingCandidates(paragraphs: ParaInfo[], labels: StructureLabel[]): HeadingCandidate[] {
   const aiRoles = new Map(labels.map(label => [label.index, label.role]))
   const wordLevels = new Map(paragraphs.map(paragraph => [paragraph.index, paragraph.headingLevel]))
-  return outlineFromLabels(paragraphs, labels).map(({ index, level, text }) => {
+  const headings = outlineFromLabels(paragraphs, labels).map(({ index, level, text }): HeadingCandidate => {
     const aiRole = aiRoles.get(index)
     return {
       index,
       text,
       level: level as 1 | 2 | 3,
       source: aiRole && HEADING_LEVELS[aiRole] !== wordLevels.get(index) ? 'ai' : 'word',
+      isHeading: true,
     }
   })
+  const demoted = paragraphs
+    .filter(({ index, headingLevel, inTable, text }) => (
+      headingLevel && !inTable && text.trim() && aiRoles.get(index) === 'body'
+    ))
+    .map(({ index, text, headingLevel }): HeadingCandidate => ({
+      index,
+      text,
+      level: headingLevel as 1 | 2 | 3,
+      source: 'ai',
+      isHeading: false,
+    }))
+  return [...headings, ...demoted].sort((a, b) => a.index - b.index)
 }
 
 // An unticked row stays listed, at its old level, so it can be ticked back.
@@ -168,7 +183,7 @@ export function applyEditsToRows(candidates: HeadingCandidate[], edits: Map<numb
     return {
       ...candidate,
       level: edit && edit !== 'body' ? HEADING_LEVELS[edit] : candidate.level,
-      checked: edit !== 'body',
+      checked: edit ? edit !== 'body' : candidate.isHeading,
     }
   })
 }

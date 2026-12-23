@@ -222,14 +222,14 @@ test('headingCandidates marks AI headings, and applyEditsToRows keeps unticked r
   const labels = [{ index: 1, role: 'h2' }, { index: 3, role: 'h2' }]
   const candidates = headingCandidates(paragraphs, labels)
   assert.deepEqual(candidates, [
-    { index: 0, text: 'Styled', level: 1, source: 'word' },
-    { index: 1, text: 'Guessed', level: 2, source: 'ai' },
-    { index: 3, text: 'Agreed', level: 2, source: 'word' },
+    { index: 0, text: 'Styled', level: 1, source: 'word', isHeading: true },
+    { index: 1, text: 'Guessed', level: 2, source: 'ai', isHeading: true },
+    { index: 3, text: 'Agreed', level: 2, source: 'word', isHeading: true },
   ])
   assert.deepEqual(applyEditsToRows(candidates, new Map([[0, 'body'], [1, 'h3']])), [
-    { index: 0, text: 'Styled', level: 1, checked: false, source: 'word' },
-    { index: 1, text: 'Guessed', level: 3, checked: true, source: 'ai' },
-    { index: 3, text: 'Agreed', level: 2, checked: true, source: 'word' },
+    { index: 0, text: 'Styled', level: 1, checked: false, source: 'word', isHeading: true },
+    { index: 1, text: 'Guessed', level: 3, checked: true, source: 'ai', isHeading: true },
+    { index: 3, text: 'Agreed', level: 2, checked: true, source: 'word', isHeading: true },
   ])
 })
 
@@ -285,4 +285,21 @@ test('createGeneration marks a run stale once its inputs change, and only that r
   const second = generation.start()
   assert.equal(second(), true)
   assert.equal(first(), false)
+})
+
+test('headingCandidates lists a Word heading the AI demoted as an unticked AI row that can be ticked back', () => {
+  const paragraphs = [
+    para(0, 'Kept', { headingLevel: 1 }),
+    para(1, 'Demoted', { headingLevel: 2 }),
+    para(2, 'Plain body'),
+    para(3, 'Cell heading', { headingLevel: 1, inTable: true }),
+  ]
+  const labels = [{ index: 1, role: 'body' }, { index: 2, role: 'body' }, { index: 3, role: 'body' }]
+  const candidates = headingCandidates(paragraphs, labels)
+  assert.deepEqual(candidates, [
+    { index: 0, text: 'Kept', level: 1, source: 'word', isHeading: true },
+    { index: 1, text: 'Demoted', level: 2, source: 'ai', isHeading: false },
+  ])
+  assert.deepEqual(applyEditsToRows(candidates, new Map()).map(row => row.checked), [true, false])
+  assert.deepEqual(applyEditsToRows(candidates, new Map([[1, 'h2']])).map(row => row.checked), [true, true])
 })
