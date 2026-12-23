@@ -258,8 +258,8 @@
               <UCheckbox
                 :model-value="allChecked"
                 :disabled="isBusy"
-                :aria-label="$t('docx_to_epub.column_heading')"
-                @update:model-value="setAll(!!$event)"
+                :aria-label="$t('docx_to_epub.select_all')"
+                @update:model-value="setAll($event === true)"
               />
               <span
                 class="flex-1"
@@ -294,6 +294,7 @@
                 :model-value="row.level"
                 :items="LEVEL_ITEMS"
                 :disabled="isBusy"
+                :aria-label="`${row.text} · ${$t('docx_to_epub.column_level')}`"
                 size="sm"
                 class="w-20"
                 @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
@@ -592,7 +593,11 @@ const splitLevelItems = computed(() => [
   { label: $t('docx_to_epub.split_h2'), value: 2, disabled: isBusy.value },
 ])
 
-const allChecked = computed(() => rows.value.every(row => row.checked))
+const allChecked = computed(() => {
+  const tickedCount = rows.value.filter(row => row.checked).length
+  if (tickedCount === rows.value.length) { return true }
+  return tickedCount ? 'indeterminate' as const : false
+})
 
 async function upgradeAndRetry() {
   if (await upgradeSessionPermissions()) { await runAi() }
