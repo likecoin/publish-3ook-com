@@ -115,6 +115,18 @@ export function aiFailureOf(error: unknown): AiFailure {
 
 type StructureRequest = ReturnType<typeof toStructureRequest>
 
+// The endpoint allows 10 calls per wallet per minute; without a readable header, wait out a whole window.
+const RATE_LIMIT_WINDOW_MS = 60 * 1000
+const RATE_LIMIT_MARGIN_MS = 1000
+const MAX_RATE_LIMIT_RETRIES = 2
+
+export function rateLimitDelayMs(error: unknown): number {
+  const headers = (error as { response?: { headers?: Headers } } | undefined)?.response?.headers
+  const seconds = Number(headers?.get('Retry-After') ?? headers?.get('RateLimit-Reset') ?? Number.NaN)
+  const waitMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : RATE_LIMIT_WINDOW_MS
+  return waitMs + RATE_LIMIT_MARGIN_MS
+}
+
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -135,6 +147,7 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 interface FetchStructureOptions {
   onBatch?: (current: number, total: number) => Promise<void> | void
+  onRateLimit?: (seconds: number) => void
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
   signal?: AbortSignal
 }
@@ -143,7 +156,7 @@ interface FetchStructureOptions {
 export async function fetchStructureLabels(
   batches: ParaInfo[][],
   post: (body: StructureRequest, signal?: AbortSignal) => Promise<{ labels: StructureLabel[] }>,
-  { onBatch, wait = sleep, signal }: FetchStructureOptions = {},
+  { onBatch, onRateLimit, wait = sleep, signal }: FetchStructureOptions = {},
 ): Promise<StructureLabel[]> {
   const results: StructureLabel[][] = []
   for (const [index, batch] of batches.entries()) {
@@ -156,8 +169,10 @@ export async function fetchStructureLabels(
         break
       }
       catch (error) {
-        if (signal?.aborted || !isRateLimitError(error) || retries >= 1) { throw error }
-        await wait(2000, signal)
+        if (signal?.aborted || !isRateLimitError(error) || retries >= MAX_RATE_LIMIT_RETRIES) { throw error }
+        const delay = rateLimitDelayMs(error)
+        onRateLimit?.(Math.ceil(delay / 1000))
+        await wait(delay, signal)
       }
     }
   }

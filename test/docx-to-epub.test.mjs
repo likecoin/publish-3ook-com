@@ -173,37 +173,43 @@ test('fetchStructureLabels sends batches in order and merges them, later batch f
   assert.deepEqual(labels, [{ index: 0, role: 'h1' }, { index: 1, role: 'body' }, { index: 2, role: 'h1' }])
 })
 
-test('fetchStructureLabels waits and retries a rate-limited batch once', async () => {
-  let calls = 0
+const rateLimited = (headers = {}) => Object.assign(httpError(429, 'Too many requests'), {
+  response: { headers: new Headers(headers) },
+})
+
+test('fetchStructureLabels waits out a rate limit and retries the same batch', async () => {
+  const sent = []
   const waits = []
+  const notices = []
   const labels = await fetchStructureLabels(
     [[fullPara(0, 'a')]],
-    async () => {
-      calls += 1
-      if (calls === 1) { throw httpError(429, 'Too many requests') }
+    async (body) => {
+      sent.push(body.paragraphs[0].index)
+      if (sent.length === 1) { throw rateLimited() }
+      if (sent.length === 2) { throw rateLimited({ 'Retry-After': '5' }) }
       return { labels: [{ index: 0, role: 'h1' }] }
     },
-    { wait: async (ms) => { waits.push(ms) } },
+    {
+      wait: async (ms) => { waits.push(ms) },
+      onRateLimit: (seconds) => { notices.push(seconds) },
+    },
   )
-  assert.equal(calls, 2)
-  assert.deepEqual(waits, [2000])
+  assert.deepEqual(sent, [0, 0, 0])
+  assert.deepEqual(waits, [61_000, 6_000])
+  assert.deepEqual(notices, [61, 6])
   assert.deepEqual(labels, [{ index: 0, role: 'h1' }])
 })
 
-test('fetchStructureLabels gives up after a second rate limit', async () => {
+test('fetchStructureLabels gives up after two rate-limit retries on one batch', async () => {
   let calls = 0
   await assert.rejects(
     fetchStructureLabels([[fullPara(0, 'a')]], async () => {
       calls += 1
-      throw httpError(429, 'Too many requests')
+      throw rateLimited()
     }, { wait: async () => {} }),
     error => error.status === 429,
   )
-  assert.equal(calls, 2)
-})
-
-const rateLimited = (headers = {}) => Object.assign(httpError(429, 'Too many requests'), {
-  response: { headers: new Headers(headers) },
+  assert.equal(calls, 3)
 })
 
 test('fetchStructureLabels sends nothing more once aborted, even mid-wait', async () => {
