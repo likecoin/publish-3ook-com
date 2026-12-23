@@ -414,35 +414,31 @@
               v-text="$t('docx_to_epub.download_blocked_hint')"
             />
           </div>
-
-          <USeparator />
-
-          <div class="flex flex-col items-start gap-1">
-            <UButton
-              variant="link"
-              trailing-icon="i-heroicons-arrow-right"
-              class="p-0"
-              :to="localeRoute({ name: 'new-book' })"
-              :label="$t('docx_to_epub.create_book')"
-            />
-            <p
-              class="text-sm text-muted"
-              v-text="$t('docx_to_epub.create_book_hint')"
-            />
-          </div>
         </template>
 
-        <template
-          v-if="step < 4"
-          #footer
-        >
-          <div class="flex justify-center gap-2">
+        <template #footer>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <p
+              v-if="step === 4"
+              class="text-sm text-muted text-right"
+              v-text="$t('docx_to_epub.create_book_hint')"
+            />
             <UButton
               v-if="step > 1"
               v-bind="backButton"
               class="sm:hidden"
             />
-            <UButton v-bind="nextButton" />
+            <UButton
+              v-if="step === 4"
+              variant="outline"
+              trailing-icon="i-heroicons-arrow-right"
+              :to="localeRoute({ name: 'new-book' })"
+              :label="$t('docx_to_epub.create_book')"
+            />
+            <UButton
+              v-else
+              v-bind="nextButton"
+            />
           </div>
         </template>
       </UCard>
