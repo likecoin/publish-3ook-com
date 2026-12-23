@@ -16,51 +16,23 @@
     </div>
 
     <div
-      v-if="groups.red.length"
+      v-for="level in FLAGGED_LEVELS"
+      v-show="groups[level].length"
+      :key="level"
       class="flex flex-col gap-2"
     >
       <h5
-        class="flex items-center gap-1.5 text-sm font-semibold text-error"
+        class="flex items-center gap-1.5 text-sm font-semibold"
+        :class="FLAGGED_STYLES[level].heading"
       >
-        <UIcon name="i-heroicons-x-circle" />
-        {{ $t('docx_to_epub.report_red', { n: groups.red.length }) }}
+        <UIcon :name="FLAGGED_STYLES[level].icon" />
+        {{ $t(`docx_to_epub.report_${level}`, { n: groups[level].length }) }}
       </h5>
       <div
-        v-for="(item, index) in groups.red"
+        v-for="(item, index) in groups[level]"
         :key="`${itemKey(item)}#${index}`"
-        class="p-3 rounded-lg bg-error/10 ring ring-error/25 text-sm"
-      >
-        <p
-          class="font-medium"
-          v-text="item.message"
-        />
-        <p
-          v-if="positionOf(item)"
-          class="text-xs text-muted"
-          v-text="positionOf(item)"
-        />
-        <p
-          v-if="item.detail"
-          class="mt-1 text-xs text-error break-words"
-          v-text="item.detail"
-        />
-      </div>
-    </div>
-
-    <div
-      v-if="groups.yellow.length"
-      class="flex flex-col gap-2"
-    >
-      <h5
-        class="flex items-center gap-1.5 text-sm font-semibold text-warning"
-      >
-        <UIcon name="i-heroicons-exclamation-triangle" />
-        {{ $t('docx_to_epub.report_yellow', { n: groups.yellow.length }) }}
-      </h5>
-      <div
-        v-for="(item, index) in groups.yellow"
-        :key="`${itemKey(item)}#${index}`"
-        class="flex flex-col gap-2 p-3 rounded-lg bg-warning/10 ring ring-warning/25 text-sm"
+        class="flex flex-col gap-2 p-3 rounded-lg text-sm"
+        :class="FLAGGED_STYLES[level].card"
       >
         <div>
           <p
@@ -74,11 +46,13 @@
           />
           <p
             v-if="item.detail"
-            class="mt-1 text-xs text-muted break-words"
+            class="mt-1 text-xs break-words"
+            :class="FLAGGED_STYLES[level].detail"
             v-text="item.detail"
           />
         </div>
         <UCheckbox
+          v-if="level === 'yellow'"
           :model-value="confirmed.has(itemKey(item))"
           :label="$t('docx_to_epub.confirmed')"
           @update:model-value="toggle(item, !!$event)"
@@ -124,6 +98,21 @@ const confirmed = defineModel<Set<string>>('confirmed', { required: true })
 
 const LEVELS = ['red', 'yellow', 'green'] as const
 const LEVEL_COLORS = { red: 'error', yellow: 'warning', green: 'success' } as const
+const FLAGGED_LEVELS = ['red', 'yellow'] as const
+const FLAGGED_STYLES = {
+  red: {
+    heading: 'text-error',
+    icon: 'i-heroicons-x-circle',
+    card: 'bg-error/10 ring ring-error/25',
+    detail: 'text-error',
+  },
+  yellow: {
+    heading: 'text-warning',
+    icon: 'i-heroicons-exclamation-triangle',
+    card: 'bg-warning/10 ring ring-warning/25',
+    detail: 'text-muted',
+  },
+} as const
 
 const groups = computed(() => groupReport(report))
 

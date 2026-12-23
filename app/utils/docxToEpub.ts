@@ -1,4 +1,6 @@
 import type { ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import { getApiErrorCode } from './apiError.ts'
+import { isRateLimitError } from './genreSuggestQueue.ts'
 
 type Role = StructureLabel['role']
 
@@ -8,10 +10,15 @@ export function itemKey(item: ReportItem): string {
   return `${item.code}:${item.paragraph ?? ''}:${item.detail ?? ''}`
 }
 
-export function canDownload(report: ReportItem[], confirmed: Set<string>): boolean {
-  return report.every(item => (
-    item.level === 'green' || (item.level === 'yellow' && confirmed.has(itemKey(item)))
+// What stands between the author and the download: every red item, and every yellow one not yet confirmed.
+export function blockingItems(report: ReportItem[], confirmed: Set<string>): ReportItem[] {
+  return report.filter(item => (
+    item.level === 'red' || (item.level === 'yellow' && !confirmed.has(itemKey(item)))
   ))
+}
+
+export function canDownload(report: ReportItem[], confirmed: Set<string>): boolean {
+  return blockingItems(report, confirmed).length === 0
 }
 
 // The preview copy may go out with yellow items open, since confirming them can need the preview.
@@ -54,41 +61,23 @@ export function outlineFromLabels(paragraphs: ParaInfo[], labels: StructureLabel
     .sort((a, b) => a.index - b.index)
 }
 
-// The API takes 80 code points of text, so a cut must not split a surrogate pair.
+// The API takes 80 code points of text, so a cut must not split a surrogate pair;
+// 160 UTF-16 units always hold 80 code points, so slicing them first bounds the work on a long paragraph.
 const PROMPT_TEXT_LENGTH = 80
 
 export function toStructureRequest(paragraphs: ParaInfo[]) {
   return {
     paragraphs: paragraphs.map(({ styleId: _styleId, text, ...rest }) => ({
       ...rest,
-      text: Array.from(text).slice(0, PROMPT_TEXT_LENGTH).join(''),
+      text: Array.from(text.slice(0, PROMPT_TEXT_LENGTH * 2)).slice(0, PROMPT_TEXT_LENGTH).join(''),
     })),
   }
 }
 
 export type AiFailure = 'quota' | 'permission' | 'failed'
 
-interface FetchLikeError {
-  status?: number
-  statusCode?: number
-  data?: unknown
-}
-
-function errorStatus(error: unknown) {
-  const { status, statusCode } = (error ?? {}) as FetchLikeError
-  return status ?? statusCode
-}
-
-// The API answers a ValidationError as plain text, or as JSON with `error` when it carries a payload.
-function errorCode(error: unknown) {
-  const { data } = (error ?? {}) as FetchLikeError
-  if (typeof data === 'string') { return data }
-  return (data as { error?: string } | undefined)?.error ?? ''
-}
-
 export function aiFailureOf(error: unknown): AiFailure {
-  if (errorStatus(error) !== 403) { return 'failed' }
-  switch (errorCode(error)) {
+  switch (getApiErrorCode(error)) {
     case 'DAILY_QUOTA_EXCEEDED': return 'quota'
     case 'INSUFFICIENT_PERMISSION': return 'permission'
     default: return 'failed'
@@ -103,7 +92,7 @@ interface FetchStructureOptions {
   retryDelayMs?: number
 }
 
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+export const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 // Throws on the first failed batch, so the caller never mixes AI labels with Word styles.
 export async function fetchStructureLabels(
@@ -120,7 +109,7 @@ export async function fetchStructureLabels(
       response = await post(body)
     }
     catch (error) {
-      if (errorStatus(error) !== 429) { throw error }
+      if (!isRateLimitError(error)) { throw error }
       await wait(retryDelayMs)
       response = await post(body)
     }
@@ -129,24 +118,26 @@ export async function fetchStructureLabels(
   return mergeBatchLabels(results)
 }
 
-// Edits are always cleared: one made on an AI-only row would otherwise outlive a failed re-check as a stray heading.
 export async function detectStructure(
   ...args: Parameters<typeof fetchStructureLabels>
-): Promise<{ labels: StructureLabel[], edits: Map<number, Role>, failure: AiFailure | null }> {
+): Promise<{ labels: StructureLabel[], failure: AiFailure | null }> {
   try {
-    return { labels: await fetchStructureLabels(...args), edits: new Map(), failure: null }
+    return { labels: await fetchStructureLabels(...args), failure: null }
   }
   catch (error) {
-    return { labels: [], edits: new Map(), failure: aiFailureOf(error) }
+    return { labels: [], failure: aiFailureOf(error) }
   }
 }
 
-export interface HeadingRow {
+export interface HeadingCandidate {
   index: number
   text: string
   level: 1 | 2 | 3
-  checked: boolean
   source: 'ai' | 'word'
+}
+
+export interface HeadingRow extends HeadingCandidate {
+  checked: boolean
 }
 
 const ROLE_OF_LEVEL = { 1: 'h1', 2: 'h2', 3: 'h3' } as const
@@ -155,23 +146,29 @@ export function roleOfLevel(level: 1 | 2 | 3) {
   return ROLE_OF_LEVEL[level]
 }
 
-// The candidates from the AI labels or Word styles; an unticked row stays listed so it can be ticked back.
-export function headingRows(
-  paragraphs: ParaInfo[],
-  labels: StructureLabel[],
-  edits: Map<number, Role>,
-): HeadingRow[] {
+// The headings from the AI labels or Word styles, before the author's edits.
+export function headingCandidates(paragraphs: ParaInfo[], labels: StructureLabel[]): HeadingCandidate[] {
   const aiRoles = new Map(labels.map(label => [label.index, label.role]))
   const wordLevels = new Map(paragraphs.map(paragraph => [paragraph.index, paragraph.headingLevel]))
   return outlineFromLabels(paragraphs, labels).map(({ index, level, text }) => {
-    const edit = edits.get(index)
     const aiRole = aiRoles.get(index)
     return {
       index,
       text,
-      level: (edit && edit !== 'body' ? HEADING_LEVELS[edit] : level) as 1 | 2 | 3,
-      checked: edit !== 'body',
+      level: level as 1 | 2 | 3,
       source: aiRole && HEADING_LEVELS[aiRole] !== wordLevels.get(index) ? 'ai' : 'word',
+    }
+  })
+}
+
+// An unticked row stays listed, at its old level, so it can be ticked back.
+export function applyEditsToRows(candidates: HeadingCandidate[], edits: Map<number, Role>): HeadingRow[] {
+  return candidates.map((candidate) => {
+    const edit = edits.get(candidate.index)
+    return {
+      ...candidate,
+      level: edit && edit !== 'body' ? HEADING_LEVELS[edit] : candidate.level,
+      checked: edit !== 'body',
     }
   })
 }
