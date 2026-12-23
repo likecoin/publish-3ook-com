@@ -179,10 +179,13 @@ export function useDocxToEpub() {
   const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
   const isPreviewDownloadable = computed(() => !!result.value && canDownloadPreview(result.value.report))
 
+  // The bytes are taken before the import, which an edit can outlast by clearing `result`.
   async function saveEpub(name: string) {
-    if (!result.value) { return }
+    const epub = result.value?.epub
+    if (!epub) { return }
+    const blob = new Blob([epub as Uint8Array<ArrayBuffer>], { type: 'application/epub+zip' })
     const { saveAs } = await import('file-saver')
-    saveAs(new Blob([result.value.epub as Uint8Array<ArrayBuffer>], { type: 'application/epub+zip' }), name)
+    saveAs(blob, name)
   }
 
   async function download() {
