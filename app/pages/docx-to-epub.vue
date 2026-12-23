@@ -94,6 +94,7 @@
             >
               <UInput
                 v-model="meta.title"
+                :disabled="isBusy"
                 class="w-full"
               />
             </UFormField>
@@ -103,6 +104,7 @@
             >
               <UInput
                 v-model="meta.author"
+                :disabled="isBusy"
                 class="w-full"
               />
             </UFormField>
@@ -126,12 +128,14 @@
                 <UFormField :label="$t('docx_to_epub.publisher_label')">
                   <UInput
                     v-model="meta.publisher"
+                    :disabled="isBusy"
                     class="w-full"
                   />
                 </UFormField>
                 <UFormField :label="$t('docx_to_epub.language_label')">
                   <USelect
                     v-model="meta.lang"
+                    :disabled="isBusy"
                     :items="LANGUAGE_ITEMS"
                     class="w-full"
                   />
@@ -139,6 +143,7 @@
                 <UFormField label="ISBN">
                   <UInput
                     v-model="meta.isbn"
+                    :disabled="isBusy"
                     class="w-full"
                   />
                 </UFormField>
@@ -148,6 +153,7 @@
                 >
                   <UTextarea
                     v-model="meta.description"
+                    :disabled="isBusy"
                     :rows="3"
                     class="w-full"
                   />
@@ -569,8 +575,13 @@ async function goNext() {
     showErrorToast($t(title), { description: (error as Error)?.message })
     return
   }
-  // A run whose inputs changed meanwhile discards its result, so stay for another 下一步.
-  if ((step.value === 1 && !analysis.value) || (step.value === 2 && !result.value)) { return }
+  // Recheck after the await: a run whose inputs changed discards its result, and a required field may now be empty.
+  const isStepDone = (
+    canGoNext.value
+    && (step.value !== 1 || !!analysis.value)
+    && (step.value !== 2 || !!result.value)
+  )
+  if (!isStepDone) { return }
   if (step.value < 4) { step.value = (step.value + 1) as Step }
 }
 
