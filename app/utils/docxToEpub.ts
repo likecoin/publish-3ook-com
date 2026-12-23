@@ -115,45 +115,64 @@ export function aiFailureOf(error: unknown): AiFailure {
 
 type StructureRequest = ReturnType<typeof toStructureRequest>
 
-interface FetchStructureOptions {
-  onBatch?: (current: number, total: number) => Promise<void> | void
-  wait?: (ms: number) => Promise<void>
-  retryDelayMs?: number
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    function onAbort() {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
-export const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+interface FetchStructureOptions {
+  onBatch?: (current: number, total: number) => Promise<void> | void
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>
+  signal?: AbortSignal
+}
 
 // Throws on the first failed batch, so the caller never mixes AI labels with Word styles.
 export async function fetchStructureLabels(
   batches: ParaInfo[][],
-  post: (body: StructureRequest) => Promise<{ labels: StructureLabel[] }>,
-  { onBatch, wait = sleep, retryDelayMs = 2000 }: FetchStructureOptions = {},
+  post: (body: StructureRequest, signal?: AbortSignal) => Promise<{ labels: StructureLabel[] }>,
+  { onBatch, wait = sleep, signal }: FetchStructureOptions = {},
 ): Promise<StructureLabel[]> {
   const results: StructureLabel[][] = []
   for (const [index, batch] of batches.entries()) {
-    await onBatch?.(index + 1, batches.length)
     const body = toStructureRequest(batch)
-    let response
-    try {
-      response = await post(body)
+    for (let retries = 0; ; retries += 1) {
+      signal?.throwIfAborted()
+      await onBatch?.(index + 1, batches.length)
+      try {
+        results.push((await post(body, signal)).labels)
+        break
+      }
+      catch (error) {
+        if (signal?.aborted || !isRateLimitError(error) || retries >= 1) { throw error }
+        await wait(2000, signal)
+      }
     }
-    catch (error) {
-      if (!isRateLimitError(error)) { throw error }
-      await wait(retryDelayMs)
-      response = await post(body)
-    }
-    results.push(response.labels)
   }
   return mergeBatchLabels(results)
 }
 
+// Null when aborted: the caller left or started over, so there is nothing to report.
 export async function detectStructure(
   ...args: Parameters<typeof fetchStructureLabels>
-): Promise<{ labels: StructureLabel[], failure: AiFailure | null }> {
+): Promise<{ labels: StructureLabel[], failure: AiFailure | null } | null> {
   try {
     return { labels: await fetchStructureLabels(...args), failure: null }
   }
   catch (error) {
+    if (args[2]?.signal?.aborted) { return null }
     return { labels: [], failure: aiFailureOf(error) }
   }
 }

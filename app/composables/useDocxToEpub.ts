@@ -68,9 +68,16 @@ export function useDocxToEpub() {
     }
   }
 
+  // Leaving the page or starting over stops the batches, so no quota is spent on a result nobody sees.
+  let aiController: AbortController | null = null
+  onScopeDispose(() => aiController?.abort())
+
   async function runAi() {
     const paragraphs = analysis.value?.paragraphs
     if (!paragraphs?.length) { return }
+    aiController?.abort()
+    const controller = new AbortController()
+    aiController = controller
     aiFailure.value = null
     const isCurrent = structureGeneration.start()
     const batches = chunkParagraphs(paragraphs)
@@ -78,18 +85,20 @@ export function useDocxToEpub() {
       $t('docx_to_epub.progress_ai', { current: 1, total: batches.length }),
       () => detectStructure(
         batches,
-        body => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
+        (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
           method: 'POST',
           body,
+          signal,
         }),
         {
+          signal: controller.signal,
           onBatch: (current, total) => {
             progress.value = $t('docx_to_epub.progress_ai', { current, total })
           },
         },
       ),
     )
-    if (!isCurrent()) { return }
+    if (!outcome || !isCurrent()) { return }
     labels.value = outcome.labels
     // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
     edits.value = new Map()
