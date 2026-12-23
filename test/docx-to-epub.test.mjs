@@ -14,6 +14,7 @@ import {
   confirmItems,
   coverMediaType,
   createGeneration,
+  cutToUtf16Length,
   groupByCode,
   detectStructure,
   fetchStructureLabels,
@@ -322,4 +323,12 @@ test('groupByCode keeps first-appearance order, and confirmItems adds a whole gr
   assert.deepEqual([...after].sort(), report.map(itemKey).sort())
   assert.equal(before.size, 1)
   assert.equal(canDownload(report, after), true)
+})
+
+test('cutToUtf16Length keeps within the UTF-16 limit without splitting a pair', () => {
+  assert.equal(cutToUtf16Length('Heading 1', 100), 'Heading 1')
+  assert.equal(cutToUtf16Length('a' + '😀'.repeat(60), 100), 'a' + '😀'.repeat(49))
+  assert.equal(cutToUtf16Length('😀'.repeat(60), 100).length, 100)
+  const { paragraphs } = toStructureRequest([{ ...fullPara(0, 'x'), styleName: '標'.repeat(150) }])
+  assert.equal(paragraphs[0].styleName.length, 100)
 })

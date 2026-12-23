@@ -79,11 +79,25 @@ export function outlineFromLabels(paragraphs: ParaInfo[], labels: StructureLabel
 // The API takes 80 code points of text, so a cut must not split a surrogate pair;
 // 160 UTF-16 units always hold 80 code points, so slicing them first bounds the work on a long paragraph.
 const PROMPT_TEXT_LENGTH = 80
+// zod's max(100) on styleName counts UTF-16 units, not code points.
+const STYLE_NAME_LENGTH = 100
+
+// Whole code points only, so a pair is dropped rather than split at the limit.
+export function cutToUtf16Length(text: string, max: number): string {
+  if (text.length <= max) { return text }
+  let cut = ''
+  for (const char of text) {
+    if (cut.length + char.length > max) { break }
+    cut += char
+  }
+  return cut
+}
 
 export function toStructureRequest(paragraphs: ParaInfo[]) {
   return {
-    paragraphs: paragraphs.map(({ styleId: _styleId, text, ...rest }) => ({
+    paragraphs: paragraphs.map(({ styleId: _styleId, text, styleName, ...rest }) => ({
       ...rest,
+      styleName: cutToUtf16Length(styleName, STYLE_NAME_LENGTH),
       text: Array.from(text.slice(0, PROMPT_TEXT_LENGTH * 2)).slice(0, PROMPT_TEXT_LENGTH).join(''),
     })),
   }
