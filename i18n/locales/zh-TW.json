@@ -322,6 +322,7 @@
   "docx_to_epub.progress_ai": "AI 正在判斷章名（{current}／{total}）…",
   "docx_to_epub.progress_analyze": "正在讀取 Word 原稿…",
   "docx_to_epub.progress_build": "正在製作 EPUB…",
+  "docx_to_epub.progress_rate_limited": "已達每分鐘上限，{s} 秒後繼續…",
   "docx_to_epub.publisher_label": "出版社",
   "docx_to_epub.report_badge_green": "{n} 通過",
   "docx_to_epub.report_badge_red": "{n} 要修正",

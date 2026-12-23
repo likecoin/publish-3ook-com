@@ -322,6 +322,7 @@
   "docx_to_epub.progress_ai": "AI is finding headings ({current}/{total})…",
   "docx_to_epub.progress_analyze": "Reading the Word manuscript…",
   "docx_to_epub.progress_build": "Making the EPUB…",
+  "docx_to_epub.progress_rate_limited": "Rate limit reached, resuming in {s}s…",
   "docx_to_epub.publisher_label": "Publisher",
   "docx_to_epub.report_badge_green": "{n} passed",
   "docx_to_epub.report_badge_red": "{n} to fix",

@@ -95,6 +95,9 @@ export function useDocxToEpub() {
           onBatch: (current, total) => {
             progress.value = $t('docx_to_epub.progress_ai', { current, total })
           },
+          onRateLimit: (seconds) => {
+            progress.value = $t('docx_to_epub.progress_rate_limited', { s: seconds })
+          },
         },
       ),
     )
