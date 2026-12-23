@@ -3,6 +3,8 @@ import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure } from '~/utils/docxToEpub'
 import {
   applyUserEdits,
+  canDownload,
+  canDownloadPreview,
   coverMediaType,
   detectStructure,
 } from '~/utils/docxToEpub'
@@ -121,13 +123,24 @@ export function useDocxToEpub() {
     confirmed.value = new Set()
   }
 
-  async function download() {
+  const baseName = computed(() => meta.value.title.trim() || 'book')
+  const fileName = computed(() => `${baseName.value}.epub`)
+  const previewFileName = computed(() => `${baseName.value}-preview.epub`)
+  const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
+  const isPreviewDownloadable = computed(() => !!result.value && canDownloadPreview(result.value.report))
+
+  async function saveEpub(name: string) {
     if (!result.value) { return }
     const { saveAs } = await import('file-saver')
-    saveAs(
-      new Blob([result.value.epub as Uint8Array<ArrayBuffer>], { type: 'application/epub+zip' }),
-      `${meta.value.title.trim() || 'book'}.epub`,
-    )
+    saveAs(new Blob([result.value.epub as Uint8Array<ArrayBuffer>], { type: 'application/epub+zip' }), name)
+  }
+
+  async function download() {
+    if (isDownloadable.value) { await saveEpub(fileName.value) }
+  }
+
+  async function downloadPreview() {
+    if (isPreviewDownloadable.value) { await saveEpub(previewFileName.value) }
   }
 
   return {
@@ -146,7 +159,11 @@ export function useDocxToEpub() {
     runAnalyze,
     runAi,
     runBuild,
+    fileName,
+    isDownloadable,
+    isPreviewDownloadable,
     download,
+    downloadPreview,
   }
 }
 

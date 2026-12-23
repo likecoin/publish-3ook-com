@@ -343,9 +343,15 @@
                   variant="outline"
                   icon="i-heroicons-arrow-down-tray"
                   :label="$t('docx_to_epub.preview_download')"
-                  @click="download"
+                  :disabled="!isPreviewDownloadable"
+                  @click="downloadPreview"
                 />
               </div>
+              <p
+                v-if="!isPreviewDownloadable"
+                class="text-xs text-error"
+                v-text="$t('docx_to_epub.preview_blocked')"
+              />
               <p
                 class="text-xs text-muted"
                 v-text="$t('docx_to_epub.preview_hint')"
@@ -454,7 +460,6 @@ import type { StructureLabel } from '@likecoin/docx-to-epub'
 import {
   COVER_ACCEPT,
   DOCX_ACCEPT,
-  canDownload,
   coverMediaType,
   groupReport,
   headingRows,
@@ -488,7 +493,11 @@ const {
   runAnalyze,
   runAi,
   runBuild,
+  fileName,
+  isDownloadable,
+  isPreviewDownloadable,
   download,
+  downloadPreview,
 } = useDocxToEpub()
 
 useSeoMeta({
@@ -620,14 +629,12 @@ async function upgradeAndRetry() {
 
 const readerPreviewUrl = computed(() => `${BOOK3_URL}/reader/epub?standalone=1`)
 
-const fileName = computed(() => `${meta.value.title.trim()}.epub`)
 const fileSummary = computed(() => [
   meta.value.author.trim(),
   $t('docx_to_epub.chapter_count', { n: result.value?.outline.length ?? 0 }),
   formatBytes(result.value?.epub.byteLength ?? 0),
 ].join(' · '))
 
-const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
 const blockedTitle = computed(() => {
   const { red, yellow } = groupReport(result.value?.report ?? [])
   const unconfirmed = yellow.filter(item => !confirmed.value.has(itemKey(item))).length

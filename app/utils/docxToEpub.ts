@@ -14,6 +14,11 @@ export function canDownload(report: ReportItem[], confirmed: Set<string>): boole
   ))
 }
 
+// The preview copy may go out with yellow items open, since confirming them can need the preview.
+export function canDownloadPreview(report: ReportItem[]): boolean {
+  return report.every(item => item.level !== 'red')
+}
+
 export function groupReport(report: ReportItem[]) {
   const groups: Record<ReportItem['level'], ReportItem[]> = { red: [], yellow: [], green: [] }
   for (const item of report) {
