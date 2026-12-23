@@ -88,6 +88,8 @@ export const SIGN_AUTHORIZATION_PERMISSIONS = [
   ...REQUIRED_SESSION_PERMISSIONS,
   'read:profile',
   PROFILE_WRITE_PERMISSION,
+  // Not required: an older session works everywhere but the AI tools, which ask for a re-sign.
+  'write:tools',
 ] as const
 
 // A malformed or truncated token decodes to null rather than throwing, so
