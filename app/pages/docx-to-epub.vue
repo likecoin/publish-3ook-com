@@ -332,38 +332,7 @@
             v-model:confirmed="confirmed"
             :report="result.report"
           />
-          <div class="flex flex-col gap-6">
-            <div class="flex flex-col gap-2 p-4 rounded-lg bg-elevated/50 ring ring-default">
-              <div class="flex flex-wrap gap-2">
-                <UButton
-                  :to="readerPreviewUrl"
-                  target="_blank"
-                  external
-                  icon="i-heroicons-book-open"
-                  trailing-icon="i-heroicons-arrow-top-right-on-square"
-                  :label="$t('docx_to_epub.preview_reader')"
-                />
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  icon="i-heroicons-arrow-down-tray"
-                  :label="$t('docx_to_epub.preview_download')"
-                  :disabled="!isPreviewDownloadable"
-                  @click="downloadPreview"
-                />
-              </div>
-              <p
-                v-if="!isPreviewDownloadable"
-                class="text-xs text-error"
-                v-text="$t('docx_to_epub.preview_blocked')"
-              />
-              <p
-                class="text-xs text-muted"
-                v-text="$t('docx_to_epub.preview_hint')"
-              />
-            </div>
-            <DocxToEpubOutline :entries="result.outline" />
-          </div>
+          <DocxToEpubOutline :entries="result.outline" />
         </div>
 
         <!-- ④ 下載 -->
@@ -383,6 +352,36 @@
                 v-text="fileSummary"
               />
             </div>
+          </div>
+
+          <div class="flex flex-col gap-2 p-4 rounded-lg bg-elevated/50 ring ring-default">
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                :to="readerPreviewUrl"
+                target="_blank"
+                external
+                icon="i-heroicons-book-open"
+                trailing-icon="i-heroicons-arrow-top-right-on-square"
+                :label="$t('docx_to_epub.preview_reader')"
+              />
+              <UButton
+                color="neutral"
+                variant="outline"
+                icon="i-heroicons-arrow-down-tray"
+                :label="$t('docx_to_epub.preview_download')"
+                :disabled="!isPreviewDownloadable"
+                @click="downloadPreview"
+              />
+            </div>
+            <p
+              v-if="!isPreviewDownloadable"
+              class="text-xs text-error"
+              v-text="$t('docx_to_epub.preview_blocked')"
+            />
+            <p
+              class="text-xs text-muted"
+              v-text="$t('docx_to_epub.preview_hint')"
+            />
           </div>
 
           <UAlert
