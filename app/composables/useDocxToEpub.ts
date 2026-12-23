@@ -2,20 +2,18 @@ import type { AnalyzeResult, BookMeta, BuildResult, StructureLabel } from '@like
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure } from '~/utils/docxToEpub'
 import {
+  applyEditsToRows,
   applyUserEdits,
   canDownload,
   canDownloadPreview,
   coverMediaType,
   detectStructure,
+  headingCandidates,
+  roleOfLevel,
+  sleep,
 } from '~/utils/docxToEpub'
 
 type Role = StructureLabel['role']
-
-// About a frame, so a 6,900-paragraph manuscript paints its progress text before the main thread is busy again;
-// requestAnimationFrame would stall the whole run in a background tab.
-function yieldToBrowser() {
-  return new Promise<void>(resolve => setTimeout(resolve, 16))
-}
 
 export function useDocxToEpub() {
   const { t: $t } = useI18n()
@@ -50,9 +48,11 @@ export function useDocxToEpub() {
   watch(meta, dropResult, { deep: true })
 
   async function withProgress<T>(message: string, task: () => Promise<T>) {
+    // Set before the first await so the buttons never look idle between stages, then about a frame's wait
+    // so a 6,900-paragraph manuscript paints this text; requestAnimationFrame would stall in a background tab.
     progress.value = message
     try {
-      await yieldToBrowser()
+      await sleep(16)
       return await task()
     }
     finally {
@@ -65,29 +65,44 @@ export function useDocxToEpub() {
     if (!paragraphs?.length) { return }
     aiFailure.value = null
     const batches = chunkParagraphs(paragraphs)
-    // Set before the first await, so the step's buttons never look idle between analysis and AI.
-    progress.value = $t('docx_to_epub.progress_ai', { current: 1, total: batches.length })
-    try {
-      const outcome = await detectStructure(
+    const outcome = await withProgress(
+      $t('docx_to_epub.progress_ai', { current: 1, total: batches.length }),
+      () => detectStructure(
         batches,
         body => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
           method: 'POST',
           body,
         }),
         {
-          onBatch: async (current, total) => {
+          onBatch: (current, total) => {
             progress.value = $t('docx_to_epub.progress_ai', { current, total })
-            await yieldToBrowser()
           },
         },
-      )
-      labels.value = outcome.labels
-      edits.value = outcome.edits
-      aiFailure.value = outcome.failure
+      ),
+    )
+    labels.value = outcome.labels
+    // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
+    edits.value = new Map()
+    aiFailure.value = outcome.failure
+  }
+
+  const candidates = computed(() => (analysis.value
+    ? headingCandidates(analysis.value.paragraphs, labels.value)
+    : []))
+  // Edits map over the candidates, so a tick does not re-walk every paragraph.
+  const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
+  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai').length)
+
+  function setRole(index: number, role: Role) {
+    edits.value = new Map(edits.value).set(index, role)
+  }
+
+  function setAll(isChecked: boolean) {
+    const next = new Map(edits.value)
+    for (const row of rows.value) {
+      next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
     }
-    finally {
-      progress.value = ''
-    }
+    edits.value = next
   }
 
   async function runAnalyze() {
@@ -150,8 +165,11 @@ export function useDocxToEpub() {
     meta,
     analysis,
     labels,
-    edits,
     splitLevel,
+    rows,
+    aiHeadingCount,
+    setRole,
+    setAll,
     result,
     confirmed,
     progress,

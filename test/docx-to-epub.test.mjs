@@ -2,8 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { FetchError } from 'ofetch'
+
 import {
   aiFailureOf,
+  applyEditsToRows,
+  blockingItems,
   applyUserEdits,
   canDownload,
   canDownloadPreview,
@@ -11,7 +15,7 @@ import {
   detectStructure,
   fetchStructureLabels,
   groupReport,
-  headingRows,
+  headingCandidates,
   isDocxFile,
   itemKey,
   mergeBatchLabels,
@@ -120,7 +124,7 @@ const fullPara = (index, text) => ({
   hasImage: false,
 })
 
-const httpError = (status, data) => Object.assign(new Error(String(status)), { status, statusCode: status, data })
+const httpError = (status, data) => Object.assign(new FetchError(String(status)), { status, statusCode: status, data })
 
 test('toStructureRequest drops styleId and cuts text to 80 code points', () => {
   const emoji = '😀'.repeat(100)
@@ -135,6 +139,7 @@ test('toStructureRequest drops styleId and cuts text to 80 code points', () => {
 test('aiFailureOf tells quota and permission apart from other failures', () => {
   assert.equal(aiFailureOf(httpError(403, 'DAILY_QUOTA_EXCEEDED')), 'quota')
   assert.equal(aiFailureOf(httpError(403, { error: 'DAILY_QUOTA_EXCEEDED' })), 'quota')
+  assert.equal(aiFailureOf(httpError(403, '{"error":"DAILY_QUOTA_EXCEEDED"}')), 'quota')
   assert.equal(aiFailureOf(httpError(403, 'INSUFFICIENT_PERMISSION')), 'permission')
   assert.equal(aiFailureOf(httpError(403, 'WALLET_NOT_SET')), 'failed')
   assert.equal(aiFailureOf(httpError(403, 'LIKE_WALLET_NOT_SUPPORTED')), 'failed')
@@ -206,7 +211,7 @@ test('fetchStructureLabels rejects as a whole when a later batch fails', async (
   assert.equal(calls, 2)
 })
 
-test('headingRows marks AI headings and keeps unticked rows listed', () => {
+test('headingCandidates marks AI headings, and applyEditsToRows keeps unticked rows listed', () => {
   const paragraphs = [
     para(0, 'Styled', { headingLevel: 1 }),
     para(1, 'Guessed'),
@@ -214,12 +219,28 @@ test('headingRows marks AI headings and keeps unticked rows listed', () => {
     para(3, 'Agreed', { headingLevel: 2 }),
   ]
   const labels = [{ index: 1, role: 'h2' }, { index: 3, role: 'h2' }]
-  const edits = new Map([[0, 'body'], [1, 'h3']])
-  assert.deepEqual(headingRows(paragraphs, labels, edits), [
+  const candidates = headingCandidates(paragraphs, labels)
+  assert.deepEqual(candidates, [
+    { index: 0, text: 'Styled', level: 1, source: 'word' },
+    { index: 1, text: 'Guessed', level: 2, source: 'ai' },
+    { index: 3, text: 'Agreed', level: 2, source: 'word' },
+  ])
+  assert.deepEqual(applyEditsToRows(candidates, new Map([[0, 'body'], [1, 'h3']])), [
     { index: 0, text: 'Styled', level: 1, checked: false, source: 'word' },
     { index: 1, text: 'Guessed', level: 3, checked: true, source: 'ai' },
     { index: 3, text: 'Agreed', level: 2, checked: true, source: 'word' },
   ])
+})
+
+test('blockingItems lists red items and unconfirmed yellow ones', () => {
+  const report = [
+    item('red', 'broken'),
+    item('yellow', 'check', { paragraph: 1 }),
+    item('yellow', 'check', { paragraph: 2 }),
+    item('green', 'done'),
+  ]
+  assert.deepEqual(blockingItems(report, new Set([itemKey(report[1])])), [report[0], report[2]])
+  assert.deepEqual(blockingItems(report.slice(1), new Set(report.map(itemKey))), [])
 })
 
 test('isDocxFile and coverMediaType go by extension and refuse other formats', () => {
@@ -233,23 +254,19 @@ test('isDocxFile and coverMediaType go by extension and refuse other formats', (
   assert.equal(coverMediaType(file('a.webp')), null)
 })
 
-test('detectStructure discards all labels and edits when any batch fails', async () => {
+test('detectStructure discards all labels when any batch fails', async () => {
   let calls = 0
   const outcome = await detectStructure([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
     calls += 1
     if (calls === 2) { throw httpError(403, 'DAILY_QUOTA_EXCEEDED') }
     return { labels: [{ index: 0, role: 'h1' }] }
   })
-  assert.deepEqual(outcome.labels, [])
-  assert.equal(outcome.edits.size, 0)
-  assert.equal(outcome.failure, 'quota')
+  assert.deepEqual(outcome, { labels: [], failure: 'quota' })
 })
 
-test('detectStructure returns merged labels, fresh edits and no failure on success', async () => {
+test('detectStructure returns merged labels and no failure on success', async () => {
   const outcome = await detectStructure([[fullPara(0, 'a')]], async () => ({ labels: [{ index: 0, role: 'h2' }] }))
-  assert.deepEqual(outcome.labels, [{ index: 0, role: 'h2' }])
-  assert.equal(outcome.edits.size, 0)
-  assert.equal(outcome.failure, null)
+  assert.deepEqual(outcome, { labels: [{ index: 0, role: 'h2' }], failure: null })
 })
 
 test('canDownloadPreview refuses red items but allows unconfirmed yellow ones', () => {

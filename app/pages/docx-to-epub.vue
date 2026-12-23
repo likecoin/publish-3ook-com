@@ -7,18 +7,11 @@
         <div class="hidden sm:flex items-center gap-2">
           <UButton
             v-if="step > 1"
-            variant="outline"
-            color="neutral"
-            :disabled="isBusy"
-            :label="$t('publish_wizard.back')"
-            @click="goBack"
+            v-bind="backButton"
           />
           <UButton
             v-if="step < 4"
-            :label="$t('publish_wizard.next')"
-            :loading="isBusy"
-            :disabled="isBusy || !canGoNext"
-            @click="goNext"
+            v-bind="nextButton"
           />
         </div>
       </template>
@@ -201,7 +194,7 @@
                 v-text="$t('docx_to_epub.split_level')"
               />
               <UTabs
-                v-model="splitLevelTab"
+                v-model="splitLevel"
                 :items="splitLevelItems"
                 :content="false"
                 variant="pill"
@@ -228,7 +221,7 @@
               label: $t('docx_to_epub.ai_permission_action'),
               color: 'neutral',
               variant: 'solid',
-              loading: isUpgrading,
+              loading: isAuthenticating,
               onClick: upgradeAndRetry,
             }]"
           />
@@ -435,19 +428,10 @@
           <div class="flex justify-center gap-2">
             <UButton
               v-if="step > 1"
-              variant="outline"
-              color="neutral"
+              v-bind="backButton"
               class="sm:hidden"
-              :disabled="isBusy"
-              :label="$t('publish_wizard.back')"
-              @click="goBack"
             />
-            <UButton
-              :label="$t('publish_wizard.next')"
-              :loading="isBusy"
-              :disabled="isBusy || !canGoNext"
-              @click="goNext"
-            />
+            <UButton v-bind="nextButton" />
           </div>
         </template>
       </UCard>
@@ -456,26 +440,22 @@
 </template>
 
 <script setup lang="ts">
-import type { StructureLabel } from '@likecoin/docx-to-epub'
 import {
   COVER_ACCEPT,
   DOCX_ACCEPT,
   coverMediaType,
+  blockingItems,
   groupReport,
-  headingRows,
   isDocxFile,
-  itemKey,
-  roleOfLevel,
 } from '~/utils/docxToEpub'
 
-type Role = StructureLabel['role']
 type Step = 1 | 2 | 3 | 4
 
 const { t: $t } = useI18n()
 const localeRoute = useLocaleRoute()
 const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
-const { upgradeSessionPermissions } = useAuth()
+const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const {
   step,
@@ -483,9 +463,11 @@ const {
   cover,
   meta,
   analysis,
-  labels,
-  edits,
   splitLevel,
+  rows,
+  aiHeadingCount,
+  setRole,
+  setAll,
   result,
   confirmed,
   progress,
@@ -584,50 +566,32 @@ async function goNext() {
   if (step.value < 4) { step.value = (step.value + 1) as Step }
 }
 
-function goBack() {
-  if (step.value > 1) { step.value = (step.value - 1) as Step }
-}
+const backButton = computed(() => ({
+  variant: 'outline' as const,
+  color: 'neutral' as const,
+  disabled: isBusy.value,
+  label: $t('publish_wizard.back'),
+  onClick: () => goToStep(step.value - 1),
+}))
+const nextButton = computed(() => ({
+  label: $t('publish_wizard.next'),
+  loading: isBusy.value,
+  disabled: isBusy.value || !canGoNext.value,
+  onClick: goNext,
+}))
 
 const splitLevelItems = computed(() => [
-  { label: $t('docx_to_epub.split_h1'), value: '1' },
-  { label: $t('docx_to_epub.split_h2'), value: '2' },
+  { label: $t('docx_to_epub.split_h1'), value: 1 },
+  { label: $t('docx_to_epub.split_h2'), value: 2 },
 ])
-const splitLevelTab = computed({
-  get: () => String(splitLevel.value),
-  set: (value: string | number) => { splitLevel.value = Number(value) === 2 ? 2 : 1 },
-})
 
-const rows = computed(() => analysis.value
-  ? headingRows(analysis.value.paragraphs, labels.value, edits.value)
-  : [])
-const aiHeadingCount = computed(() => rows.value.filter(row => row.source === 'ai').length)
 const allChecked = computed(() => rows.value.every(row => row.checked))
 
-function setRole(index: number, role: Role) {
-  edits.value = new Map(edits.value).set(index, role)
-}
-
-function setAll(isChecked: boolean) {
-  const next = new Map(edits.value)
-  for (const row of rows.value) {
-    next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
-  }
-  edits.value = next
-}
-
-const isUpgrading = ref(false)
-
 async function upgradeAndRetry() {
-  isUpgrading.value = true
-  try {
-    if (await upgradeSessionPermissions()) { await runAi() }
-  }
-  finally {
-    isUpgrading.value = false
-  }
+  if (await upgradeSessionPermissions()) { await runAi() }
 }
 
-const readerPreviewUrl = computed(() => `${BOOK3_URL}/reader/epub?standalone=1`)
+const readerPreviewUrl = `${BOOK3_URL}/reader/epub?standalone=1`
 
 const fileSummary = computed(() => [
   meta.value.author.trim(),
@@ -636,11 +600,10 @@ const fileSummary = computed(() => [
 ].join(' · '))
 
 const blockedTitle = computed(() => {
-  const { red, yellow } = groupReport(result.value?.report ?? [])
-  const unconfirmed = yellow.filter(item => !confirmed.value.has(itemKey(item))).length
+  const { red, yellow } = groupReport(blockingItems(result.value?.report ?? [], confirmed.value))
   const parts = [
     red.length && $t('docx_to_epub.blocked_red', { n: red.length }),
-    unconfirmed && $t('docx_to_epub.blocked_yellow', { n: unconfirmed }),
+    yellow.length && $t('docx_to_epub.blocked_yellow', { n: yellow.length }),
   ].filter(Boolean)
   return $t('docx_to_epub.blocked_title', { items: parts.join($t('docx_to_epub.list_separator')) })
 })
