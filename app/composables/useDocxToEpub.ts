@@ -2,10 +2,9 @@ import type { AnalyzeResult, BookMeta, BuildResult, StructureLabel } from '@like
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure } from '~/utils/docxToEpub'
 import {
-  aiFailureOf,
   applyUserEdits,
   coverMediaType,
-  fetchStructureLabels,
+  detectStructure,
 } from '~/utils/docxToEpub'
 
 type Role = StructureLabel['role']
@@ -67,7 +66,7 @@ export function useDocxToEpub() {
     // Set before the first await, so the step's buttons never look idle between analysis and AI.
     progress.value = $t('docx_to_epub.progress_ai', { current: 1, total: batches.length })
     try {
-      labels.value = await fetchStructureLabels(
+      const outcome = await detectStructure(
         batches,
         body => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
           method: 'POST',
@@ -80,11 +79,9 @@ export function useDocxToEpub() {
           },
         },
       )
-      edits.value = new Map()
-    }
-    catch (error) {
-      aiFailure.value = aiFailureOf(error)
-      labels.value = []
+      labels.value = outcome.labels
+      edits.value = outcome.edits
+      aiFailure.value = outcome.failure
     }
     finally {
       progress.value = ''
