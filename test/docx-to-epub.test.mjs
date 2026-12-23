@@ -7,6 +7,7 @@ import {
   applyUserEdits,
   canDownload,
   coverMediaType,
+  detectStructure,
   fetchStructureLabels,
   groupReport,
   headingRows,
@@ -229,4 +230,23 @@ test('isDocxFile and coverMediaType go by extension and refuse other formats', (
   assert.equal(coverMediaType(file('a.png')), 'image/png')
   assert.equal(coverMediaType(file('a.heic')), null)
   assert.equal(coverMediaType(file('a.webp')), null)
+})
+
+test('detectStructure discards all labels and edits when any batch fails', async () => {
+  let calls = 0
+  const outcome = await detectStructure([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
+    calls += 1
+    if (calls === 2) { throw httpError(403, 'DAILY_QUOTA_EXCEEDED') }
+    return { labels: [{ index: 0, role: 'h1' }] }
+  })
+  assert.deepEqual(outcome.labels, [])
+  assert.equal(outcome.edits.size, 0)
+  assert.equal(outcome.failure, 'quota')
+})
+
+test('detectStructure returns merged labels, fresh edits and no failure on success', async () => {
+  const outcome = await detectStructure([[fullPara(0, 'a')]], async () => ({ labels: [{ index: 0, role: 'h2' }] }))
+  assert.deepEqual(outcome.labels, [{ index: 0, role: 'h2' }])
+  assert.equal(outcome.edits.size, 0)
+  assert.equal(outcome.failure, null)
 })

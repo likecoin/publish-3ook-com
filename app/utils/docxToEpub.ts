@@ -124,6 +124,18 @@ export async function fetchStructureLabels(
   return mergeBatchLabels(results)
 }
 
+// Edits are always cleared: one made on an AI-only row would otherwise outlive a failed re-check as a stray heading.
+export async function detectStructure(
+  ...args: Parameters<typeof fetchStructureLabels>
+): Promise<{ labels: StructureLabel[], edits: Map<number, Role>, failure: AiFailure | null }> {
+  try {
+    return { labels: await fetchStructureLabels(...args), edits: new Map(), failure: null }
+  }
+  catch (error) {
+    return { labels: [], edits: new Map(), failure: aiFailureOf(error) }
+  }
+}
+
 export interface HeadingRow {
   index: number
   text: string
