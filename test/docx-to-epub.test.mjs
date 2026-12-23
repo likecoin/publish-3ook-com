@@ -202,6 +202,43 @@ test('fetchStructureLabels gives up after a second rate limit', async () => {
   assert.equal(calls, 2)
 })
 
+const rateLimited = (headers = {}) => Object.assign(httpError(429, 'Too many requests'), {
+  response: { headers: new Headers(headers) },
+})
+
+test('fetchStructureLabels sends nothing more once aborted, even mid-wait', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const run = detectStructure(
+    [[fullPara(0, 'a')], [fullPara(1, 'b')]],
+    async () => {
+      calls += 1
+      throw rateLimited()
+    },
+    {
+      signal: controller.signal,
+      wait: (ms, signal) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason))
+        controller.abort()
+      }),
+    },
+  )
+  assert.equal(await run, null)
+  assert.equal(calls, 1)
+})
+
+test('fetchStructureLabels sends no request when aborted before it starts', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let calls = 0
+  const outcome = await detectStructure([[fullPara(0, 'a')]], async () => {
+    calls += 1
+    return { labels: [] }
+  }, { signal: controller.signal })
+  assert.equal(outcome, null)
+  assert.equal(calls, 0)
+})
+
 test('fetchStructureLabels rejects as a whole when a later batch fails', async () => {
   let calls = 0
   await assert.rejects(
