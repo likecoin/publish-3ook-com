@@ -4,7 +4,7 @@
       class="font-bold"
       v-text="$t('docx_to_epub.outline_title', { n: entries.length })"
     />
-    <ol class="flex flex-col border border-default rounded-lg divide-y divide-default max-h-96 overflow-y-auto text-sm">
+    <ol class="border border-default rounded-lg divide-y divide-default max-h-96 overflow-y-auto text-sm">
       <li
         v-for="(entry, index) in entries"
         :key="`${entry.file}#${index}`"
