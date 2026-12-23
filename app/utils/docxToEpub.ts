@@ -34,6 +34,21 @@ export function groupReport(report: ReportItem[]) {
   return groups
 }
 
+// Items of one code, in order of first appearance, so a run of the same issue can be confirmed together.
+export function groupByCode(items: ReportItem[]): { code: string, items: ReportItem[] }[] {
+  const byCode = new Map<string, ReportItem[]>()
+  for (const item of items) {
+    const grouped = byCode.get(item.code)
+    if (grouped) { grouped.push(item) }
+    else { byCode.set(item.code, [item]) }
+  }
+  return [...byCode].map(([code, grouped]) => ({ code, items: grouped }))
+}
+
+export function confirmItems(confirmed: Set<string>, items: ReportItem[]): Set<string> {
+  return new Set([...confirmed, ...items.map(itemKey)])
+}
+
 const byIndex = (labels: Map<number, StructureLabel>) =>
   [...labels.values()].sort((a, b) => a.index - b.index)
 

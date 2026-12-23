@@ -290,6 +290,7 @@
   "docx_to_epub.column_heading": "Heading",
   "docx_to_epub.column_level": "Level",
   "docx_to_epub.column_source": "Source",
+  "docx_to_epub.confirm_all": "Confirm all ({n})",
   "docx_to_epub.confirmed": "Confirmed",
   "docx_to_epub.cover_drop": "Drop the cover image here, or click to choose",
   "docx_to_epub.cover_hint": "JPG or PNG only",
