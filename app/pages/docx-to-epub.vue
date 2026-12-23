@@ -63,6 +63,7 @@
               <UFileUpload
                 v-model="docxModel"
                 :accept="DOCX_ACCEPT"
+                :disabled="isBusy"
                 icon="i-heroicons-document-arrow-up"
                 :label="$t('docx_to_epub.docx_drop')"
                 :description="$t('docx_to_epub.docx_hint')"
@@ -77,6 +78,7 @@
               <UFileUpload
                 v-model="coverModel"
                 :accept="COVER_ACCEPT"
+                :disabled="isBusy"
                 icon="i-heroicons-photo"
                 :label="$t('docx_to_epub.cover_drop')"
                 :description="$t('docx_to_epub.cover_hint')"
@@ -255,6 +257,7 @@
             <div class="flex items-center gap-3 px-3 py-2 bg-elevated/50 text-xs text-muted">
               <UCheckbox
                 :model-value="allChecked"
+                :disabled="isBusy"
                 :aria-label="$t('docx_to_epub.column_heading')"
                 @update:model-value="setAll(!!$event)"
               />
@@ -278,6 +281,7 @@
             >
               <UCheckbox
                 :model-value="row.checked"
+                :disabled="isBusy"
                 :aria-label="row.text"
                 @update:model-value="setRole(row.index, $event ? roleOfLevel(row.level) : 'body')"
               />
@@ -289,6 +293,7 @@
               <USelect
                 :model-value="row.level"
                 :items="LEVEL_ITEMS"
+                :disabled="isBusy"
                 size="sm"
                 class="w-20"
                 @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
@@ -563,6 +568,8 @@ async function goNext() {
     showErrorToast($t(title), { description: (error as Error)?.message })
     return
   }
+  // A run whose inputs changed meanwhile discards its result, so stay for another 下一步.
+  if ((step.value === 1 && !analysis.value) || (step.value === 2 && !result.value)) { return }
   if (step.value < 4) { step.value = (step.value + 1) as Step }
 }
 
@@ -581,8 +588,8 @@ const nextButton = computed(() => ({
 }))
 
 const splitLevelItems = computed(() => [
-  { label: $t('docx_to_epub.split_h1'), value: 1 },
-  { label: $t('docx_to_epub.split_h2'), value: 2 },
+  { label: $t('docx_to_epub.split_h1'), value: 1, disabled: isBusy.value },
+  { label: $t('docx_to_epub.split_h2'), value: 2, disabled: isBusy.value },
 ])
 
 const allChecked = computed(() => rows.value.every(row => row.checked))

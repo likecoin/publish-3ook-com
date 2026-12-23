@@ -12,6 +12,7 @@ import {
   canDownload,
   canDownloadPreview,
   coverMediaType,
+  createGeneration,
   detectStructure,
   fetchStructureLabels,
   groupReport,
@@ -273,4 +274,15 @@ test('canDownloadPreview refuses red items but allows unconfirmed yellow ones', 
   assert.equal(canDownloadPreview([item('yellow', 'check'), item('green', 'done')]), true)
   assert.equal(canDownloadPreview([item('red', 'broken'), item('green', 'done')]), false)
   assert.equal(canDownloadPreview([]), true)
+})
+
+test('createGeneration marks a run stale once its inputs change, and only that run', () => {
+  const generation = createGeneration()
+  const first = generation.start()
+  assert.equal(first(), true)
+  generation.bump()
+  assert.equal(first(), false)
+  const second = generation.start()
+  assert.equal(second(), true)
+  assert.equal(first(), false)
 })
