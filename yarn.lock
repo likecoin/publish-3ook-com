@@ -2407,15 +2407,6 @@
   dependencies:
     jszip "^3.10.1"
 
-"@likecoin/epubcheck-ts@^0.7.0":
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/@likecoin/epubcheck-ts/-/epubcheck-ts-0.7.0.tgz#9feb89fa24fe08af21876bbcb0d46dc697589cdc"
-  integrity sha512-i1c9Eqa6ioJQ3ahOaKTKDsOuTqdsHkpjuXKJD3RmjSMsUpuq+lgmtGhQoKueuE8v0mGpRDbXTvUYcHgSuRXsCw==
-  dependencies:
-    css-tree "^3.0.1"
-    fflate "^0.8.2"
-    libxml2-wasm "^0.6.0"
-
 "@likecoin/epubcheck-ts@^0.7.1":
   version "0.7.1"
   resolved "https://registry.yarnpkg.com/@likecoin/epubcheck-ts/-/epubcheck-ts-0.7.1.tgz#af9142529641ecbe3cef757f683be94659d1daa3"
