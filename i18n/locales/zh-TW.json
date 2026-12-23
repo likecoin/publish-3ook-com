@@ -336,6 +336,7 @@
   "docx_to_epub.requirement_images": "圖片請設為「與文字排列」並單獨成段，嵌在正文的正確位置，格式用 JPEG 或 PNG。",
   "docx_to_epub.requirement_unsupported": "本版本不支援表格及文字方塊。",
   "docx_to_epub.requirements_title": "Word 來稿要求",
+  "docx_to_epub.select_all": "全選章名",
   "docx_to_epub.source_ai": "AI 判斷",
   "docx_to_epub.source_word": "Word 樣式",
   "docx_to_epub.split_h1": "只按 H1",

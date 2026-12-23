@@ -336,6 +336,7 @@
   "docx_to_epub.requirement_images": "Place pictures “In line with text”, in a paragraph of their own where they belong, as JPEG or PNG.",
   "docx_to_epub.requirement_unsupported": "Tables and text boxes are not supported in this version.",
   "docx_to_epub.requirements_title": "Word manuscript requirements",
+  "docx_to_epub.select_all": "Select all headings",
   "docx_to_epub.source_ai": "AI",
   "docx_to_epub.source_word": "Word style",
   "docx_to_epub.split_h1": "H1 only",
