@@ -6,6 +6,7 @@ import {
   aiFailureOf,
   applyUserEdits,
   canDownload,
+  canDownloadPreview,
   coverMediaType,
   detectStructure,
   fetchStructureLabels,
@@ -249,4 +250,10 @@ test('detectStructure returns merged labels, fresh edits and no failure on succe
   assert.deepEqual(outcome.labels, [{ index: 0, role: 'h2' }])
   assert.equal(outcome.edits.size, 0)
   assert.equal(outcome.failure, null)
+})
+
+test('canDownloadPreview refuses red items but allows unconfirmed yellow ones', () => {
+  assert.equal(canDownloadPreview([item('yellow', 'check'), item('green', 'done')]), true)
+  assert.equal(canDownloadPreview([item('red', 'broken'), item('green', 'done')]), false)
+  assert.equal(canDownloadPreview([]), true)
 })
