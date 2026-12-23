@@ -183,7 +183,6 @@ export function useDocxToEpub() {
     cover,
     meta,
     analysis,
-    labels,
     splitLevel,
     rows,
     aiHeadingCount,
