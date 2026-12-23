@@ -52,9 +52,27 @@ test('canDownload allows a report with nothing to confirm', () => {
   assert.equal(canDownload([item('green', 'done')], new Set()), true)
 })
 
-test('itemKey separates items by code, paragraph and detail', () => {
-  assert.equal(itemKey(item('yellow', 'check', { paragraph: 0, detail: 'a' })), 'check:0:a')
-  assert.equal(itemKey(item('yellow', 'check')), 'check::')
+test('itemKey separates items by code, paragraph, chapter and detail', () => {
+  assert.equal(
+    itemKey(item('yellow', 'check', { paragraph: 0, chapter: 'One', detail: 'a' })),
+    '["check",0,"One","a"]',
+  )
+  assert.equal(itemKey(item('yellow', 'check')), '["check",null,null,null]')
+  assert.notEqual(
+    itemKey(item('yellow', 'check', { detail: 'a:b' })),
+    itemKey(item('yellow', 'check', { chapter: 'a', detail: 'b' })),
+  )
+})
+
+test('items with the same detail in two chapters are confirmed separately', () => {
+  const report = [
+    item('yellow', 'check-opening-quote', { chapter: 'One', detail: '「' }),
+    item('yellow', 'check-opening-quote', { chapter: 'Two', detail: '「' }),
+  ]
+  const confirmed = new Set([itemKey(report[0])])
+  assert.notEqual(itemKey(report[0]), itemKey(report[1]))
+  assert.equal(canDownload(report, confirmed), false)
+  assert.deepEqual(blockingItems(report, confirmed), [report[1]])
 })
 
 test('groupReport splits items by level and keeps their order', () => {

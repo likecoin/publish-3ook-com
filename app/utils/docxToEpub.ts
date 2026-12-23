@@ -6,8 +6,9 @@ type Role = StructureLabel['role']
 
 const HEADING_LEVELS = { h1: 1, h2: 2, h3: 3, body: 0 } as const
 
+// JSON keeps the parts apart whatever characters a detail or chapter title holds.
 export function itemKey(item: ReportItem): string {
-  return `${item.code}:${item.paragraph ?? ''}:${item.detail ?? ''}`
+  return JSON.stringify([item.code, item.paragraph ?? null, item.chapter ?? null, item.detail ?? null])
 }
 
 // What stands between the author and the download: every red item, and every yellow one not yet confirmed.
