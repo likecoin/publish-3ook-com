@@ -19,7 +19,7 @@
 
     <div class="sticky top-16 z-[9] bg-default border-b border-default">
       <UStepper
-        :model-value="step"
+        :model-value="step - 1"
         :items="steps"
         :linear="false"
         :disabled="isBusy"
@@ -521,15 +521,15 @@ const STEP_TITLE_KEYS: Record<Step, string> = {
 
 const isBusy = computed(() => !!progress.value)
 const cardTitle = computed(() => $t(STEP_TITLE_KEYS[step.value]))
+// UStepper reads a numeric model value as a 0-based index, not as an item value.
 const steps = computed(() => (['upload', 'headings', 'preview', 'download'] as const).map((key, index) => ({
-  value: index + 1,
   title: $t(`docx_to_epub.step_${key}`),
   disabled: index + 1 > step.value,
 })))
 
 // Only backwards: going forward runs the analysis or build that the next button owns.
-function goToStep(value: string | number | undefined) {
-  const target = Number(value) as Step
+function goToStep(index: string | number | undefined) {
+  const target = (Number(index) + 1) as Step
   if (target < step.value) { step.value = target }
 }
 
