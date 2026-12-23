@@ -70,7 +70,11 @@ export function useDocxToEpub() {
 
   // Leaving the page or starting over stops the batches, so no quota is spent on a result nobody sees.
   let aiController: AbortController | null = null
-  onScopeDispose(() => aiController?.abort())
+  // The bump also stops an analysis still running at unmount from starting AI afterwards.
+  onScopeDispose(() => {
+    structureGeneration.bump()
+    aiController?.abort()
+  })
 
   async function runAi() {
     const paragraphs = analysis.value?.paragraphs
