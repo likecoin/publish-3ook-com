@@ -277,6 +277,8 @@ export function useDocxToEpub() {
     tableCapture.value = null
     // A table the PDF gives is better as a picture, so the author is asked again about the others.
     choices.value = { ...choices.value, tablesAsRows: undefined }
+    // Built again even where this fails, or the report would go on showing the pictures of the PDF before.
+    let failure: unknown
     if (pdfs.length) {
       const captured = await withProgress($t('docx_to_epub.progress_tables'), async () => {
         const documents = await openPdfs(pdfs)
@@ -286,12 +288,16 @@ export function useDocxToEpub() {
           return await captureTables(bytes, pdfSource(documents))
         }
         finally { await Promise.all(documents.map(document => document.destroy())) }
+      }).catch((error: unknown) => {
+        failure = error
+        return null
       })
       if (!isCurrent()) { return }
       if (captured && !captured.hasText) { tablePdfError.value = $t('docx_to_epub.tables_pdf_scan') }
       tableCapture.value = captured
     }
     await runBuild()
+    if (failure) { throw failure }
   }
 
   async function runBuild() {

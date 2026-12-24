@@ -37,6 +37,16 @@ export function groupReport(report: ReportItem[]) {
   return groups
 }
 
+/** Files with a later one taking the place of an earlier one of the same name, as a PDF saved again does. */
+export function latestByName<T extends { name: string }>(files: T[]): T[] {
+  return [...new Map(files.map(file => [file.name, file])).values()]
+}
+
+/** The levels the author has to act on, less those with nothing in them. */
+export function flaggedLevels(report: ReportItem[]): ('red' | 'yellow')[] {
+  return (['red', 'yellow'] as const).filter(level => report.some(item => item.level === level))
+}
+
 // Items of one code, in order of first appearance, so a run of the same issue can be confirmed together.
 export function groupByCode(items: ReportItem[]): { code: string, items: ReportItem[] }[] {
   const byCode = new Map<string, ReportItem[]>()

@@ -16,7 +16,7 @@
     </div>
 
     <div
-      v-for="level in flaggedLevels"
+      v-for="level in flaggedLevels(report)"
       :key="level"
       class="flex flex-col gap-2"
     >
@@ -95,7 +95,23 @@
             name="i-heroicons-check"
             class="text-success shrink-0 mt-0.5"
           />
-          <span v-text="item.message" />
+          <details
+            v-if="item.detail"
+            class="min-w-0"
+          >
+            <summary
+              class="cursor-pointer"
+              v-text="item.message"
+            />
+            <p
+              class="mt-1 text-xs text-muted break-words whitespace-pre-line"
+              v-text="item.detail"
+            />
+          </details>
+          <span
+            v-else
+            v-text="item.message"
+          />
         </li>
       </ul>
     </div>
@@ -104,7 +120,7 @@
 
 <script setup lang="ts">
 import type { ParaInfo, ReportItem } from '@likecoin/docx-to-epub'
-import { confirmItems, groupByCode, groupReport, itemKey, paragraphOpening } from '~/utils/docxToEpub'
+import { confirmItems, flaggedLevels, groupByCode, groupReport, itemKey, paragraphOpening } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
@@ -113,7 +129,6 @@ const confirmed = defineModel<Set<string>>('confirmed', { required: true })
 
 const LEVELS = ['red', 'yellow', 'green'] as const
 const LEVEL_COLORS = { red: 'error', yellow: 'warning', green: 'success' } as const
-const FLAGGED_LEVELS = ['red', 'yellow'] as const
 const FLAGGED_STYLES = {
   red: {
     heading: 'text-error',
@@ -130,8 +145,6 @@ const FLAGGED_STYLES = {
 } as const
 
 const groups = computed(() => groupReport(report))
-// Listed rather than hidden with v-show, which stayed as it was when a rebuild changed what there is.
-const flaggedLevels = computed(() => FLAGGED_LEVELS.filter(level => groups.value[level].length))
 const byCode = computed(() => ({
   red: groupByCode(groups.value.red),
   yellow: groupByCode(groups.value.yellow),
