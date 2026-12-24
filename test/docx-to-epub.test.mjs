@@ -26,6 +26,7 @@ import {
   itemKey,
   labelChapterNumbers,
   mergeBatchLabels,
+  moveItem,
   outlineFromLabels,
   paragraphOpening,
   paragraphsForAi,
@@ -312,6 +313,13 @@ test('blockingItems lists red items and unconfirmed yellow ones', () => {
   ]
   assert.deepEqual(blockingItems(report, new Set([itemKey(report[1])])), [report[0], report[2]])
   assert.deepEqual(blockingItems(report.slice(1), new Set(report.map(itemKey))), [])
+})
+
+test('moveItem moves one item up or down and leaves the list it was given', () => {
+  const items = ['a', 'b', 'c', 'd']
+  assert.deepEqual(moveItem(items, 3, 0), ['d', 'a', 'b', 'c'])
+  assert.deepEqual(moveItem(items, 0, 2), ['b', 'c', 'a', 'd'])
+  assert.deepEqual(items, ['a', 'b', 'c', 'd'])
 })
 
 test('isDocxFile and coverMediaType go by extension and refuse other formats', () => {

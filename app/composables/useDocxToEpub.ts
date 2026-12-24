@@ -1,6 +1,6 @@
 import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
-import type { AiFailure } from '~/utils/docxToEpub'
+import type { AiFailure, DocxPart } from '~/utils/docxToEpub'
 import {
   applyEditsToRows,
   applyUserEdits,
@@ -28,7 +28,14 @@ export function useDocxToEpub() {
   const apiFetch = useLikeCoApiFetch()
 
   const step = ref<1 | 2 | 3 | 4>(1)
-  const docx = shallowRef<File | null>(null)
+  const files = shallowRef<File[]>([])
+  // Only for a book in several files: their order, titles and which to leave out.
+  const parts = shallowRef<DocxPart[]>([])
+  const mergeGaps = shallowRef<{ missing: string[], duplicates: string[] }>({ missing: [], duplicates: [] })
+  // The files the book is made of, in order.
+  const docx = computed(() => (files.value.length > 1
+    ? parts.value.filter(part => part.isIncluded).map(part => files.value[part.index]!)
+    : files.value))
   const cover = shallowRef<File | null>(null)
   const meta = ref<BookMeta>({ title: '', author: '', lang: 'zh-TW' })
   // Shallow: a long manuscript has thousands of paragraphs that are only ever replaced whole.
@@ -47,7 +54,7 @@ export function useDocxToEpub() {
   let completedBatches: StructureLabel[][] = []
   let aiBatches: ParaInfo[][] = []
 
-  let docxBytes: ArrayBuffer | null = null
+  let docxBytes: ArrayBuffer | Uint8Array | null = null
   // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
   const structureGeneration = createGeneration()
   const buildGeneration = createGeneration()
@@ -65,6 +72,30 @@ export function useDocxToEpub() {
     completedBatches = []
     aiBatches = []
   })
+  const planGeneration = createGeneration()
+  async function setFiles(next: File[]) {
+    planGeneration.bump()
+    files.value = next
+    parts.value = []
+    mergeGaps.value = { missing: [], duplicates: [] }
+    if (next.length < 2) { return }
+    const isCurrent = planGeneration.start()
+    try {
+      const plan = await withProgress($t('docx_to_epub.progress_plan'), async () => {
+        const { planMerge } = await import('@likecoin/docx-to-epub')
+        return planMerge(await readFiles(next))
+      })
+      if (!isCurrent()) { return }
+      parts.value = plan.parts.map(part => ({ ...part, isIncluded: !part.isOutline }))
+      mergeGaps.value = { missing: plan.missing, duplicates: plan.duplicates }
+    }
+    catch (error) {
+      if (!isCurrent()) { return }
+      files.value = []
+      throw error
+    }
+  }
+
   // Anything build() reads makes the last EPUB stale; entering step ③ rebuilds it.
   const dropResult = () => {
     buildGeneration.bump()
@@ -185,12 +216,14 @@ export function useDocxToEpub() {
   }
 
   async function runAnalyze() {
-    if (!docx.value) { return }
-    const file = docx.value
+    const chosen = docx.value
+    if (!chosen.length) { return }
     const isCurrent = structureGeneration.start()
     const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
-      const bytes = await file.arrayBuffer()
-      const { analyze } = await import('@likecoin/docx-to-epub')
+      const { analyze, mergeDocx } = await import('@likecoin/docx-to-epub')
+      const bytes = chosen.length > 1
+        ? await mergeDocx(await readFiles(chosen))
+        : await chosen[0]!.arrayBuffer()
       return { bytes, analysis: await analyze(bytes) }
     })
     if (!isCurrent()) { return }
@@ -255,6 +288,10 @@ export function useDocxToEpub() {
 
   return {
     step,
+    files,
+    setFiles,
+    parts,
+    mergeGaps,
     docx,
     cover,
     meta,
@@ -282,6 +319,10 @@ export function useDocxToEpub() {
     download,
     downloadPreview,
   }
+}
+
+function readFiles(files: File[]) {
+  return Promise.all(files.map(async file => ({ name: file.name, data: await file.arrayBuffer() })))
 }
 
 function cleanMeta(meta: BookMeta): BookMeta {
