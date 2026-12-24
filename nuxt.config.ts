@@ -66,6 +66,8 @@ export default defineNuxtConfig({
       // tier so the two roll out — and roll back — independently.
       LIKECOIN_V3_BOOK_MIGRATION_SITE_URL: process.env.LIKECOIN_V3_BOOK_MIGRATION_SITE_URL,
       BOOK3_URL: process.env.BOOK3_URL,
+      // Handing files over for a manual check needs a bucket on the API's side.
+      IS_DOCX_REVIEW_ENABLED: process.env.IS_DOCX_REVIEW_ENABLED === 'TRUE',
     },
   },
 
