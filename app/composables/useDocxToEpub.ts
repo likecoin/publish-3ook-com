@@ -12,12 +12,16 @@ import {
   detectStructure,
   headingCandidates,
   labelChapterNumbers,
+  paragraphsForAi,
   roleOfLevel,
   sleep,
   suggestSplitLevel,
 } from '~/utils/docxToEpub'
 
 type Role = StructureLabel['role']
+
+// The API takes 10 requests a minute, which most manuscripts stay within.
+const AI_CONCURRENCY = 3
 
 export function useDocxToEpub() {
   const { t: $t } = useI18n()
@@ -86,8 +90,8 @@ export function useDocxToEpub() {
   })
 
   async function runAi({ isResuming = false } = {}) {
-    const paragraphs = analysis.value?.paragraphs
-    if (!paragraphs?.length) { return }
+    const paragraphs = paragraphsForAi(analysis.value?.paragraphs ?? [])
+    if (!paragraphs.length) { return }
     aiController?.abort()
     const controller = new AbortController()
     aiController = controller
@@ -96,9 +100,10 @@ export function useDocxToEpub() {
     const batches = chunkParagraphs(paragraphs)
     if (!isResuming) { completedBatches = [] }
     const completed = completedBatches
+    const doneCount = () => completed.filter(Boolean).length
     aiResume.value = null
     const outcome = await withProgress(
-      $t('docx_to_epub.progress_ai', { current: completed.length + 1, total: batches.length }),
+      $t('docx_to_epub.progress_ai', { current: doneCount() + 1, total: batches.length }),
       () => detectStructure(
         batches,
         (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
@@ -110,6 +115,7 @@ export function useDocxToEpub() {
           signal: controller.signal,
           outline: analysis.value?.outline,
           completed,
+          concurrency: AI_CONCURRENCY,
           onRetry: (current, total) => {
             progress.value = $t('docx_to_epub.progress_retry', { current, total })
           },
@@ -127,7 +133,7 @@ export function useDocxToEpub() {
     // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
     edits.value = new Map()
     aiFailure.value = outcome.failure
-    if (outcome.failure) { aiResume.value = { current: completed.length + 1, total: batches.length } }
+    if (outcome.failure) { aiResume.value = { current: doneCount() + 1, total: batches.length } }
   }
 
   const isWordTrusted = computed(() => !!analysis.value?.headingsConsistent)
@@ -162,6 +168,8 @@ export function useDocxToEpub() {
   function setAll(isChecked: boolean) {
     const next = new Map(edits.value)
     for (const row of rows.value) {
+      // Ticking all leaves out what is only suggested, which the author picks one by one.
+      if (isChecked && !row.isHeading) { continue }
       next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
     }
     structureGeneration.bump()

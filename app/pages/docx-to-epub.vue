@@ -300,7 +300,7 @@
               />
             </div>
             <div
-              v-for="row in rows"
+              v-for="row in listedRows"
               :key="row.index"
               class="flex items-center gap-3 px-3 py-2 text-sm"
             >
@@ -339,6 +339,17 @@
                 :label="$t(`docx_to_epub.source_${row.source}`)"
               />
             </div>
+            <UButton
+              v-if="optionalRows.length"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              block
+              :icon="isShowingOptional ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+              :label="$t(`docx_to_epub.optional_${isShowingOptional ? 'hide' : 'show'}`, { n: optionalRows.length })"
+              :aria-expanded="isShowingOptional"
+              @click="isShowingOptional = !isShowingOptional"
+            />
           </div>
           <UAlert
             v-else
@@ -630,10 +641,17 @@ const splitLevelItems = computed(() => [
   { label: $t('docx_to_epub.split_h2'), value: 2, disabled: isBusy.value },
 ])
 
+const isShowingOptional = ref(false)
+// Lines the build leaves as body text unless ticked, kept after the headings so they do not break up the outline.
+const optionalRows = computed(() => rows.value.filter(row => !row.isHeading && !row.checked))
+const listedRows = computed(() => [
+  ...rows.value.filter(row => row.isHeading || row.checked),
+  ...(isShowingOptional.value ? optionalRows.value : []),
+])
 const allChecked = computed(() => {
-  const tickedCount = rows.value.filter(row => row.checked).length
-  if (tickedCount === rows.value.length) { return true }
-  return tickedCount ? 'indeterminate' as const : false
+  const headings = rows.value.filter(row => row.isHeading || row.checked)
+  if (headings.length && headings.every(row => row.checked)) { return true }
+  return headings.some(row => row.checked) ? 'indeterminate' as const : false
 })
 
 async function upgradeAndRetry() {

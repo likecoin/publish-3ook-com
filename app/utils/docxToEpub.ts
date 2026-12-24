@@ -101,6 +101,11 @@ const MAX_REQUEST_HEADINGS = 200
 const cutPromptText = (text: string) =>
   Array.from(text.slice(0, PROMPT_TEXT_LENGTH * 2)).slice(0, PROMPT_TEXT_LENGTH).join('')
 
+// Blank lines are half of many manuscripts and head nothing; one with a page break says the next line opens a page.
+export function paragraphsForAi(paragraphs: ParaInfo[]): ParaInfo[] {
+  return paragraphs.filter(({ text, inTable, pageBreakBefore }) => !inTable && (text.trim() || pageBreakBefore))
+}
+
 export function toStructureRequest(paragraphs: ParaInfo[], outline: AnalyzeResult['outline'] = []) {
   return {
     ...(outline.length && {
@@ -170,8 +175,10 @@ export function isTransientError(error: unknown): boolean {
 interface FetchStructureOptions {
   /** The headings styled in Word, sent with every batch. */
   outline?: AnalyzeResult['outline']
-  /** Replies already received, filled as batches succeed, so a later run resumes at the batch that failed. */
+  /** Replies already received, by batch, filled as batches succeed, so a later run sends only the rest. */
   completed?: StructureLabel[][]
+  /** How many batches may be under way at once. */
+  concurrency?: number
   onRetry?: (current: number, total: number) => void
   onBatch?: (current: number, total: number) => Promise<void> | void
   onRateLimit?: (seconds: number) => void
@@ -183,19 +190,21 @@ interface FetchStructureOptions {
 export async function fetchStructureLabels(
   batches: ParaInfo[][],
   post: (body: StructureRequest, signal?: AbortSignal) => Promise<{ labels: StructureLabel[] }>,
-  { outline, completed = [], onBatch, onRateLimit, onRetry, wait = sleep, signal }: FetchStructureOptions = {},
+  {
+    outline, completed = [], concurrency = 1, onBatch, onRateLimit, onRetry, wait = sleep, signal,
+  }: FetchStructureOptions = {},
 ): Promise<StructureLabel[]> {
-  for (const [index, batch] of batches.entries()) {
-    if (index < completed.length) { continue }
-    const body = toStructureRequest(batch, outline)
+  const doneCount = () => completed.filter(Boolean).length
+  const fetchBatch = async (index: number) => {
+    const body = toStructureRequest(batches[index]!, outline)
     let rateLimitRetries = 0
     let transientRetries = 0
     for (;;) {
       signal?.throwIfAborted()
-      await onBatch?.(index + 1, batches.length)
+      await onBatch?.(Math.min(doneCount() + 1, batches.length), batches.length)
       try {
-        completed.push((await post(body, signal)).labels)
-        break
+        completed[index] = (await post(body, signal)).labels
+        return
       }
       catch (error) {
         if (signal?.aborted) { throw error }
@@ -214,6 +223,18 @@ export async function fetchStructureLabels(
       }
     }
   }
+
+  const queue = batches.map((_, index) => index).filter(index => !completed[index])
+  const failures: unknown[] = []
+  // A failure stops new batches, while those already sent still finish, so a later run need not repeat them.
+  const work = async () => {
+    while (queue.length && !failures.length) {
+      try { await fetchBatch(queue.shift()!) }
+      catch (error) { failures.push(error) }
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, work))
+  if (failures.length) { throw failures[0] }
   return mergeBatchLabels(completed)
 }
 
