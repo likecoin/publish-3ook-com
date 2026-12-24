@@ -44,9 +44,28 @@
           v-for="(line, i) in contentsLines"
           :key="i"
           class="break-words"
-          v-text="line"
-        />
+        >
+          <span v-text="line.text" />
+          <UBadge
+            v-if="line.isOdd"
+            class="ms-2"
+            color="warning"
+            variant="subtle"
+            size="sm"
+            :label="$t('docx_to_epub.contents_pages_no_page')"
+          />
+        </li>
       </ul>
+      <p
+        v-if="contentsLines.some(({ isOdd }) => isOdd)"
+        class="text-xs text-warning"
+        v-text="$t('docx_to_epub.contents_pages_odd_hint')"
+      />
+      <p
+        v-if="contentsPages.some(({ isPartial }) => isPartial)"
+        class="text-xs text-warning"
+        v-text="$t('docx_to_epub.contents_pages_partial')"
+      />
       <URadioGroup
         :model-value="choices.dropContentsPages === undefined ? undefined : choices.dropContentsPages ? 'drop' : 'keep'"
         :items="contentsPagesItems"
@@ -154,7 +173,7 @@
 <script setup lang="ts">
 import type { BlankLines, ContentsPage, ParaInfo, PossibleCaption } from '@likecoin/docx-to-epub'
 import type { BuildChoices } from '~/utils/docxToEpub'
-import { paragraphOpening } from '~/utils/docxToEpub'
+import { contentsPageLines, paragraphOpening } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
@@ -175,7 +194,7 @@ const titleExamples = computed(() => markedTitles.slice(0, 3).join($t('docx_to_e
 const titleMarkItems = computed(() => (['keep', 'strip'] as const).map(value => ({
   value, label: $t(`docx_to_epub.title_marks_${value}`),
 })))
-const contentsLines = computed(() => contentsPages.flatMap(({ lines }) => lines))
+const contentsLines = computed(() => contentsPages.flatMap(({ lines }) => contentsPageLines(lines)))
 const contentsPagesItems = computed(() => (['keep', 'drop'] as const).map(value => ({
   value, label: $t(`docx_to_epub.contents_pages_${value}`),
 })))

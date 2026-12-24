@@ -441,6 +441,15 @@ export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
   return key(a) === key(b)
 }
 
+const PAGE_NUMBER = /[0-9０-９]\s*$/
+
+/** The lines of a list of contents, its title first, with those marked that have no page although most others do. */
+export function contentsPageLines(lines: string[]): { text: string, isOdd: boolean }[] {
+  const entries = lines.slice(1)
+  const isPaged = entries.filter(line => PAGE_NUMBER.test(line)).length > entries.length / 2
+  return lines.map((text, i) => ({ text, isOdd: isPaged && i > 0 && !PAGE_NUMBER.test(text) }))
+}
+
 const OPENING_CHARS = 15
 
 // How a paragraph starts, since its number means nothing to an author looking at Word.

@@ -32,6 +32,7 @@ import {
   moveItem,
   outlineFromLabels,
   paragraphOpening,
+  contentsPageLines,
   paragraphsForAi,
   suggestSplitLevel,
   toStructureRequest,
@@ -597,6 +598,12 @@ test('labelChapterNumbers doubts a sentence the AI took for a heading in a numbe
     .map((text, index) => fullPara(index, text))
   const { doubtful } = labelChapterNumbers(paragraphs, [{ index: 0, role: 'h1' }, { index: 20, role: 'h1' }], false)
   assert.deepEqual([...doubtful], [20])
+})
+
+test('contentsPageLines marks a line without a page only where most others have one', () => {
+  const odd = lines => contentsPageLines(lines).filter(({ isOdd }) => isOdd).map(({ text }) => text)
+  assert.deepEqual(odd(['目錄', '渡口\t3', '本書按年份排列', '燈塔\t12', '後記２０']), ['本書按年份排列'])
+  assert.deepEqual(odd(['目錄', '渡口', '燈塔', '後記']), [])
 })
 
 test('paragraphOpening shows how a paragraph starts, on one line', () => {
