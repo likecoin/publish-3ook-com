@@ -1,3 +1,4 @@
+import type { InddErrorReason, InddWarningGroup } from '~/utils/indd-convert'
 import type { InddConvertResponse } from '~/utils/indd-worker-run'
 
 export type InddItemStatus = 'queued' | 'converting' | 'done' | 'failed'
@@ -8,8 +9,10 @@ export interface InddItem {
   status: InddItemStatus
   idml?: Blob
   idmlName: string
-  warnings: string[]
-  error?: string
+  warningGroups: InddWarningGroup[]
+  errorReason?: InddErrorReason
+  /** The converter's own English messages. */
+  details: string[]
 }
 
 export function useInddConvert() {
@@ -24,11 +27,13 @@ export function useInddConvert() {
     if (response.ok) {
       item.status = 'done'
       item.idml = response.idml
-      item.warnings = markRaw(response.warnings)
+      item.warningGroups = groupInddWarnings(response.warnings)
+      item.details = markRaw(response.warnings)
     }
     else {
       item.status = 'failed'
-      item.error = response.error
+      item.errorReason = response.reason ?? 'other'
+      item.details = [response.error]
     }
     convertNext()
   }
@@ -51,7 +56,8 @@ export function useInddConvert() {
       file,
       status: 'queued' as const,
       idmlName: toIdmlFileName(file.name),
-      warnings: [],
+      warningGroups: [],
+      details: [],
     })))
     convertNext()
     return files.length - accepted.length

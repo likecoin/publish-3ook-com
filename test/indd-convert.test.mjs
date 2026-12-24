@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { isInddFileName, toIdmlFileName, dedupeFileNames } from '../app/utils/indd-convert.ts'
+import { isInddFileName, toIdmlFileName, dedupeFileNames, groupInddWarnings } from '../app/utils/indd-convert.ts'
 
 test('INDD and INDT files are accepted in any case', () => {
   assert.equal(isInddFileName('書.INDD'), true)
@@ -21,4 +21,28 @@ test('repeated names get a numbered suffix so a zip keeps every file', () => {
     dedupeFileNames(['ch01.idml', 'ch02.idml', 'ch01.idml', 'ch01.idml']),
     ['ch01.idml', 'ch02.idml', 'ch01 (2).idml', 'ch01 (3).idml'],
   )
+})
+
+test('warnings are counted by kind, the most serious first', () => {
+  assert.deepEqual(
+    groupInddWarnings([
+      'ink 3: neutral density is outside 0.001–10; left out',
+      'story 1: endnote range 2 spans several paragraph style ranges; left out',
+      'story 1: endnote range 4 crosses a hyperlink or a tracked change; left out',
+      'story 1: hyperlink source 5 holds an anchored object; left out',
+      'story 6: text orientation of its frames is not known or differs; written as horizontal',
+      'story 1: import options left out: corrupt database: x',
+      'story 7 left out: corrupt database: x',
+      'story 1: table left out: corrupt database: x',
+      'item 8 contains itself; left out',
+    ]),
+    [
+      { kind: 'content', count: 3 },
+      { kind: 'endnote', count: 2 },
+      { kind: 'hyperlink', count: 1 },
+      { kind: 'orientation', count: 1 },
+      { kind: 'other', count: 2 },
+    ],
+  )
+  assert.deepEqual(groupInddWarnings([]), [])
 })
