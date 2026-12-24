@@ -534,8 +534,9 @@
         </template>
 
         <DocxToEpubReview
-          v-if="IS_DOCX_REVIEW_ENABLED && step > 2 && result"
-          :title="meta.title.trim()"
+          v-if="IS_DOCX_REVIEW_ENABLED && (breakdown || (step > 2 && result))"
+          :title="meta.title.trim() || breakdown?.files[0]?.name || fileName"
+          :is-broken="!!breakdown"
           :author="meta.author.trim()"
           :collect="reviewFiles"
           :disabled="isBusy"
@@ -631,6 +632,7 @@ const {
   isPreviewDownloadable,
   download,
   downloadPreview,
+  breakdown,
   reviewFiles,
 } = useDocxToEpub()
 
