@@ -16,8 +16,7 @@
     </div>
 
     <div
-      v-for="level in FLAGGED_LEVELS"
-      v-show="groups[level].length"
+      v-for="level in flaggedLevels"
       :key="level"
       class="flex flex-col gap-2"
     >
@@ -131,6 +130,8 @@ const FLAGGED_STYLES = {
 } as const
 
 const groups = computed(() => groupReport(report))
+// Listed rather than hidden with v-show, which stayed as it was when a rebuild changed what there is.
+const flaggedLevels = computed(() => FLAGGED_LEVELS.filter(level => groups.value[level].length))
 const byCode = computed(() => ({
   red: groupByCode(groups.value.red),
   yellow: groupByCode(groups.value.yellow),
