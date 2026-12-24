@@ -28,6 +28,7 @@ import {
   mergeBatchLabels,
   outlineFromLabels,
   paragraphOpening,
+  paragraphsForAi,
   suggestSplitLevel,
   toStructureRequest,
 } from '../app/utils/docxToEpub.ts'
@@ -543,4 +544,46 @@ test('labelChapterNumbers doubts a lone series label Word styles as a chapter', 
   const { labels, doubtful } = labelChapterNumbers(paragraphs, [], false)
   assert.deepEqual([...doubtful], [0])
   assert.deepEqual(labels.map(({ index }) => index), [1, 3, 5, 7])
+})
+
+test('paragraphsForAi leaves out blanks and tables but keeps a page break', () => {
+  const paragraphs = [
+    fullPara(0, '甲'), fullPara(1, ' '), { ...fullPara(2, ''), pageBreakBefore: true }, { ...fullPara(3, '格'), inTable: true },
+  ]
+  assert.deepEqual(paragraphsForAi(paragraphs).map(p => p.index), [0, 2])
+})
+
+test('fetchStructureLabels runs several batches at once and keeps their order', async () => {
+  const batches = ['a', 'b', 'c', 'd'].map((text, index) => [fullPara(index, text)])
+  const pending = []
+  const run = fetchStructureLabels(batches, body => new Promise((resolve) => {
+    pending.push(() => resolve({ labels: [{ index: body.paragraphs[0].index, role: 'h1' }] }))
+  }), { concurrency: 3 })
+  await new Promise(resolve => setTimeout(resolve))
+  assert.equal(pending.length, 3)
+  pending[2](); pending[1](); pending[0]()
+  await new Promise(resolve => setTimeout(resolve))
+  assert.equal(pending.length, 4)
+  pending[3]()
+  assert.deepEqual((await run).map(label => label.index), [0, 1, 2, 3])
+})
+
+test('fetchStructureLabels keeps batches that finish beside a failed one, and resumes only the rest', async () => {
+  const batches = ['a', 'b', 'c', 'd'].map((text, index) => [fullPara(index, text)])
+  const completed = []
+  const sent = []
+  let isDown = true
+  const post = async (body) => {
+    const { index } = body.paragraphs[0]
+    sent.push(index)
+    if (isDown && index === 0) { throw Object.assign(new Error('quota'), { statusCode: 400 }) }
+    return { labels: [{ index, role: 'h1' }] }
+  }
+  await assert.rejects(fetchStructureLabels(batches, post, { completed, concurrency: 2 }))
+  assert.ok(!completed[0] && completed[1])
+  isDown = false
+  sent.length = 0
+  const labels = await fetchStructureLabels(batches, post, { completed, concurrency: 2 })
+  assert.ok(!sent.includes(1))
+  assert.deepEqual(labels.map(label => label.index), [0, 1, 2, 3])
 })
