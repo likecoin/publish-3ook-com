@@ -2391,10 +2391,9 @@
     "@lezer/highlight" "^1.0.0"
     "@lezer/lr" "^1.4.0"
 
-"@likecoin/docx-to-epub@^0.3.0":
-  version "0.3.0"
-  resolved "https://registry.yarnpkg.com/@likecoin/docx-to-epub/-/docx-to-epub-0.3.0.tgz#950bf7daceca04966f70719394d2ec7764621c87"
-  integrity sha512-X0qlL4kDvtDLOZuTwqFHLkcFawrB/gpVksgVJF/6+v2iTCXLYIBM5MnCyct/35qEV5Jb84K1O7kQNhKq51xzeA==
+"@likecoin/docx-to-epub@file:./vendor/likecoin-docx-to-epub-0.5.0.tgz":
+  version "0.5.0"
+  resolved "file:./vendor/likecoin-docx-to-epub-0.5.0.tgz#2e9861dabd4db6723efd92ef215a51c624397ce0"
   dependencies:
     "@likecoin/epubcheck-ts" "^0.7.1"
     "@xmldom/xmldom" "^0.9.12"
