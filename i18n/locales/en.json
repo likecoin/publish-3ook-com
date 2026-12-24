@@ -283,13 +283,13 @@
   "distribution_royalty_report.status_paid": "Paid",
   "distribution_royalty_report.status_unpaid": "Unpaid",
   "distribution_royalty_report.title": "Other Platform Income",
-  "docx_to_epub.ai_failed": "AI detection did not finish, so Word styles are used for now. Finished batches are kept and you can continue.",
+  "docx_to_epub.ai_failed": "AI did not finish. What is done is kept, and you can continue",
   "docx_to_epub.ai_judged_description": "The Word heading styles are incomplete. Headings marked “AI” were judged from how paragraphs begin, and “By pattern” ones follow the chapter numbering or a repeated wording. Untick any that are not headings, or change their level. Items that read like sentences start unticked.",
   "docx_to_epub.ai_judged_title": "{n} heading(s) were worked out for you to confirm",
   "docx_to_epub.ai_note": "To find chapter headings, the opening text of each paragraph is sent to AI for analysis and is not kept.",
   "docx_to_epub.ai_permission": "Please sign in again to use tools",
   "docx_to_epub.ai_permission_action": "Sign in again",
-  "docx_to_epub.ai_quota": "Today's AI heading quota is used up. Try again tomorrow, or keep the Word styles for now",
+  "docx_to_epub.ai_quota": "Today's AI quota is used up. It resets at 8 a.m. Hong Kong time",
   "docx_to_epub.ai_recheck": "Ask AI to check again",
   "docx_to_epub.ai_resume": "Continue from batch {current} of {total}",
   "docx_to_epub.ai_suggested_description": "The Word heading styles look complete, so they are kept. Extra headings found are unticked; tick only those that are real headings.",
@@ -1418,5 +1418,7 @@
   "validation.text_cannot_exceed": "Text cannot exceed {max} characters",
   "validation.unable_to_submit_edit": "Unable to submit edit: Missing edition index or class ID",
   "validation.unsupported_file_type": "Unsupported file type",
-  "wallet_changed_warning": "Wallet address changed. Please log in again."
+  "wallet_changed_warning": "Wallet address changed. Please log in again.",
+  "docx_to_epub.ai_fallback_number": "{n} chapter title(s) were found by their numbering or wording. Please check them.",
+  "docx_to_epub.ai_fallback_word": "The list follows the Word styles for now."
 }

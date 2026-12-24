@@ -283,13 +283,13 @@
   "distribution_royalty_report.status_paid": "已付款",
   "distribution_royalty_report.status_unpaid": "未付款",
   "distribution_royalty_report.title": "其他平台收入",
-  "docx_to_epub.ai_failed": "AI 判斷未完成，現時沿用 Word 樣式。已完成的部分會保留，可以繼續。",
+  "docx_to_epub.ai_failed": "AI 判斷未完成，已完成的部分會保留，可以繼續",
   "docx_to_epub.ai_judged_description": "Word 的標題樣式不齊全。標示「AI 判斷」的章名由 AI 按段落開頭判斷，「按格式」的由程式按章號次序或相同寫法補上。請取消勾選不是章名的項目，或調整層級。像句子的項目預設沒有剔選。",
   "docx_to_epub.ai_judged_title": "已補判 {n} 個章名，請確認",
   "docx_to_epub.ai_note": "章名判斷會把每段開頭文字交給 AI 分析，不會保留。",
   "docx_to_epub.ai_permission": "請重新登入以使用工具",
   "docx_to_epub.ai_permission_action": "重新登入",
-  "docx_to_epub.ai_quota": "今日 AI 判斷額度已用完，明天再試，或先沿用 Word 樣式",
+  "docx_to_epub.ai_quota": "今日 AI 判斷額度已用完，香港時間上午 8 時重置",
   "docx_to_epub.ai_recheck": "讓 AI 再檢查一次",
   "docx_to_epub.ai_resume": "由第 {current}／{total} 批繼續",
   "docx_to_epub.ai_suggested_description": "Word 的標題樣式齊全，所以預設沿用 Word。另外找到的章名沒有剔選，確認是章名才剔選。",
@@ -1418,5 +1418,7 @@
   "validation.text_cannot_exceed": "文字不能超過 {max} 個字元",
   "validation.unable_to_submit_edit": "無法提交編輯：缺少版本索引或類別 ID",
   "validation.unsupported_file_type": "不支援的檔案類型",
-  "wallet_changed_warning": "偵測到目前連接的錢包與登入時不同，請重新登入。"
+  "wallet_changed_warning": "偵測到目前連接的錢包與登入時不同，請重新登入。",
+  "docx_to_epub.ai_fallback_number": "已按格式補上 {n} 個章名，請核對。",
+  "docx_to_epub.ai_fallback_word": "現時沿用 Word 樣式。"
 }

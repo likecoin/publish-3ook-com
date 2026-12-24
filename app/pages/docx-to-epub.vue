@@ -216,7 +216,7 @@
               icon="i-heroicons-arrow-path"
               :label="$t('docx_to_epub.ai_recheck')"
               :disabled="isBusy"
-              @click="runAi()"
+              @click="runAi({ isFull: true })"
             />
           </div>
 
@@ -279,6 +279,7 @@
             variant="subtle"
             icon="i-heroicons-clock"
             :title="$t('docx_to_epub.ai_quota')"
+            :description="aiFallback"
             :actions="resumeActions"
           />
           <UAlert
@@ -287,6 +288,7 @@
             variant="subtle"
             icon="i-heroicons-exclamation-circle"
             :title="$t('docx_to_epub.ai_failed')"
+            :description="aiFallback"
             :actions="resumeActions"
           />
           <UAlert
@@ -689,6 +691,11 @@ const altCaptionItems = computed(() => (['show', 'hide'] as const).map(value => 
 })))
 const gapsDescription = computed(() => gaps.value.map(gap => $t('docx_to_epub.gap', gap)).join('\n'))
 const aiNoticeKey = computed(() => (isWordTrusted.value ? 'ai_suggested' : 'ai_judged'))
+// What the list below rests on while AI has not finished.
+const aiFallback = computed(() => {
+  const n = rows.value.filter(row => row.source === 'number' && row.isHeading).length
+  return n ? $t('docx_to_epub.ai_fallback_number', { n }) : $t('docx_to_epub.ai_fallback_word')
+})
 const resumeActions = computed(() => (aiResume.value
   ? [{
       label: $t('docx_to_epub.ai_resume', aiResume.value),
