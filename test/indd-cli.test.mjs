@@ -29,11 +29,16 @@ test('a file that cannot be converted exits with 1 and writes nothing', (t) => {
 })
 
 test('wrong arguments exit with 2, and the input is never overwritten', (t) => {
-  const input = path.join(tempDir(t), 'a.indd')
+  const dir = tempDir(t)
+  const input = path.join(dir, 'a.indd')
   fs.writeFileSync(input, 'x')
+  fs.symlinkSync(input, path.join(dir, 'symlink.idml'))
+  fs.linkSync(input, path.join(dir, 'hardlink.idml'))
   assert.equal(run().status, 2)
   assert.equal(run('convert', input).status, 2)
-  assert.equal(run('convert', input, input).status, 2)
+  for (const output of ['a.indd', 'symlink.idml', 'hardlink.idml']) {
+    assert.equal(run('convert', input, path.join(dir, output)).status, 2, output)
+  }
   assert.equal(fs.readFileSync(input, 'utf8'), 'x')
 })
 

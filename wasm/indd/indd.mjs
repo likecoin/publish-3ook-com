@@ -14,7 +14,13 @@ function fail(message, code) {
 if (command !== 'convert' || !input || !output || rest.length) {
   fail('usage: indd.mjs convert <in.indd> <out.idml>', 2)
 }
-if (path.resolve(input) === path.resolve(output)) {
+// By identity, not by path: links and letter case can name the same file.
+function isSameFile(a, b) {
+  const [first, second] = [a, b].map(file => fs.statSync(file, { bigint: true, throwIfNoEntry: false }))
+  return !!first && !!second && first.dev === second.dev && first.ino === second.ino
+}
+
+if (isSameFile(input, output)) {
   fail('error: the output would overwrite the input', 2)
 }
 
