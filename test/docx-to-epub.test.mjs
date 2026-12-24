@@ -11,6 +11,7 @@ import {
   applyUserEdits,
   canDownload,
   canDownloadPreview,
+  chapterGaps,
   confirmItems,
   coverMediaType,
   createGeneration,
@@ -23,6 +24,7 @@ import {
   isDocxFile,
   isTransientError,
   itemKey,
+  labelChapterNumbers,
   mergeBatchLabels,
   outlineFromLabels,
   suggestSplitLevel,
@@ -483,4 +485,30 @@ test('suggestSplitLevel splits at H2 only when no H1 is ticked', () => {
   assert.equal(suggestSplitLevel([row(2, false)]), 1)
   assert.equal(suggestSplitLevel([row(3)]), 1)
   assert.equal(suggestSplitLevel([]), 1)
+})
+
+const TEXT = '雨下了整夜，屋簷的水一直滴到天亮才停。'
+const numberedBook = () => ['第一章', TEXT, '第二章', TEXT, '第三章', TEXT, '第五章', TEXT]
+  .map((text, index) => fullPara(index, text))
+
+test('labelChapterNumbers adds a chapter the AI missed and evens out a level', () => {
+  const labels = [{ index: 0, role: 'h1' }, { index: 4, role: 'h2' }, { index: 6, role: 'h1' }]
+  const reviewed = labelChapterNumbers(numberedBook(), labels, false)
+  assert.deepEqual(reviewed.labels.map(({ index, role }) => [index, role]), [[0, 'h1'], [2, 'h1'], [4, 'h1'], [6, 'h1']])
+  assert.deepEqual([...reviewed.numbered].sort(), [2, 4])
+})
+
+test('labelChapterNumbers only suggests when the Word headings are trusted', () => {
+  const paragraphs = numberedBook().map(p => (p.index === 0 || p.index === 4 ? { ...p, headingLevel: 1 } : p))
+  const { labels } = labelChapterNumbers(paragraphs, [], true)
+  const rows = applyEditsToRows(headingCandidates(paragraphs, labels, true), new Map())
+  assert.deepEqual(rows.map(row => [row.index, row.checked]), [[0, true], [2, false], [4, true]])
+})
+
+test('chapterGaps names the headings around a missing chapter, by what is ticked', () => {
+  const paragraphs = numberedBook()
+  const labels = [0, 2, 4, 6].map(index => ({ index, role: 'h1' }))
+  const candidates = headingCandidates(paragraphs, labels)
+  assert.deepEqual(chapterGaps(paragraphs, applyEditsToRows(candidates, new Map())), [{ after: '第三章', before: '第五章' }])
+  assert.deepEqual(chapterGaps(paragraphs, applyEditsToRows(candidates, new Map([[6, 'body']]))), [])
 })

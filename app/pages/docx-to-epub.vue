@@ -221,6 +221,15 @@
           </div>
 
           <UAlert
+            v-if="gaps.length"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('docx_to_epub.gaps_title', { n: gaps.length })"
+            :description="gapsDescription"
+            :ui="{ description: 'whitespace-pre-line' }"
+          />
+          <UAlert
             v-if="suggestedSplitLevel === 2"
             :color="splitLevel === 2 ? 'neutral' : 'warning'"
             variant="subtle"
@@ -323,7 +332,7 @@
                 @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
               />
               <UBadge
-                :color="row.source === 'ai' ? 'primary' : 'neutral'"
+                :color="row.source === 'word' ? 'neutral' : 'primary'"
                 variant="subtle"
                 size="sm"
                 class="w-20 justify-center hidden sm:inline-flex"
@@ -491,6 +500,7 @@ const {
   suggestedSplitLevel,
   rows,
   aiHeadingCount,
+  gaps,
   isWordTrusted,
   setRole,
   setAll,
@@ -629,6 +639,7 @@ async function upgradeAndRetry() {
   if (await upgradeSessionPermissions()) { await runAi({ isResuming: true }) }
 }
 
+const gapsDescription = computed(() => gaps.value.map(gap => $t('docx_to_epub.gap', gap)).join('\n'))
 const aiNoticeKey = computed(() => (isWordTrusted.value ? 'ai_suggested' : 'ai_judged'))
 const resumeActions = computed(() => (aiResume.value
   ? [{

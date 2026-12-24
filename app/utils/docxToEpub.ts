@@ -1,4 +1,5 @@
 import type { AnalyzeResult, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import { reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -233,7 +234,7 @@ export interface HeadingCandidate {
   index: number
   text: string
   level: 1 | 2 | 3
-  source: 'ai' | 'word'
+  source: 'ai' | 'word' | 'number'
   /** Whether the row starts ticked; an unticked one stays listed for the author to decide. */
   isHeading: boolean
   /** What the AI would make of a Word heading that is kept as Word has it. */
@@ -279,6 +280,30 @@ export function headingCandidates(
       }]
     })
     .sort((a, b) => a.index - b.index)
+}
+
+// Adds what the chapter numbering shows was missed or levelled oddly, as labels like the AI's own.
+export function labelChapterNumbers(
+  paragraphs: ParaInfo[],
+  labels: StructureLabel[],
+  isWordTrusted: boolean,
+): { labels: StructureLabel[], numbered: Set<number> } {
+  const { added, relevelled } = reviewChapterNumbers(paragraphs, headingsOf(paragraphs, isWordTrusted ? [] : labels))
+  const changes = [...added, ...relevelled]
+  return {
+    labels: mergeBatchLabels([labels, changes.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))]),
+    numbered: new Set(changes.map(({ index }) => index)),
+  }
+}
+
+const headingsOf = (paragraphs: ParaInfo[], labels: StructureLabel[]) =>
+  outlineFromLabels(paragraphs, labels).map(({ index, level }) => ({ index, level: level as 1 | 2 | 3 }))
+
+// Texts either side of each hole in the numbering that no paragraph in the manuscript fills.
+export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow[]): { after: string, before: string }[] {
+  const texts = new Map(rows.map(row => [row.index, row.text.trim()]))
+  return reviewChapterNumbers(paragraphs, rows.filter(row => row.checked)).gaps
+    .map(({ after, before }) => ({ after: texts.get(after) ?? '', before: texts.get(before) ?? '' }))
 }
 
 // An unticked row stays listed, at its old level, so it can be ticked back.

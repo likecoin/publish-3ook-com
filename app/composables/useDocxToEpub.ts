@@ -6,10 +6,12 @@ import {
   applyUserEdits,
   canDownload,
   canDownloadPreview,
+  chapterGaps,
   coverMediaType,
   createGeneration,
   detectStructure,
   headingCandidates,
+  labelChapterNumbers,
   roleOfLevel,
   sleep,
   suggestSplitLevel,
@@ -129,11 +131,18 @@ export function useDocxToEpub() {
   }
 
   const isWordTrusted = computed(() => !!analysis.value?.headingsConsistent)
+  const reviewed = computed(() => (
+    labelChapterNumbers(analysis.value?.paragraphs ?? [], labels.value, isWordTrusted.value)
+  ))
   const candidates = computed(() => (analysis.value
-    ? headingCandidates(analysis.value.paragraphs, labels.value, isWordTrusted.value)
+    ? headingCandidates(analysis.value.paragraphs, reviewed.value.labels, isWordTrusted.value)
+        .map(row => (row.source === 'ai' && reviewed.value.numbered.has(row.index)
+          ? { ...row, source: 'number' as const }
+          : row))
     : []))
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
   const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
+  const gaps = computed(() => chapterGaps(analysis.value?.paragraphs ?? [], rows.value))
   const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
   // Follows the ticked headings until the author picks a level.
   const splitLevel = computed({
@@ -141,7 +150,7 @@ export function useDocxToEpub() {
     set: (level: 1 | 2) => { splitChoice.value = level },
   })
   watch(splitLevel, dropResult, { flush: 'sync' })
-  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai' || row.suggestion).length)
+  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source !== 'word' || row.suggestion).length)
 
   function setRole(index: number, role: Role) {
     structureGeneration.bump()
@@ -189,7 +198,7 @@ export function useDocxToEpub() {
           : undefined,
         meta: cleanMeta(meta.value),
         // Suggestions reach the book only through the author's own ticks.
-        structure: applyUserEdits(isWordTrusted.value ? [] : labels.value, edits.value),
+        structure: applyUserEdits(isWordTrusted.value ? [] : reviewed.value.labels, edits.value),
         options: { splitLevel: splitLevel.value },
       })
     })
@@ -231,6 +240,7 @@ export function useDocxToEpub() {
     suggestedSplitLevel,
     rows,
     aiHeadingCount,
+    gaps,
     isWordTrusted,
     setRole,
     setAll,
