@@ -33,11 +33,11 @@
     >
       <p
         class="text-sm font-medium"
-        v-text="$t('docx_to_epub.contents_pages_title', { n: contentsLines.length })"
+        v-text="contentsTitle"
       />
       <p
         class="text-xs text-muted"
-        v-text="$t('docx_to_epub.contents_pages_hint')"
+        v-text="$t(isTitleOnly ? 'docx_to_epub.contents_title_left_hint' : 'docx_to_epub.contents_pages_hint')"
       />
       <ul class="px-3 py-2 border border-default rounded-lg max-h-40 overflow-y-auto bg-default text-xs text-muted">
         <li
@@ -71,7 +71,7 @@
         :items="contentsPagesItems"
         :disabled="disabled"
         orientation="horizontal"
-        :aria-label="$t('docx_to_epub.contents_pages_title', { n: contentsLines.length })"
+        :aria-label="contentsTitle"
         @update:model-value="choices = { ...choices, dropContentsPages: $event === 'drop' }"
       />
     </div>
@@ -236,6 +236,11 @@ const titleMarkItems = computed(() => (['keep', 'strip'] as const).map(value => 
   value, label: $t(`docx_to_epub.title_marks_${value}`),
 })))
 const contentsLines = computed(() => contentsPages.flatMap(({ lines }) => contentsPageLines(lines)))
+// Word's own list is gone by itself, but the line above it may stay behind.
+const isTitleOnly = computed(() => contentsPages.every(page => page.isTitleOnly))
+const contentsTitle = computed(() => isTitleOnly.value
+  ? $t('docx_to_epub.contents_title_left')
+  : $t('docx_to_epub.contents_pages_title', { n: contentsLines.value.length }))
 const contentsPagesItems = computed(() => (['keep', 'drop'] as const).map(value => ({
   value, label: $t(`docx_to_epub.contents_pages_${value}`),
 })))

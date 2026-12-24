@@ -327,6 +327,8 @@
   "docx_to_epub.contents_pages_odd_hint": "標示「沒有頁碼」的行可能不是目錄，刪去前請核對。",
   "docx_to_epub.contents_pages_partial": "目錄可能未認齊，其後的行仍像目錄，刪去後請核對電子書開頭。",
   "docx_to_epub.contents_pages_title": "書稿內有手打的目錄（{n} 行），要刪去嗎？",
+  "docx_to_epub.contents_title_left": "這一行似是目錄的標題，要刪去嗎？",
+  "docx_to_epub.contents_title_left_hint": "Word 自動產生的目錄已移除，但其標題仍留在書內。",
   "docx_to_epub.cover_drop": "把封面圖片拖到此處，或按此選擇",
   "docx_to_epub.cover_hint": "只接受 JPG 或 PNG",
   "docx_to_epub.cover_label": "封面",
