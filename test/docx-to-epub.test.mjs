@@ -22,7 +22,7 @@ import {
   articleSections,
   groupReport,
   headingCandidates,
-  isDocxFile,
+  manuscriptKind,
   isSameChoices,
   isTransientError,
   itemKey,
@@ -324,10 +324,21 @@ test('moveItem moves one item up or down and leaves the list it was given', () =
   assert.deepEqual(items, ['a', 'b', 'c', 'd'])
 })
 
-test('isDocxFile and coverMediaType go by extension and refuse other formats', () => {
+test('manuscriptKind knows an old .doc behind either name, and a .docx with a password', async () => {
+  const ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+  const stream = name => [...name].flatMap(char => [char.charCodeAt(0), 0])
+  const kind = (name, bytes) => manuscriptKind(new File([new Uint8Array(bytes)], name))
+  assert.equal(await kind('Book.DOCX', [0x50, 0x4B, 3, 4]), 'docx')
+  assert.equal(await kind('book.doc', [...ole, ...stream('WordDocument')]), 'doc')
+  assert.equal(await kind('renamed.docx', [...ole, ...stream('WordDocument')]), 'doc')
+  assert.equal(await kind('rich-text.doc', [0x7B, 0x5C]), 'doc')
+  assert.equal(await kind('secret.docx', [...ole, ...stream('EncryptedPackage')]), 'locked')
+  assert.equal(await kind('book.pages', [0x50, 0x4B, 3, 4]), 'other')
+  assert.equal(await kind('empty.docx', []), 'docx')
+})
+
+test('coverMediaType goes by extension and refuses other formats', () => {
   const file = name => ({ name })
-  assert.equal(isDocxFile(file('Book.DOCX')), true)
-  assert.equal(isDocxFile(file('book.doc')), false)
   assert.equal(coverMediaType(file('a.JPG')), 'image/jpeg')
   assert.equal(coverMediaType(file('a.jpeg')), 'image/jpeg')
   assert.equal(coverMediaType(file('a.png')), 'image/png')
