@@ -1,5 +1,5 @@
 import type { AnalyzeResult, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
-import { chapterNumber, findUnnumberedHeadings, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
+import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
@@ -343,7 +343,9 @@ export function labelChapterNumbers(
   const toLabels = (headings: HeadingLevel[]) => headings.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))
   const numbered = [...added, ...relevelled]
   const reviewed = mergeBatchLabels([labels, toLabels(numbered)])
-  const isDoubtful = new Set(doubtful)
+  // Lines such as 第二部完 head nothing, whatever the AI took them for.
+  const endMarks = paragraphs.filter(({ text, headingLevel }) => !headingLevel && isEndMark(text)).map(({ index }) => index)
+  const isDoubtful = new Set([...doubtful, ...endMarks])
   // Lines such as 番外 or 後記 that no style, number or AI has made a heading.
   const unnumbered = findUnnumberedHeadings(
     paragraphs,
@@ -353,7 +355,7 @@ export function labelChapterNumbers(
     labels: mergeBatchLabels([reviewed, toLabels(unnumbered)]),
     numbered: new Set([...numbered, ...unnumbered].map(({ index }) => index)),
     // Listed but unticked, so they stay out of the book until the author says otherwise.
-    doubtful: new Set([...doubtful, ...unnumbered.map(({ index }) => index)]),
+    doubtful: new Set([...isDoubtful, ...unnumbered.map(({ index }) => index)]),
   }
 }
 
