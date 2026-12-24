@@ -29,6 +29,29 @@
     </div>
 
     <div
+      v-if="tabName !== null"
+      class="flex flex-col gap-2"
+    >
+      <p
+        class="text-sm font-medium"
+        v-text="$t('docx_to_epub.tab_name_title', { name: tabName })"
+      />
+      <p
+        class="text-xs text-muted"
+        v-text="$t('docx_to_epub.tab_name_hint')"
+      />
+      <URadioGroup
+        :model-value="choices.dropTabName === undefined ? undefined : choices.dropTabName ? 'drop' : 'keep'"
+        :items="contentsPagesItems"
+        :disabled="disabled"
+        orientation="horizontal"
+        :ui="{ fieldset: 'flex-wrap', wrapper: 'w-auto' }"
+        :aria-label="$t('docx_to_epub.tab_name_title', { name: tabName })"
+        @update:model-value="choices = { ...choices, dropTabName: $event === 'drop' }"
+      />
+    </div>
+
+    <div
       v-if="contentsPages.length"
       class="flex flex-col gap-2"
     >
@@ -221,11 +244,12 @@ import { contentsPageLines, paragraphOpening } from '~/utils/docxToEpub'
 const { t: $t } = useI18n()
 
 const choices = defineModel<BuildChoices>({ required: true })
-const { blankLines, markedTitles, possibleCaptions, contentsPages, pageBreaks, typedNotes, paragraphs = [] } = defineProps<{
+const { blankLines, markedTitles, possibleCaptions, contentsPages, tabName, pageBreaks, typedNotes, paragraphs = [] } = defineProps<{
   blankLines: BlankLines[]
   markedTitles: string[]
   possibleCaptions: PossibleCaption[]
   contentsPages: ContentsPage[]
+  tabName: string | null
   pageBreaks: PageBreak[]
   typedNotes: TypedNotes[]
   paragraphs?: ParaInfo[]

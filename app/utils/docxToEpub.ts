@@ -431,6 +431,8 @@ export interface BuildChoices {
   notCaptions?: number[]
   /** Whether the manuscript's own list of contents goes, unset until the author answers. */
   dropContentsPages?: boolean
+  /** Whether the name of a Google Docs tab above the text goes, unset until the author answers. */
+  dropTabName?: boolean
   /** What becomes of page breaks within chapters, unset until the author answers. */
   pageBreaks?: PageBreakMode
   /** The typed notes to make footnotes, by the paragraph that heads them, unset until the author answers. */
@@ -441,8 +443,8 @@ export interface BuildChoices {
 
 export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
   const sorted = (indexes?: number[]) => indexes ? [...indexes].sort((x, y) => x - y) : null
-  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, pageBreaks, typedNotes, hasSpacing }: BuildChoices) => JSON.stringify([
-    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, pageBreaks ?? null, sorted(typedNotes), hasSpacing,
+  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, dropTabName, pageBreaks, typedNotes, hasSpacing }: BuildChoices) => JSON.stringify([
+    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, dropTabName ?? null, pageBreaks ?? null, sorted(typedNotes), hasSpacing,
   ])
   return key(a) === key(b)
 }
@@ -471,6 +473,8 @@ export const COVER_ACCEPT = '.jpg,.jpeg,.png,image/jpeg,image/png'
 /** One Word file of a book that came as several. */
 export interface DocxPart extends MergePart {
   isIncluded: boolean
+  /** Whether the names of Google Docs tabs above its text stay, the first as its title. */
+  keepTabNames?: boolean
 }
 
 export function moveItem<T>(items: T[], from: number, to: number): T[] {

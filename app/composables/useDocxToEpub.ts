@@ -229,11 +229,12 @@ export function useDocxToEpub() {
   async function runAnalyze() {
     const chosen = docx.value
     if (!chosen.length) { return }
+    const included = parts.value.filter(part => part.isIncluded)
     const isCurrent = structureGeneration.start()
     const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
       const { analyze, mergeDocx } = await import('@likecoin/docx-to-epub')
       const bytes = chosen.length > 1
-        ? await mergeDocx(await readFiles(chosen))
+        ? await mergeDocx((await readFiles(chosen)).map((file, i) => ({ ...file, keepTabNames: included[i]?.keepTabNames })))
         : await chosen[0]!.arrayBuffer()
       return { bytes, analysis: await analyze(bytes) }
     })
@@ -275,6 +276,7 @@ export function useDocxToEpub() {
           captions: chosen.captions && [...chosen.captions],
           notCaptions: chosen.notCaptions && [...chosen.notCaptions],
           dropContentsPages: chosen.dropContentsPages,
+          dropTabName: chosen.dropTabName,
           pageBreaks: chosen.pageBreaks,
           typedNotes: chosen.typedNotes && [...chosen.typedNotes],
           pangu: chosen.hasSpacing,
