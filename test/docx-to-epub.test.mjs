@@ -25,7 +25,9 @@ import {
   headingCandidates,
   manuscriptKind,
   stillRejected,
+  flaggedLevels,
   isSameChoices,
+  latestByName,
   isTransientError,
   itemKey,
   labelChapterNumbers,
@@ -580,6 +582,18 @@ test('labelChapterNumbers leaves a line that only ends a part unticked, unless W
   const labels = [0, 2, 4, 5, 7].map(index => ({ index, role: 'h1' }))
   assert.deepEqual(ticked(book([]), labels), [[0, true], [2, true], [4, false], [5, true], [7, false]])
   assert.deepEqual(ticked(book([4]), labels), [[0, true], [2, true], [4, true], [5, true], [7, false]])
+})
+
+test('latestByName lets a PDF saved again take the place of the first', () => {
+  const files = [{ name: 'a.pdf', size: 1 }, { name: 'b.pdf', size: 2 }, { name: 'a.pdf', size: 3 }]
+  assert.deepEqual(latestByName(files), [{ name: 'a.pdf', size: 3 }, { name: 'b.pdf', size: 2 }])
+})
+
+test('flaggedLevels follows each report, so confirming never hides behind a level that emptied', () => {
+  const report = levels => levels.map(level => item(level, level))
+  assert.deepEqual(flaggedLevels(report(['green', 'yellow', 'red'])), ['red', 'yellow'])
+  assert.deepEqual(flaggedLevels(report(['yellow', 'green'])), ['yellow'])
+  assert.deepEqual(flaggedLevels(report(['green'])), [])
 })
 
 test('isSameChoices tells an answer of none from no answer, whatever the order of ticking', () => {
