@@ -39,7 +39,7 @@ export function pdfSource(documents: PDFDocumentProxy[]): PdfSource {
     async page(number) {
       const page = await open(number)
       const { items } = await page.getTextContent()
-      return { view: page.view, items: items.filter(item => 'str' in item) }
+      return { view: page.view, rotate: page.rotate, items: items.filter(item => 'str' in item) }
     },
     async render(number, scale) {
       const page = await open(number)
