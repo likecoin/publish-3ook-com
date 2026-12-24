@@ -570,6 +570,18 @@ test('labelChapterNumbers lists an afterword nothing marks as a heading, unticke
   assert.deepEqual([...found.doubtful], [])
 })
 
+test('labelChapterNumbers leaves a line that only ends a part unticked, unless Word made it a heading', () => {
+  const texts = ['第一章', TEXT, '第二章', TEXT, '***第一部完***', '第三章', TEXT, '（全書完）']
+  const book = styled => texts.map((text, index) => ({ ...fullPara(index, text), headingLevel: styled.includes(index) ? 1 : 0 }))
+  const ticked = (paragraphs, aiLabels) => {
+    const { labels, doubtful } = labelChapterNumbers(paragraphs, aiLabels, false)
+    return headingCandidates(paragraphs, labels).map(({ index, isHeading }) => [index, isHeading && !doubtful.has(index)])
+  }
+  const labels = [0, 2, 4, 5, 7].map(index => ({ index, role: 'h1' }))
+  assert.deepEqual(ticked(book([]), labels), [[0, true], [2, true], [4, false], [5, true], [7, false]])
+  assert.deepEqual(ticked(book([4]), labels), [[0, true], [2, true], [4, true], [5, true], [7, false]])
+})
+
 test('isSameChoices tells an answer of none from no answer, whatever the order of ticking', () => {
   const choices = { hasSpacing: true, sceneBreaks: [3, 12] }
   assert.equal(isSameChoices(choices, { sceneBreaks: [12, 3], hasSpacing: true }), true)
