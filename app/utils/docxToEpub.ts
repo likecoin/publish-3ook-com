@@ -439,7 +439,8 @@ export function paragraphOpening(paragraphs: ParaInfo[], index: number): string 
   return text.length > OPENING_CHARS ? `${text.slice(0, OPENING_CHARS).join('')}⋯⋯` : text.join('')
 }
 
-export const DOCX_ACCEPT = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+// Old .doc files can be picked too, so the page can say how to convert them.
+export const DOCX_ACCEPT = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.doc,application/msword'
 export const COVER_ACCEPT = '.jpg,.jpeg,.png,image/jpeg,image/png'
 
 /** One Word file of a book that came as several. */
@@ -453,8 +454,21 @@ export function moveItem<T>(items: T[], from: number, to: number): T[] {
   return moved
 }
 
-export function isDocxFile(file: File) {
-  return /\.docx$/i.test(file.name)
+export type ManuscriptKind = 'docx' | 'doc' | 'locked' | 'other'
+
+// The container of both an old .doc and a .docx with a password, which names its streams in UTF-16.
+const OLE_SIGNATURE = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+const ENCRYPTED_STREAM = Array.from('EncryptedPackage', char => `${char}\0`).join('')
+
+/** What a chosen file is, by its content where the name says .docx, as an old .doc may only be renamed. */
+export async function manuscriptKind(file: File): Promise<ManuscriptKind> {
+  if (!/\.docx?$/i.test(file.name)) { return 'other' }
+  const head = new Uint8Array(await file.slice(0, OLE_SIGNATURE.length).arrayBuffer())
+  if (OLE_SIGNATURE.every((byte, i) => head[i] === byte)) {
+    const content = new TextDecoder('latin1').decode(await file.arrayBuffer())
+    return content.includes(ENCRYPTED_STREAM) ? 'locked' : 'doc'
+  }
+  return /\.doc$/i.test(file.name) ? 'doc' : 'docx'
 }
 
 // By extension, not file.type: browsers leave HEIC untyped or call it image/heic inconsistently.

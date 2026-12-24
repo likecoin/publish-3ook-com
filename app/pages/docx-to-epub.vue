@@ -58,6 +58,7 @@
             <UFormField
               :label="$t('docx_to_epub.docx_label')"
               :error="docxError || undefined"
+              :ui="{ error: 'whitespace-pre-line break-words' }"
               required
             >
               <UFileUpload
@@ -538,13 +539,15 @@
 </template>
 
 <script setup lang="ts">
+import type { ManuscriptKind } from '~/utils/docxToEpub'
 import {
   COVER_ACCEPT,
   DOCX_ACCEPT,
   coverMediaType,
   blockingItems,
   groupReport,
-  isDocxFile,
+  createGeneration,
+  manuscriptKind,
 } from '~/utils/docxToEpub'
 
 type Step = 1 | 2 | 3 | 4
@@ -598,6 +601,7 @@ useSeoMeta({
 })
 
 const REQUIREMENT_KEYS = [
+  'requirement_format',
   'requirement_headings',
   'requirement_footnotes',
   'requirement_images',
@@ -639,13 +643,24 @@ function goToStep(index: string | number | undefined) {
 const docxError = ref('')
 const coverError = ref('')
 
-// The dropzone ignores `accept`, so a dropped HEIC or .doc is refused here too.
+const docxGeneration = createGeneration()
+
+// The dropzone ignores `accept`, so a dropped HEIC or .pages is refused here too.
 const docxModel = computed({
   get: () => files.value,
   set: async (chosen: File[] | null | undefined) => {
-    const accepted = (chosen ?? []).filter(isDocxFile)
-    docxError.value = accepted.length < (chosen?.length ?? 0) ? $t('docx_to_epub.docx_rejected') : ''
-    try { await setFiles(accepted) }
+    docxGeneration.bump()
+    const isCurrent = docxGeneration.start()
+    try {
+      const sorted = await Promise.all((chosen ?? []).map(async file => ({ file, kind: await manuscriptKind(file) })))
+      if (!isCurrent()) { return }
+      const ofKind = (kind: ManuscriptKind) => sorted.filter(item => item.kind === kind).map(({ file }) => file)
+      docxError.value = (['doc', 'locked', 'other'] as const).filter(kind => ofKind(kind).length).map(kind => $t(
+        `docx_to_epub.docx_rejected_${kind}`,
+        { files: ofKind(kind).map(({ name }) => name).join($t('docx_to_epub.list_separator')) },
+      )).join('\n')
+      await setFiles(ofKind('docx'))
+    }
     catch (error) {
       showErrorToast($t('docx_to_epub.analyze_failed'), { description: (error as Error)?.message })
     }
