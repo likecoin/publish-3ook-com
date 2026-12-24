@@ -110,25 +110,35 @@
               />
             </div>
             <p
-              v-if="item.error"
+              v-if="item.errorReason"
               class="text-sm text-error"
-              v-text="item.error"
+              v-text="$t(`indd_to_idml.error_${item.errorReason}`)"
             />
-            <UCollapsible v-if="item.warnings.length">
+            <ul
+              v-if="item.warningGroups.length"
+              class="text-sm text-warning list-disc pl-4 space-y-1"
+            >
+              <li
+                v-for="group in item.warningGroups"
+                :key="group.kind"
+                v-text="$t(`indd_to_idml.warning_${group.kind}`, group.count)"
+              />
+            </ul>
+            <UCollapsible v-if="item.details.length">
               <UButton
-                color="warning"
+                color="neutral"
                 variant="link"
                 size="xs"
                 trailing-icon="i-heroicons-chevron-down"
                 class="p-0"
-                :label="$t('indd_to_idml.warnings_count', item.warnings.length)"
+                :label="$t('indd_to_idml.details')"
               />
               <template #content>
                 <ul class="mt-1 text-xs text-muted font-mono space-y-1 max-h-60 overflow-y-auto">
                   <li
-                    v-for="(warning, index) in item.warnings"
+                    v-for="(detail, index) in item.details"
                     :key="index"
-                    v-text="warning"
+                    v-text="detail"
                   />
                 </ul>
               </template>
@@ -146,6 +156,11 @@ import type { InddItem, InddItemStatus } from '~/composables/useInddConvert'
 const { t: $t } = useI18n()
 const { showInfoToast, showErrorToast } = useToastComposable()
 const { items, addFiles, removeItem, clear } = useInddConvert()
+
+useSeoMeta({
+  title: () => $t('indd_to_idml.page_title'),
+  ogTitle: () => $t('indd_to_idml.page_title'),
+})
 
 const STATUS_COLORS: Record<InddItemStatus, 'neutral' | 'info' | 'success' | 'error'> = {
   queued: 'neutral',
@@ -167,7 +182,7 @@ function openFilePicker() {
 function enqueue(files: File[]) {
   const rejected = addFiles(files)
   if (rejected) {
-    showInfoToast($t('indd_to_idml.rejected_files', { count: rejected }))
+    showInfoToast($t('indd_to_idml.rejected_files', rejected))
   }
 }
 

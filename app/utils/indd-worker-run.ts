@@ -1,6 +1,8 @@
+import type { InddErrorReason } from './indd-convert'
+
 export type InddConvertResponse
   = | { ok: true, idml: Blob, warnings: string[] }
-    | { ok: false, error: string }
+    | { ok: false, error: string, reason?: InddErrorReason }
 
 type InddWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>
 

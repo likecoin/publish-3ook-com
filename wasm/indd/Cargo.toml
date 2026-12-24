@@ -8,7 +8,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-indd = { git = "https://github.com/storytold/indd-utils", rev = "368a72e" }
+# build.sh checks this out at a fixed revision and applies patches/ to it.
+indd = { path = "vendor/indd-utils" }
 wasm-bindgen = "0.2"
 
 [profile.release]
