@@ -15,6 +15,7 @@ import {
   roleOfLevel,
   suggestSplitLevel,
 } from '~/utils/docxToEpub'
+import { possibleTitles } from '~/utils/inddToEpub'
 
 type Role = StructureLabel['role']
 
@@ -103,7 +104,10 @@ export function useHeadingReview(progress: Ref<string>) {
     isHeading: row.isHeading && !reviewed.value.doubtful.has(row.index),
   })))
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
-  const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
+  const rows = computed(() => applyEditsToRows(
+    [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)].sort((a, b) => a.index - b.index),
+    edits.value,
+  ))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
   const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
