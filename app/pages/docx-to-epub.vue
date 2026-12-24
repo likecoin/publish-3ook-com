@@ -397,17 +397,25 @@
         </template>
 
         <!-- ③ 預覽及報告 -->
-        <div
-          v-else-if="step === 3 && result"
-          class="grid lg:grid-cols-2 gap-6"
-        >
-          <DocxToEpubReport
-            v-model:confirmed="confirmed"
-            :report="result.report"
+        <template v-else-if="step === 3 && result">
+          <DocxToEpubChoices
+            v-model="choices"
+            :blank-lines="result.blankLines"
+            :marked-titles="result.markedTitles"
             :paragraphs="analysis?.paragraphs"
+            :is-changed="hasUnappliedChoices"
+            :disabled="isBusy"
+            @apply="applyChoices"
           />
-          <DocxToEpubOutline :entries="result.outline" />
-        </div>
+          <div class="grid lg:grid-cols-2 gap-6">
+            <DocxToEpubReport
+              v-model:confirmed="confirmed"
+              :report="result.report"
+              :paragraphs="analysis?.paragraphs"
+            />
+            <DocxToEpubOutline :entries="result.outline" />
+          </div>
+        </template>
 
         <!-- ④ 下載 -->
         <template v-else-if="step === 4 && result">
@@ -550,6 +558,8 @@ const {
   analysis,
   splitLevel,
   altCaptions,
+  choices,
+  hasUnappliedChoices,
   suggestedSplitLevel,
   rows,
   aiHeadingCount,
@@ -643,7 +653,7 @@ const canGoNext = computed(() => {
   switch (step.value) {
     case 1: return !!(docx.value.length && cover.value && meta.value.title.trim() && meta.value.author.trim())
     case 2: return !!analysis.value
-    default: return !!result.value
+    default: return !!result.value && !hasUnappliedChoices.value
   }
 })
 
@@ -665,6 +675,13 @@ async function goNext() {
   )
   if (!isStepDone) { return }
   if (step.value < 4) { step.value = (step.value + 1) as Step }
+}
+
+async function applyChoices() {
+  try { await runBuild() }
+  catch (error) {
+    showErrorToast($t('docx_to_epub.build_failed'), { description: (error as Error)?.message })
+  }
 }
 
 const backButton = computed(() => ({

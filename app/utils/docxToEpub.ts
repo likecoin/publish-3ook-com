@@ -1,5 +1,6 @@
 import type { AnalyzeResult, MergePart, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
-import { chapterNumber, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
+import { chapterNumber, findUnnumberedHeadings, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
+import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -339,12 +340,20 @@ export function labelChapterNumbers(
   isWordTrusted: boolean,
 ): { labels: StructureLabel[], numbered: Set<number>, doubtful: Set<number> } {
   const { added, relevelled, doubtful } = reviewChapterNumbers(paragraphs, headingsOf(paragraphs, isWordTrusted ? [] : labels))
-  const changes = [...added, ...relevelled]
+  const toLabels = (headings: HeadingLevel[]) => headings.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))
+  const numbered = [...added, ...relevelled]
+  const reviewed = mergeBatchLabels([labels, toLabels(numbered)])
+  const isDoubtful = new Set(doubtful)
+  // Lines such as 番外 or 後記 that no style, number or AI has made a heading.
+  const unnumbered = findUnnumberedHeadings(
+    paragraphs,
+    headingsOf(paragraphs, reviewed).filter(({ index }) => !isDoubtful.has(index)),
+  ).filter(({ index }) => !isDoubtful.has(index))
   return {
-    labels: mergeBatchLabels([labels, changes.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))]),
-    numbered: new Set(changes.map(({ index }) => index)),
+    labels: mergeBatchLabels([reviewed, toLabels(unnumbered)]),
+    numbered: new Set([...numbered, ...unnumbered].map(({ index }) => index)),
     // Listed but unticked, so they stay out of the book until the author says otherwise.
-    doubtful: new Set(doubtful),
+    doubtful: new Set([...doubtful, ...unnumbered.map(({ index }) => index)]),
   }
 }
 
@@ -377,6 +386,23 @@ export function applyEditsToRows(candidates: HeadingCandidate[], edits: Map<numb
 export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[]): 1 | 2 {
   const levels = new Set(rows.filter(row => row.checked).map(row => row.level))
   return !levels.has(1) && levels.has(2) ? 2 : 1
+}
+
+/** What the author decides once a build shows whether the book has any of it. */
+export interface BuildChoices {
+  /** The blank lines to keep as scene breaks, unset until the author answers so the report still raises them. */
+  sceneBreaks?: number[]
+  /** Unset until the author answers, like the scene breaks. */
+  stripTitleMarks?: boolean
+  /** Spaces between Chinese and Latin text. */
+  hasSpacing: boolean
+}
+
+export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
+  const key = ({ sceneBreaks, stripTitleMarks, hasSpacing }: BuildChoices) => JSON.stringify([
+    sceneBreaks ? [...sceneBreaks].sort((x, y) => x - y) : null, stripTitleMarks ?? null, hasSpacing,
+  ])
+  return key(a) === key(b)
 }
 
 const OPENING_CHARS = 15

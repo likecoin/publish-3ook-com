@@ -1,6 +1,6 @@
 import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
-import type { AiFailure, DocxPart } from '~/utils/docxToEpub'
+import type { AiFailure, BuildChoices, DocxPart } from '~/utils/docxToEpub'
 import {
   applyEditsToRows,
   applyUserEdits,
@@ -11,6 +11,7 @@ import {
   createGeneration,
   detectStructure,
   headingCandidates,
+  isSameChoices,
   labelChapterNumbers,
   paragraphsForAi,
   roleOfLevel,
@@ -45,7 +46,10 @@ export function useDocxToEpub() {
   const splitChoice = ref<1 | 2 | null>(null)
   // Unset until the author chooses, so the report still raises it.
   const altCaptions = ref<boolean>()
+  const choices = ref<BuildChoices>({ hasSpacing: true })
   const result = shallowRef<BuildResult | null>(null)
+  // What the last EPUB was made with; it stays on show until the author applies other choices.
+  const builtChoices = shallowRef<BuildChoices>(choices.value)
   const confirmed = shallowRef(new Set<string>())
   const progress = ref('')
   const aiFailure = ref<AiFailure | null>(null)
@@ -62,6 +66,7 @@ export function useDocxToEpub() {
   watch(docx, () => {
     splitChoice.value = null
     altCaptions.value = undefined
+    choices.value = { hasSpacing: true }
     structureGeneration.bump()
     docxBytes = null
     analysis.value = null
@@ -102,6 +107,10 @@ export function useDocxToEpub() {
     result.value = null
   }
   watch([docx, cover, labels, edits], dropResult, { flush: 'sync' })
+  // Other headings leave other blank lines between paragraphs, so the author is asked again.
+  watch([labels, edits], () => {
+    choices.value = { ...choices.value, sceneBreaks: undefined }
+  }, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
 
   async function withProgress<T>(message: string, task: () => Promise<T>) {
@@ -239,6 +248,7 @@ export function useDocxToEpub() {
     const bytes = docxBytes
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
+    const chosen = { ...choices.value }
     const isCurrent = buildGeneration.start()
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { build } = await import('@likecoin/docx-to-epub')
@@ -255,17 +265,26 @@ export function useDocxToEpub() {
             : applyUserEdits(reviewed.value.labels, new Map([...reviewed.value.doubtful].map(index => [index, 'body']))),
           edits.value,
         ),
-        options: { splitLevel: splitLevel.value, altCaptions: altCaptions.value },
+        options: {
+          splitLevel: splitLevel.value,
+          altCaptions: altCaptions.value,
+          sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks],
+          stripTitleMarks: chosen.stripTitleMarks,
+          pangu: chosen.hasSpacing,
+        },
       })
     })
     if (!isCurrent()) { return }
+    // Only other choices rebuild over a result, and an item they leave as it was needs no second look.
+    if (!result.value) { confirmed.value = new Set() }
     result.value = built
-    confirmed.value = new Set()
+    builtChoices.value = chosen
   }
 
   const baseName = computed(() => meta.value.title.trim() || 'book')
   const fileName = computed(() => `${baseName.value}.epub`)
   const previewFileName = computed(() => `${baseName.value}-preview.epub`)
+  const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))
   const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
   const isPreviewDownloadable = computed(() => !!result.value && canDownloadPreview(result.value.report))
 
@@ -298,6 +317,8 @@ export function useDocxToEpub() {
     analysis,
     splitLevel,
     altCaptions,
+    choices,
+    hasUnappliedChoices,
     suggestedSplitLevel,
     rows,
     aiHeadingCount,

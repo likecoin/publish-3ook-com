@@ -22,6 +22,7 @@ import {
   groupReport,
   headingCandidates,
   isDocxFile,
+  isSameChoices,
   isTransientError,
   itemKey,
   labelChapterNumbers,
@@ -513,6 +514,26 @@ test('labelChapterNumbers only suggests when the Word headings are trusted', () 
   const { labels } = labelChapterNumbers(paragraphs, [], true)
   const rows = applyEditsToRows(headingCandidates(paragraphs, labels, true), new Map())
   assert.deepEqual(rows.map(row => [row.index, row.checked]), [[0, true], [2, false], [4, true]])
+})
+
+test('labelChapterNumbers lists an afterword nothing marks as a heading, unticked', () => {
+  const texts = ['第一章', TEXT, '第二章', TEXT, '第三章', TEXT, '後記', TEXT, '後記裏他寫道，雨停了。', TEXT]
+  const paragraphs = texts.map((text, index) => ({ ...fullPara(index, text), headingLevel: index < 6 && index % 2 === 0 ? 1 : 0 }))
+  for (const isWordTrusted of [true, false]) {
+    const { labels, numbered, doubtful } = labelChapterNumbers(paragraphs, [], isWordTrusted)
+    assert.deepEqual(labels, [{ index: 6, role: 'h1' }])
+    assert.deepEqual([[...numbered], [...doubtful]], [[6], [6]])
+  }
+  const found = labelChapterNumbers(paragraphs, [{ index: 6, role: 'h1' }], false)
+  assert.deepEqual([...found.doubtful], [])
+})
+
+test('isSameChoices tells an answer of none from no answer, whatever the order of ticking', () => {
+  const choices = { hasSpacing: true, sceneBreaks: [3, 12] }
+  assert.equal(isSameChoices(choices, { sceneBreaks: [12, 3], hasSpacing: true }), true)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, sceneBreaks: [] }), false)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, stripTitleMarks: false }), false)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: false }), false)
 })
 
 test('chapterGaps names the headings around a missing chapter, by what is ticked', () => {
