@@ -41,6 +41,10 @@ export function pdfSource(documents: PDFDocumentProxy[]): PdfSource {
       const { items } = await page.getTextContent()
       return { view: page.view, rotate: page.rotate, items: items.filter(item => 'str' in item) }
     },
+    async pictures(number) {
+      const [page, { OPS }, { pdfPictures }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
+      return pdfPictures(await page.getOperatorList({ annotationMode: 0 }), OPS)
+    },
     async render(number, scale) {
       const page = await open(number)
       const viewport = page.getViewport({ scale })
