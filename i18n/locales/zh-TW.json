@@ -334,6 +334,7 @@
   "docx_to_epub.docx_drop": "把 .docx 檔案拖到此處，或按此選擇",
   "docx_to_epub.docx_hint": "只接受 Word（.docx）。每章一個檔案的書，可以一次選取全部檔案",
   "docx_to_epub.docx_label": "Word 原稿",
+  "docx_to_epub.docx_leave_out": "不包括這些檔案",
   "docx_to_epub.docx_rejected_doc": "{files}：這是舊式 Word 檔（.doc），請用 Word 或 Google Docs 開啟，另存為 .docx 後再上載。",
   "docx_to_epub.docx_rejected_locked": "{files}：這個檔案設有密碼，請在 Word 移除密碼，儲存後再上載。",
   "docx_to_epub.docx_rejected_other": "{files}：不是 Word 檔，只接受 .docx。",

@@ -23,6 +23,7 @@ import {
   groupReport,
   headingCandidates,
   manuscriptKind,
+  stillRejected,
   isSameChoices,
   isTransientError,
   itemKey,
@@ -335,6 +336,16 @@ test('manuscriptKind knows an old .doc behind either name, and a .docx with a pa
   assert.equal(await kind('secret.docx', [...ole, ...stream('EncryptedPackage')]), 'locked')
   assert.equal(await kind('book.pages', [0x50, 0x4B, 3, 4]), 'other')
   assert.equal(await kind('empty.docx', []), 'docx')
+})
+
+test('stillRejected holds a refused file until a .docx of its name replaces it', () => {
+  const file = (name, kind = 'docx') => ({ name, kind })
+  const first = stillRejected([], [file('一.docx'), file('二.doc', 'doc'), file('三.docx', 'doc')])
+  assert.deepEqual(first, [file('二.doc', 'doc'), file('三.docx', 'doc')])
+  const second = stillRejected(first, [file('一.docx'), file('二.docx')])
+  assert.deepEqual(second, [file('三.docx', 'doc')])
+  assert.deepEqual(stillRejected(second, [file('一.docx'), file('二.docx'), file('三.docx', 'doc')]), second)
+  assert.deepEqual(stillRejected(second, [file('一.docx'), file('二.docx'), file('三.docx')]), [])
 })
 
 test('coverMediaType goes by extension and refuses other formats', () => {
