@@ -1,3 +1,6 @@
+import type { PdfSource } from '@likecoin/docx-to-epub'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
+
 let pdfjsLib: typeof import('pdfjs-dist') | null = null
 
 // pdf.js and its worker are a large chunk, so it loads lazily and is shared.
@@ -22,4 +25,36 @@ export async function getPdfDocument(data: ArrayBuffer) {
     cMapUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/cmaps/`,
     cMapPacked: true,
   }).promise
+}
+
+/** PDFs as one run of pages, for docx-to-epub to cut the tables out of. */
+export function pdfSource(documents: PDFDocumentProxy[]): PdfSource {
+  const pages = documents.flatMap(document => Array.from({ length: document.numPages }, (_, i) => ({ document, number: i + 1 })))
+  const open = (number: number) => {
+    const page = pages[number - 1]!
+    return page.document.getPage(page.number)
+  }
+  return {
+    numPages: pages.length,
+    async page(number) {
+      const page = await open(number)
+      const { items } = await page.getTextContent()
+      return { view: page.view, items: items.filter(item => 'str' in item) }
+    },
+    async render(number, scale) {
+      const page = await open(number)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      // As for print, since the other way waits for frames that a background tab never gets; 0 leaves out comments.
+      await page.render({ canvas, viewport, intent: 'print', annotationMode: 0 }).promise
+      const image = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+      // Safari holds on to a canvas's memory until it is emptied.
+      canvas.width = 0
+      canvas.height = 0
+      page.cleanup()
+      return image
+    },
+  }
 }
