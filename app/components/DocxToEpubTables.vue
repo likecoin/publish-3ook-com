@@ -24,16 +24,16 @@
       :ui="{ error: 'whitespace-pre-line break-words' }"
     >
       <UFileUpload
-        :model-value="files"
+        :model-value="isMultiple ? files : files[0] ?? null"
         accept=".pdf,application/pdf"
         :disabled="disabled"
         icon="i-heroicons-document-arrow-up"
         layout="list"
-        multiple
+        :multiple="isMultiple"
         :label="$t('docx_to_epub.tables_pdf_drop')"
-        :description="$t('docx_to_epub.tables_pdf_hint')"
+        :description="$t(`docx_to_epub.tables_pdf_hint${isMultiple ? '_multiple' : ''}`)"
         class="w-full min-h-32"
-        @update:model-value="emit('select', $event ?? [])"
+        @update:model-value="emit('select', [$event ?? []].flat())"
       />
     </UFormField>
 
@@ -98,6 +98,8 @@ const { tables, capture, files, error = '' } = defineProps<{
   capture: TableCapture | null
   files: File[]
   error?: string
+  /** Whether the book came as several Word files, each with a PDF of its own. */
+  isMultiple?: boolean
   disabled?: boolean
 }>()
 const emit = defineEmits<{ select: [files: File[]] }>()

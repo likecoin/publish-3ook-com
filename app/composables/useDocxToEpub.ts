@@ -255,19 +255,17 @@ export function useDocxToEpub() {
     }
   }
 
-  /** Opens the PDFs and says of each that fails why, null when any did. */
+  /** Opens the PDFs, leaving out each that fails and saying why. */
   async function openPdfs(pdfs: File[]) {
     const opened = await Promise.all(pdfs.map(async (file) => {
       try { return { file, document: await getPdfDocument(await file.arrayBuffer()) } }
       catch (error) { return { file, failure: pdfFailure(error) } }
     }))
-    const documents = opened.flatMap(({ document }) => document ?? [])
     tablePdfError.value = opened
       .flatMap(({ file, failure }) => failure ? [$t(`docx_to_epub.tables_pdf_${failure}`, { file: file.name })] : [])
       .join('\n')
-    if (documents.length === pdfs.length) { return documents }
-    await Promise.all(documents.map(document => document.destroy()))
-    return null
+    tablePdfs.value = opened.flatMap(({ file, document }) => document ? [file] : [])
+    return opened.flatMap(({ document }) => document ?? [])
   }
 
   async function setTablePdfs(pdfs: File[]) {
@@ -282,7 +280,7 @@ export function useDocxToEpub() {
     if (pdfs.length) {
       const captured = await withProgress($t('docx_to_epub.progress_tables'), async () => {
         const documents = await openPdfs(pdfs)
-        if (!documents) { return null }
+        if (!documents.length) { return null }
         try {
           const { captureTables } = await import('@likecoin/docx-to-epub')
           return await captureTables(bytes, pdfSource(documents))
