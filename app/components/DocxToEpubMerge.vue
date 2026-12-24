@@ -44,7 +44,7 @@
           :model-value="part.isIncluded"
           :disabled="disabled"
           :aria-label="$t('docx_to_epub.merge_include', { name: part.name })"
-          @update:model-value="setIncluded(position, $event === true)"
+          @update:model-value="update(position, { isIncluded: $event === true })"
         />
         <div
           class="min-w-0 grow"
@@ -52,11 +52,20 @@
         >
           <p
             class="font-medium truncate"
-            v-text="part.title"
+            v-text="part.keepTabNames ? part.tabNames[0] : part.title"
           />
           <p
             class="text-xs text-muted truncate"
             v-text="part.name"
+          />
+          <UCheckbox
+            v-if="part.tabNames.length"
+            class="mt-1"
+            size="xs"
+            :model-value="!part.keepTabNames"
+            :disabled="disabled || !part.isIncluded"
+            :label="$t('docx_to_epub.merge_drop_tab_names', { names: part.tabNames.join($t('docx_to_epub.list_separator')) })"
+            @update:model-value="update(position, { keepTabNames: $event !== true })"
           />
         </div>
         <UBadge
@@ -116,12 +125,12 @@ function badgesOf(part: DocxPart) {
   return [
     part.isOutline && 'merge_outline',
     part.isUnplaced && 'merge_unplaced',
-    part.titleFrom === 'name' && 'merge_named',
+    part.titleFrom === 'name' && !part.keepTabNames && 'merge_named',
   ].filter(key => key !== false)
 }
 
-function setIncluded(position: number, isIncluded: boolean) {
-  parts.value = parts.value.map((part, i) => (i === position ? { ...part, isIncluded } : part))
+function update(position: number, change: Partial<DocxPart>) {
+  parts.value = parts.value.map((part, i) => (i === position ? { ...part, ...change } : part))
 }
 
 function move(from: number, to: number) {

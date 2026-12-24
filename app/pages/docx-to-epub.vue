@@ -422,6 +422,7 @@
             :marked-titles="result.markedTitles"
             :possible-captions="result.possibleCaptions"
             :contents-pages="result.contentsPages"
+            :tab-name="result.tabName"
             :page-breaks="result.pageBreaks"
             :typed-notes="result.typedNotes"
             :paragraphs="analysis?.paragraphs"
