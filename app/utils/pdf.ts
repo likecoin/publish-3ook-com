@@ -43,7 +43,10 @@ export function pdfSource(documents: PDFDocumentProxy[]): PdfSource {
     },
     async pictures(number) {
       const [page, { OPS }, { pdfPictures }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
-      return pdfPictures(await page.getOperatorList({ annotationMode: 0 }), OPS)
+      const found = pdfPictures(await page.getOperatorList({ annotationMode: 0 }), OPS)
+      // The page's images stay in memory otherwise, a gigabyte over a whole book.
+      page.cleanup()
+      return found
     },
     async render(number, scale) {
       const page = await open(number)
