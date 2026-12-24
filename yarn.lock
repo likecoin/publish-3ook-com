@@ -2391,9 +2391,9 @@
     "@lezer/highlight" "^1.0.0"
     "@lezer/lr" "^1.4.0"
 
-"@likecoin/docx-to-epub@https://raw.githubusercontent.com/edmondyu/docx-to-epub/e62432ff7d36f134e2d2fad99e4660ebee0fec12/docx-to-epub-0.1.1-60a0f45.tgz":
+"@likecoin/docx-to-epub@https://raw.githubusercontent.com/edmondyu/docx-to-epub/ee15b577a2b92999ea1a8363d7e72381c877eed0/docx-to-epub-0.1.1-0471091.tgz":
   version "0.1.1"
-  resolved "https://raw.githubusercontent.com/edmondyu/docx-to-epub/e62432ff7d36f134e2d2fad99e4660ebee0fec12/docx-to-epub-0.1.1-60a0f45.tgz#9354bb3c6277ede4eefaaa7de1c11a30619517cc"
+  resolved "https://raw.githubusercontent.com/edmondyu/docx-to-epub/ee15b577a2b92999ea1a8363d7e72381c877eed0/docx-to-epub-0.1.1-0471091.tgz#b04a14cc6a88567111364c848123052adf1cb51b"
   dependencies:
     "@likecoin/epubcheck-ts" "^0.7.1"
     "@xmldom/xmldom" "^0.9.12"
