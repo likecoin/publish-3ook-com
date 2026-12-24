@@ -1,6 +1,7 @@
 // Lives outside app/ so Nuxt never auto-imports it into the bundle.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import JSZip from 'jszip'
 
 import { FetchError } from 'ofetch'
 
@@ -330,13 +331,30 @@ test('manuscriptKind knows an old .doc behind either name, and a .docx with a pa
   const ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
   const stream = name => [...name].flatMap(char => [char.charCodeAt(0), 0])
   const kind = (name, bytes) => manuscriptKind(new File([new Uint8Array(bytes)], name))
-  assert.equal(await kind('Book.DOCX', [0x50, 0x4B, 3, 4]), 'docx')
   assert.equal(await kind('book.doc', [...ole, ...stream('WordDocument')]), 'doc')
   assert.equal(await kind('renamed.docx', [...ole, ...stream('WordDocument')]), 'doc')
   assert.equal(await kind('rich-text.doc', [0x7B, 0x5C]), 'doc')
   assert.equal(await kind('secret.docx', [...ole, ...stream('EncryptedPackage')]), 'locked')
   assert.equal(await kind('book.pages', [0x50, 0x4B, 3, 4]), 'other')
-  assert.equal(await kind('empty.docx', []), 'docx')
+})
+
+test('manuscriptKind opens a .docx to tell a damaged one', async () => {
+  const kind = bytes => manuscriptKind(new File([bytes], 'Book.DOCX'))
+  const zipOf = (files) => {
+    const zip = new JSZip()
+    for (const [name, text] of Object.entries(files)) { zip.file(name, text) }
+    return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+  }
+  const body = `<w:document>${Array.from({ length: 2000 }, (_, i) => i * 7919 % 1009).join()}</w:document>`
+  const whole = await zipOf({ 'word/document.xml': body })
+  const main = '<Relationship Target="/word/document2.xml" Type="http://x/officeDocument" Id="rId1"/>'
+  assert.equal(await kind(whole), 'docx')
+  assert.equal(await kind(await zipOf({ '_rels/.rels': main, 'word/document2.xml': body })), 'docx')
+  assert.equal(await kind(new Uint8Array()), 'damaged')
+  assert.equal(await kind(new TextEncoder().encode('not a zip')), 'damaged')
+  assert.equal(await kind(whole.slice(0, whole.length / 2)), 'damaged')
+  assert.equal(await kind(await zipOf({ 'xl/workbook.xml': body })), 'damaged')
+  assert.equal(await kind(whole.map((byte, i) => (i > 200 && i < 1200 ? 0xFF : byte))), 'damaged')
 })
 
 test('stillRejected holds a refused file until a .docx of its name replaces it', () => {
