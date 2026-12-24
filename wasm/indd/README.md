@@ -7,6 +7,21 @@ and throws on files it cannot read.
 
 The build output in `app/wasm/indd/` is committed because CI has no Rust.
 
+## Local use and sync
+
+```sh
+node wasm/indd/indd.mjs convert <in.indd> <out.idml>
+```
+
+Needs only Node 24: no Rust and no `yarn install`. It loads the committed
+`app/wasm/indd/`, so the command and the website run the same module.
+Warnings go to stderr, one `warning: …` line each. It exits with 0 when the
+IDML was written, 1 when the conversion failed and 2 on wrong arguments.
+
+This repository is the source of truth. Make any change to the conversion here
+first (`patches/` or `indd_rev`, then rebuild), and update local tools by
+pulling it; do not patch or build a separate copy.
+
 ## Rebuild
 
 ```sh
