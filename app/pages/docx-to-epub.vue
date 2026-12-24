@@ -220,6 +220,29 @@
             />
           </div>
 
+          <div
+            v-if="analysis?.captionAlts.length"
+            class="flex flex-col gap-3 p-4 rounded-lg bg-warning/10 ring ring-warning/25"
+          >
+            <div>
+              <p
+                class="text-sm font-medium"
+                v-text="$t('docx_to_epub.alt_captions_title', { n: analysis.captionAlts.length })"
+              />
+              <p
+                class="mt-1 text-xs text-muted break-words"
+                v-text="$t('docx_to_epub.alt_captions_examples', { text: altExamples })"
+              />
+            </div>
+            <URadioGroup
+              :model-value="altCaptions === undefined ? undefined : altCaptions ? 'show' : 'hide'"
+              :items="altCaptionItems"
+              :disabled="isBusy"
+              orientation="horizontal"
+              :aria-label="$t('docx_to_epub.alt_captions_title', { n: analysis.captionAlts.length })"
+              @update:model-value="altCaptions = $event === 'show'"
+            />
+          </div>
           <UAlert
             v-if="gaps.length"
             color="warning"
@@ -509,6 +532,7 @@ const {
   meta,
   analysis,
   splitLevel,
+  altCaptions,
   suggestedSplitLevel,
   rows,
   aiHeadingCount,
@@ -658,6 +682,11 @@ async function upgradeAndRetry() {
   if (await upgradeSessionPermissions()) { await runAi({ isResuming: true }) }
 }
 
+const altExamples = computed(() => [...new Set(analysis.value?.captionAlts)].slice(0, 3)
+  .map(text => `「${text}」`).join(''))
+const altCaptionItems = computed(() => (['show', 'hide'] as const).map(value => ({
+  value, label: $t(`docx_to_epub.alt_captions_${value}`),
+})))
 const gapsDescription = computed(() => gaps.value.map(gap => $t('docx_to_epub.gap', gap)).join('\n'))
 const aiNoticeKey = computed(() => (isWordTrusted.value ? 'ai_suggested' : 'ai_judged'))
 const resumeActions = computed(() => (aiResume.value
