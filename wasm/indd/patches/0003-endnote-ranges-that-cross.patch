@@ -1,0 +1,67 @@
+diff --git a/src/model/story.rs b/src/model/story.rs
+index eb80a5b..b929efc 100644
+--- a/src/model/story.rs
++++ b/src/model/story.rs
+@@ -178,6 +178,12 @@ pub struct EndnoteRange {
+     pub paragraph: bool,
+ }
+ 
++/// Whether two (start, end) extents overlap without one holding the other.
++fn crosses(a: (usize, usize), b: (usize, usize)) -> bool {
++    let (first, second) = if a <= b { (a, b) } else { (b, a) };
++    first.0 < second.0 && second.0 < first.1 && first.1 < second.1
++}
++
+ /// Text orientation of a story (IDML `StoryOrientation`).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum Orientation {
+@@ -674,6 +680,10 @@ impl<'a> Reader<'a> {
+         let mut endnote_ranges = Vec::new();
+         for r in ranges {
+             if r.len == 0 {
++                self.warn(format!(
++                    "story {uid}: endnote range {} is empty; left out",
++                    r.source
++                ));
+                 continue;
+             }
+             let endnote = self
+@@ -733,6 +743,19 @@ impl<'a> Reader<'a> {
+                 ));
+                 continue;
+             }
++            // The wrapper cannot nest with a link or a change that lies only
++            // partly in the note; it would take in text of another note.
++            if paragraph
++                && (sources.iter().map(|s| (s.start, s.len)))
++                    .chain(changes.iter().map(|c| (c.start, c.len)))
++                    .any(|(start, len)| crosses((r.start, end), (start, start + len)))
++            {
++                self.warn(format!(
++                    "story {uid}: endnote range {} crosses a hyperlink or a tracked change; left out",
++                    r.source
++                ));
++                continue;
++            }
+             endnote_ranges.push(EndnoteRange {
+                 start: r.start,
+                 len: r.len,
+@@ -1048,3 +1071,18 @@ impl<'a> Reader<'a> {
+         Ok(out)
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::crosses;
++
++    #[test]
++    fn only_partly_overlapping_extents_cross() {
++        assert!(crosses((0, 10), (5, 20)));
++        assert!(crosses((5, 20), (0, 10)));
++        for other in [(0, 10), (0, 5), (5, 10), (2, 8), (0, 20), (10, 20)] {
++            assert!(!crosses((0, 10), other), "{other:?}");
++            assert!(!crosses(other, (0, 10)), "{other:?}");
++        }
++    }
++}
