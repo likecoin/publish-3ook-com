@@ -377,7 +377,7 @@
   "docx_to_epub.requirement_footnotes": "註腳請用 Word 的註腳功能，只放文字；不支援章節附註（尾註）。",
   "docx_to_epub.requirement_headings": "章名請套用 Word 的「標題 1」樣式，節用「標題 2」，小節用「標題 3」。",
   "docx_to_epub.requirement_images": "圖片請設為「與文字排列」並單獨成段，嵌在正文的正確位置，格式用 JPEG 或 PNG。",
-  "docx_to_epub.requirement_unsupported": "本版本不支援表格及文字方塊。",
+  "docx_to_epub.requirement_unsupported": "只有一格的表格會轉成引文框；多格表格及文字方塊暫不支援。",
   "docx_to_epub.requirements_title": "Word 來稿要求",
   "docx_to_epub.select_all": "全選章名",
   "docx_to_epub.source_ai": "AI 判斷",
