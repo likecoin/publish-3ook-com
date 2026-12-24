@@ -1,4 +1,4 @@
-import type { AnalyzeResult, MergePart, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, findUnnumberedHeadings, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
@@ -427,16 +427,22 @@ export interface BuildChoices {
   stripTitleMarks?: boolean
   /** The lines after pictures to set as captions, unset while none is ticked so the report still raises them. */
   captions?: number[]
+  /** The captions taken from picture paragraphs that are body text after all, unset while there is none. */
+  notCaptions?: number[]
   /** Whether the manuscript's own list of contents goes, unset until the author answers. */
   dropContentsPages?: boolean
+  /** What becomes of page breaks within chapters, unset until the author answers. */
+  pageBreaks?: PageBreakMode
+  /** The typed notes to make footnotes, by the paragraph that heads them, unset until the author answers. */
+  typedNotes?: number[]
   /** Spaces between Chinese and Latin text. */
   hasSpacing: boolean
 }
 
 export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
   const sorted = (indexes?: number[]) => indexes ? [...indexes].sort((x, y) => x - y) : null
-  const key = ({ sceneBreaks, stripTitleMarks, captions, dropContentsPages, hasSpacing }: BuildChoices) => JSON.stringify([
-    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), dropContentsPages ?? null, hasSpacing,
+  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, pageBreaks, typedNotes, hasSpacing }: BuildChoices) => JSON.stringify([
+    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, pageBreaks ?? null, sorted(typedNotes), hasSpacing,
   ])
   return key(a) === key(b)
 }

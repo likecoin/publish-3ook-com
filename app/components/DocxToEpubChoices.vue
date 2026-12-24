@@ -95,14 +95,53 @@
           class="px-3 py-2"
         >
           <UCheckbox
-            :model-value="choices.captions?.includes(line.paragraph) ?? false"
+            :model-value="isCaption(line)"
             :disabled="disabled"
             :label="line.text"
             :ui="{ label: 'break-words' }"
-            @update:model-value="toggleCaption(line.paragraph, $event === true)"
+            @update:model-value="toggleCaption(line, $event === true)"
           />
         </li>
       </ul>
+    </div>
+
+    <DocxToEpubTypedNotes
+      v-if="pairedNotes.length"
+      :key="pairedNotes.map(({ paragraph }) => paragraph).join()"
+      :model-value="choices.typedNotes"
+      :groups="pairedNotes"
+      :disabled="disabled"
+      @update:model-value="choices = { ...choices, typedNotes: $event }"
+    />
+
+    <div
+      v-if="placedBreaks.length"
+      class="flex flex-col gap-2"
+    >
+      <p
+        class="text-sm font-medium"
+        v-text="$t('docx_to_epub.page_breaks_title', { n: placedBreaks.length })"
+      />
+      <p
+        class="text-xs text-muted"
+        v-text="$t('docx_to_epub.page_breaks_hint')"
+      />
+      <ul class="px-3 py-2 border border-default rounded-lg max-h-40 overflow-y-auto bg-default text-xs text-muted">
+        <li
+          v-for="place in placedBreaks"
+          :key="place.paragraph"
+          class="break-words"
+          v-text="$t('docx_to_epub.page_breaks_place', { chapter: place.chapter, text: place.text })"
+        />
+      </ul>
+      <URadioGroup
+        :model-value="choices.pageBreaks"
+        :items="pageBreakItems"
+        :disabled="disabled"
+        orientation="horizontal"
+        :aria-label="$t('docx_to_epub.page_breaks_title', { n: placedBreaks.length })"
+        @update:model-value="choices = { ...choices, pageBreaks: $event as PageBreakMode }"
+      />
     </div>
 
     <div
@@ -171,18 +210,20 @@
 </template>
 
 <script setup lang="ts">
-import type { BlankLines, ContentsPage, ParaInfo, PossibleCaption } from '@likecoin/docx-to-epub'
+import type { BlankLines, ContentsPage, PageBreak, PageBreakMode, ParaInfo, PossibleCaption, TypedNotes } from '@likecoin/docx-to-epub'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { contentsPageLines, paragraphOpening } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
 const choices = defineModel<BuildChoices>({ required: true })
-const { blankLines, markedTitles, possibleCaptions, contentsPages, paragraphs = [] } = defineProps<{
+const { blankLines, markedTitles, possibleCaptions, contentsPages, pageBreaks, typedNotes, paragraphs = [] } = defineProps<{
   blankLines: BlankLines[]
   markedTitles: string[]
   possibleCaptions: PossibleCaption[]
   contentsPages: ContentsPage[]
+  pageBreaks: PageBreak[]
+  typedNotes: TypedNotes[]
   paragraphs?: ParaInfo[]
   /** Whether the EPUB on show was made with other choices. */
   isChanged?: boolean
@@ -198,14 +239,25 @@ const contentsLines = computed(() => contentsPages.flatMap(({ lines }) => conten
 const contentsPagesItems = computed(() => (['keep', 'drop'] as const).map(value => ({
   value, label: $t(`docx_to_epub.contents_pages_${value}`),
 })))
+const placedBreaks = computed(() => pageBreaks.filter(({ isPlaced }) => isPlaced))
+const pageBreakItems = computed(() => (['keep', 'star', 'drop'] as const).map(value => ({
+  value, label: $t(`docx_to_epub.page_breaks_${value}`),
+})))
+// The report says what is wrong with the rest, which are never converted.
+const pairedNotes = computed(() => typedNotes.filter(({ problems }) => !problems.length))
 const sceneBreakItems = computed(() => (['drop', 'keep'] as const).map(value => ({
   value, label: $t(`docx_to_epub.scene_breaks_${value}`),
 })))
 
-function toggleCaption(paragraph: number, isCaption: boolean) {
-  const others = (choices.value.captions ?? []).filter(index => index !== paragraph)
-  const captions = isCaption ? [...others, paragraph] : others
-  choices.value = { ...choices.value, captions: captions.length ? captions : undefined }
+// Text beside its picture is a caption unless the author says no, a line under one only if they say so.
+const isCaption = ({ paragraph, isTaken }: PossibleCaption) =>
+  isTaken ? !choices.value.notCaptions?.includes(paragraph) : choices.value.captions?.includes(paragraph) ?? false
+
+function toggleCaption({ paragraph, isTaken }: PossibleCaption, isTicked: boolean) {
+  const key = isTaken ? 'notCaptions' : 'captions'
+  const others = (choices.value[key] ?? []).filter(index => index !== paragraph)
+  const indexes = isTicked === isTaken ? others : [...others, paragraph]
+  choices.value = { ...choices.value, [key]: indexes.length ? indexes : undefined }
 }
 
 function setSceneBreaks(sceneBreaks: number[]) {

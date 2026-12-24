@@ -561,6 +561,9 @@ test('isSameChoices tells an answer of none from no answer, whatever the order o
   assert.equal(isSameChoices({ hasSpacing: true, captions: [4, 9] }, { hasSpacing: true, captions: [9, 4] }), true)
   assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, captions: [4] }), false)
   assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, dropContentsPages: false }), false)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, notCaptions: [4] }), false)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, pageBreaks: 'keep' }), false)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, typedNotes: [] }), false)
 })
 
 test('articleSections counts the H2 of a book whose sections are mostly long, under its H1', () => {

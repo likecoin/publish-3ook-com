@@ -422,6 +422,8 @@
             :marked-titles="result.markedTitles"
             :possible-captions="result.possibleCaptions"
             :contents-pages="result.contentsPages"
+            :page-breaks="result.pageBreaks"
+            :typed-notes="result.typedNotes"
             :paragraphs="analysis?.paragraphs"
             :is-changed="hasUnappliedChoices"
             :disabled="isBusy"
