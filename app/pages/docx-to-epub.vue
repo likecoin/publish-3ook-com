@@ -533,6 +533,14 @@
           </div>
         </template>
 
+        <DocxToEpubReview
+          v-if="IS_DOCX_REVIEW_ENABLED && step > 2 && result"
+          :title="meta.title.trim()"
+          :author="meta.author.trim()"
+          :collect="reviewFiles"
+          :disabled="isBusy"
+        />
+
         <template #footer>
           <div class="flex flex-wrap items-center justify-end gap-2">
             <p
@@ -580,7 +588,7 @@ type Step = 1 | 2 | 3 | 4
 
 const { t: $t } = useI18n()
 const localeRoute = useLocaleRoute()
-const { BOOK3_URL } = useRuntimeConfig().public
+const { BOOK3_URL, IS_DOCX_REVIEW_ENABLED } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
@@ -623,6 +631,7 @@ const {
   isPreviewDownloadable,
   download,
   downloadPreview,
+  reviewFiles,
 } = useDocxToEpub()
 
 useSeoMeta({

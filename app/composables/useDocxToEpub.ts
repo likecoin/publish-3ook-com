@@ -1,5 +1,7 @@
 import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel, TableCapture } from '@likecoin/docx-to-epub'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
+import { version } from '@likecoin/docx-to-epub/package.json'
+import type { ReviewFile } from '~/utils/docxReview'
 import type { AiFailure, BuildChoices, DocxPart } from '~/utils/docxToEpub'
 import {
   articleSections,
@@ -371,6 +373,45 @@ export function useDocxToEpub() {
     if (isPreviewDownloadable.value) { await saveEpub(previewFileName.value) }
   }
 
+  // What the team needs to make the same book again; kept while nothing has changed, so a broken upload can go on.
+  let review: { sources: (Blob | Uint8Array)[], details: string, files: ReviewFile[] } | null = null
+  function reviewFiles(): ReviewFile[] {
+    const built = result.value
+    const details = JSON.stringify({
+      version,
+      meta: cleanMeta(meta.value),
+      files: files.value.map(({ name }) => name),
+      parts: parts.value,
+      headings: rows.value.filter(row => row.checked || row.source !== 'word'),
+      splitLevel: splitLevel.value,
+      altCaptions: altCaptions.value,
+      choices: builtChoices.value,
+      ...(hasUnappliedChoices.value && { unappliedChoices: choices.value }),
+      aiFailure: aiFailure.value,
+      tables: built?.tables,
+      report: built?.report,
+      confirmed: [...confirmed.value],
+    }, null, 2)
+    const sources = [...files.value, ...(cover.value ? [cover.value] : []), ...tablePdfs.value, ...(built ? [built.epub] : [])]
+    const isSame = review?.details === details
+      && review.sources.length === sources.length
+      && sources.every((source, i) => review!.sources[i] === source)
+    if (!isSame) {
+      review = {
+        sources,
+        details,
+        files: [
+          ...files.value.map(file => ({ kind: 'docx' as const, name: file.name, data: file })),
+          ...(cover.value ? [{ kind: 'cover' as const, name: cover.value.name, data: cover.value }] : []),
+          ...tablePdfs.value.map(file => ({ kind: 'pdf' as const, name: file.name, data: file })),
+          ...(built ? [{ kind: 'epub' as const, name: fileName.value, data: new Blob([built.epub as Uint8Array<ArrayBuffer>]) }] : []),
+          { kind: 'details' as const, name: $t('docx_to_epub.review_details_name'), data: new Blob([details]) },
+        ],
+      }
+    }
+    return review!.files
+  }
+
   return {
     step,
     files,
@@ -410,6 +451,7 @@ export function useDocxToEpub() {
     isPreviewDownloadable,
     download,
     downloadPreview,
+    reviewFiles,
   }
 }
 
