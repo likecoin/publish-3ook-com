@@ -28,6 +28,14 @@ test('a file that cannot be converted exits with 1 and writes nothing', (t) => {
   assert.equal(fs.existsSync(output), false)
 })
 
+test('a path that cannot be read gives one line, not a stack trace', (t) => {
+  const loop = path.join(tempDir(t), 'loop.indd')
+  fs.symlinkSync(loop, loop)
+  const { status, stderr } = run('convert', loop, `${loop}.idml`)
+  assert.equal(status, 1)
+  assert.match(stderr, /^error: ELOOP.*\n$/)
+})
+
 test('wrong arguments exit with 2, and the input is never overwritten', (t) => {
   const dir = tempDir(t)
   const input = path.join(dir, 'a.indd')

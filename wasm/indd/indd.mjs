@@ -20,14 +20,11 @@ function isSameFile(a, b) {
   return !!first && !!second && first.dev === second.dev && first.ino === second.ino
 }
 
-if (isSameFile(input, output)) {
-  fail('error: the output would overwrite the input', 2)
-}
-
 // Node warns that the generated module has no "type"; stderr is for the converter.
 process.removeAllListeners('warning')
 
 try {
+  if (isSameFile(input, output)) fail('error: the output would overwrite the input', 2)
   const { initSync, convert } = await import('../../app/wasm/indd/indd_wasm.js')
   initSync({ module: fs.readFileSync(new URL('../../app/wasm/indd/indd_wasm_bg.wasm', import.meta.url)) })
   const { idml, warnings } = convert(fs.readFileSync(input), path.basename(input))
