@@ -65,6 +65,7 @@
                 :accept="DOCX_ACCEPT"
                 :disabled="isBusy"
                 icon="i-heroicons-document-arrow-up"
+                layout="list"
                 :label="$t('docx_to_epub.docx_drop')"
                 :description="$t('docx_to_epub.docx_hint')"
                 class="w-full min-h-40"
@@ -215,10 +216,26 @@
               icon="i-heroicons-arrow-path"
               :label="$t('docx_to_epub.ai_recheck')"
               :disabled="isBusy"
-              @click="runAi"
+              @click="runAi()"
             />
           </div>
 
+          <UAlert
+            v-if="gaps.length"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('docx_to_epub.gaps_title', { n: gaps.length })"
+            :description="gapsDescription"
+            :ui="{ description: 'whitespace-pre-line' }"
+          />
+          <UAlert
+            v-if="suggestedSplitLevel === 2"
+            :color="splitLevel === 2 ? 'neutral' : 'warning'"
+            variant="subtle"
+            icon="i-heroicons-information-circle"
+            :title="$t(`docx_to_epub.only_h2_split_${splitLevel}`)"
+          />
           <UAlert
             v-if="aiFailure === 'permission'"
             color="warning"
@@ -239,6 +256,7 @@
             variant="subtle"
             icon="i-heroicons-clock"
             :title="$t('docx_to_epub.ai_quota')"
+            :actions="resumeActions"
           />
           <UAlert
             v-else-if="aiFailure === 'failed'"
@@ -246,14 +264,15 @@
             variant="subtle"
             icon="i-heroicons-exclamation-circle"
             :title="$t('docx_to_epub.ai_failed')"
+            :actions="resumeActions"
           />
           <UAlert
             v-else-if="aiHeadingCount"
             color="warning"
             variant="subtle"
             icon="i-heroicons-exclamation-triangle"
-            :title="$t('docx_to_epub.ai_judged_title', { n: aiHeadingCount })"
-            :description="$t('docx_to_epub.ai_judged_description')"
+            :title="$t(`docx_to_epub.${aiNoticeKey}_title`, { n: aiHeadingCount })"
+            :description="$t(`docx_to_epub.${aiNoticeKey}_description`)"
           />
 
           <div
@@ -296,6 +315,13 @@
                 :class="[INDENTS[row.level], row.checked ? 'font-medium' : 'text-muted']"
                 v-text="row.text"
               />
+              <span
+                v-if="row.suggestion"
+                class="text-xs text-warning shrink-0"
+                v-text="row.suggestion === 'body'
+                  ? $t('docx_to_epub.ai_suggests_body')
+                  : $t('docx_to_epub.ai_suggests_level', { level: row.suggestion.toUpperCase() })"
+              />
               <USelect
                 :model-value="row.level"
                 :items="LEVEL_ITEMS"
@@ -306,7 +332,7 @@
                 @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
               />
               <UBadge
-                :color="row.source === 'ai' ? 'primary' : 'neutral'"
+                :color="row.source === 'word' ? 'neutral' : 'primary'"
                 variant="subtle"
                 size="sm"
                 class="w-20 justify-center hidden sm:inline-flex"
@@ -331,6 +357,7 @@
           <DocxToEpubReport
             v-model:confirmed="confirmed"
             :report="result.report"
+            :paragraphs="analysis?.paragraphs"
           />
           <DocxToEpubOutline :entries="result.outline" />
         </div>
@@ -471,14 +498,18 @@ const {
   meta,
   analysis,
   splitLevel,
+  suggestedSplitLevel,
   rows,
   aiHeadingCount,
+  gaps,
+  isWordTrusted,
   setRole,
   setAll,
   result,
   confirmed,
   progress,
   aiFailure,
+  aiResume,
   runAnalyze,
   runAi,
   runBuild,
@@ -527,7 +558,7 @@ const steps = computed(() => (['upload', 'headings', 'preview', 'download'] as c
   disabled: index + 1 > step.value,
 })))
 
-// Only backwards: going forward runs the analysis or build that the next button owns.
+// Takes UStepper's 0-based index. Only backwards: going forward runs the analysis or build that the next button owns.
 function goToStep(index: string | number | undefined) {
   const target = (Number(index) + 1) as Step
   if (target < step.value) { step.value = target }
@@ -585,7 +616,7 @@ const backButton = computed(() => ({
   color: 'neutral' as const,
   disabled: isBusy.value,
   label: $t('publish_wizard.back'),
-  onClick: () => goToStep(step.value - 1),
+  onClick: () => goToStep(step.value - 2),
 }))
 const nextButton = computed(() => ({
   label: $t('publish_wizard.next'),
@@ -606,8 +637,20 @@ const allChecked = computed(() => {
 })
 
 async function upgradeAndRetry() {
-  if (await upgradeSessionPermissions()) { await runAi() }
+  if (await upgradeSessionPermissions()) { await runAi({ isResuming: true }) }
 }
+
+const gapsDescription = computed(() => gaps.value.map(gap => $t('docx_to_epub.gap', gap)).join('\n'))
+const aiNoticeKey = computed(() => (isWordTrusted.value ? 'ai_suggested' : 'ai_judged'))
+const resumeActions = computed(() => (aiResume.value
+  ? [{
+      label: $t('docx_to_epub.ai_resume', aiResume.value),
+      color: 'neutral' as const,
+      variant: 'outline' as const,
+      disabled: isBusy.value,
+      onClick: () => { runAi({ isResuming: true }) },
+    }]
+  : []))
 
 const readerPreviewUrl = `${BOOK3_URL}/reader/epub?standalone=1`
 

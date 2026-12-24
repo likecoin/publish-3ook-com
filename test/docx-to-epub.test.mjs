@@ -11,6 +11,7 @@ import {
   applyUserEdits,
   canDownload,
   canDownloadPreview,
+  chapterGaps,
   confirmItems,
   coverMediaType,
   createGeneration,
@@ -21,9 +22,13 @@ import {
   groupReport,
   headingCandidates,
   isDocxFile,
+  isTransientError,
   itemKey,
+  labelChapterNumbers,
   mergeBatchLabels,
   outlineFromLabels,
+  paragraphOpening,
+  suggestSplitLevel,
   toStructureRequest,
 } from '../app/utils/docxToEpub.ts'
 
@@ -268,12 +273,12 @@ test('fetchStructureLabels rejects as a whole when a later batch fails', async (
   await assert.rejects(
     fetchStructureLabels([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
       calls += 1
-      if (calls === 2) { throw httpError(502, 'DOCX_STRUCTURE_FAILED') }
+      if (calls >= 2) { throw httpError(502, 'DOCX_STRUCTURE_FAILED') }
       return { labels: [{ index: 0, role: 'h1' }] }
-    }),
+    }, { wait: async () => {} }),
     error => aiFailureOf(error) === 'failed',
   )
-  assert.equal(calls, 2)
+  assert.equal(calls, 4)
 })
 
 test('headingCandidates marks AI headings, and applyEditsToRows keeps unticked rows listed', () => {
@@ -392,4 +397,150 @@ test('cutToUtf16Length keeps within the UTF-16 limit without splitting a pair', 
   assert.equal(cutToUtf16Length('😀'.repeat(60), 100).length, 100)
   const { paragraphs } = toStructureRequest([{ ...fullPara(0, 'x'), styleName: '標'.repeat(150) }])
   assert.equal(paragraphs[0].styleName.length, 100)
+})
+
+test('isTransientError covers a hidden gateway timeout but no refusal', () => {
+  assert.equal(isTransientError(new FetchError('Failed to fetch')), true)
+  assert.equal(isTransientError(httpError(504)), true)
+  assert.equal(isTransientError(httpError(408)), true)
+  assert.equal(isTransientError(httpError(400)), false)
+  assert.equal(isTransientError(httpError(403, 'DAILY_QUOTA_EXCEEDED')), false)
+})
+
+test('fetchStructureLabels retries only the batch that failed', async () => {
+  const sent = []
+  const waits = []
+  const retries = []
+  const labels = await fetchStructureLabels(
+    [[fullPara(0, 'a')], [fullPara(1, 'b')]],
+    async (body) => {
+      const { index } = body.paragraphs[0]
+      sent.push(index)
+      if (sent.length === 2) { throw new FetchError('Failed to fetch') }
+      return { labels: [{ index, role: 'h1' }] }
+    },
+    { wait: async (ms) => { waits.push(ms) }, onRetry: (current, total) => { retries.push(`${current}/${total}`) } },
+  )
+  assert.deepEqual(sent, [0, 1, 1])
+  assert.deepEqual(waits, [2000])
+  assert.deepEqual(retries, ['2/2'])
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }, { index: 1, role: 'h1' }])
+})
+
+test('detectStructure resumes at the failed batch, keeping the ones before it', async () => {
+  const batches = [[fullPara(0, 'a')], [fullPara(1, 'b')], [fullPara(2, 'c')]]
+  const completed = []
+  const sent = []
+  let isDown = true
+  const post = async (body) => {
+    const { index } = body.paragraphs[0]
+    sent.push(index)
+    if (index === 1 && isDown) { throw httpError(403, 'DAILY_QUOTA_EXCEEDED') }
+    return { labels: [{ index, role: 'h1' }] }
+  }
+  assert.deepEqual(await detectStructure(batches, post, { completed }), { labels: [], failure: 'quota' })
+  assert.equal(completed.length, 1)
+  isDown = false
+  const outcome = await detectStructure(batches, post, { completed })
+  assert.deepEqual(sent, [0, 1, 1, 2])
+  assert.deepEqual(outcome.labels.map(label => label.index), [0, 1, 2])
+  assert.equal(outcome.failure, null)
+})
+
+test('headingCandidates only suggests when the Word headings are trusted', () => {
+  const paragraphs = [
+    para(0, '第一章 渡船', { headingLevel: 1 }),
+    para(1, '她真的走了。'),
+    para(2, '砰！'),
+    para(3, '第二章 舊燈塔', { headingLevel: 1 }),
+    para(4, '尾聲', { headingLevel: 1 }),
+  ]
+  const labels = [
+    { index: 1, role: 'h1' }, { index: 2, role: 'h1' }, { index: 3, role: 'body' }, { index: 4, role: 'h2' },
+  ]
+  const candidates = headingCandidates(paragraphs, labels, true)
+  assert.deepEqual(applyEditsToRows(candidates, new Map()).map(row => [row.index, row.level, row.checked, row.source]), [
+    [0, 1, true, 'word'],
+    [1, 1, false, 'ai'],
+    [2, 1, false, 'ai'],
+    [3, 1, true, 'word'],
+    [4, 1, true, 'word'],
+  ])
+  assert.deepEqual(candidates.map(row => row.suggestion), [undefined, undefined, undefined, 'body', 'h2'])
+  assert.equal(applyEditsToRows(candidates, new Map([[1, 'h1']]))[1].checked, true)
+})
+
+test('toStructureRequest sends the Word headings with every batch, within the API limits', () => {
+  assert.equal('headings' in toStructureRequest([fullPara(0, 'a')]), false)
+  const outline = Array.from({ length: 250 }, (_, index) => ({ index, level: 1, text: '章'.repeat(100) }))
+  const { headings } = toStructureRequest([fullPara(0, 'a')], outline)
+  assert.equal(headings.length, 200)
+  assert.deepEqual(headings[0], { index: 0, level: 1, text: '章'.repeat(80) })
+})
+
+test('suggestSplitLevel splits at H2 only when no H1 is ticked', () => {
+  const row = (level, checked = true) => ({ level, checked })
+  assert.equal(suggestSplitLevel([row(2), row(2), row(3)]), 2)
+  assert.equal(suggestSplitLevel([row(1, false), row(2)]), 2)
+  assert.equal(suggestSplitLevel([row(1), row(2)]), 1)
+  assert.equal(suggestSplitLevel([row(2, false)]), 1)
+  assert.equal(suggestSplitLevel([row(3)]), 1)
+  assert.equal(suggestSplitLevel([]), 1)
+})
+
+const TEXT = '雨下了整夜，屋簷的水一直滴到天亮才停。'
+const numberedBook = () => ['第一章', TEXT, '第二章', TEXT, '第三章', TEXT, '第五章', TEXT]
+  .map((text, index) => fullPara(index, text))
+
+test('labelChapterNumbers adds a chapter the AI missed and evens out a level', () => {
+  const labels = [{ index: 0, role: 'h1' }, { index: 4, role: 'h2' }, { index: 6, role: 'h1' }]
+  const reviewed = labelChapterNumbers(numberedBook(), labels, false)
+  assert.deepEqual(reviewed.labels.map(({ index, role }) => [index, role]), [[0, 'h1'], [2, 'h1'], [4, 'h1'], [6, 'h1']])
+  assert.deepEqual([...reviewed.numbered].sort(), [2, 4])
+})
+
+test('labelChapterNumbers only suggests when the Word headings are trusted', () => {
+  const paragraphs = numberedBook().map(p => (p.index === 0 || p.index === 4 ? { ...p, headingLevel: 1 } : p))
+  const { labels } = labelChapterNumbers(paragraphs, [], true)
+  const rows = applyEditsToRows(headingCandidates(paragraphs, labels, true), new Map())
+  assert.deepEqual(rows.map(row => [row.index, row.checked]), [[0, true], [2, false], [4, true]])
+})
+
+test('chapterGaps names the headings around a missing chapter, by what is ticked', () => {
+  const paragraphs = numberedBook()
+  const labels = [0, 2, 4, 6].map(index => ({ index, role: 'h1' }))
+  const candidates = headingCandidates(paragraphs, labels)
+  assert.deepEqual(chapterGaps(paragraphs, applyEditsToRows(candidates, new Map())), [{ after: '第三章', before: '第五章' }])
+  assert.deepEqual(chapterGaps(paragraphs, applyEditsToRows(candidates, new Map([[6, 'body']]))), [])
+})
+
+test('labelChapterNumbers finds a whole sequence behind a repeated book name without the AI', () => {
+  const paragraphs = Array.from({ length: 4 }, (_, i) => [`渡口紀事──第${i + 1}章──題`, TEXT]).flat()
+    .map((text, index) => fullPara(index, text))
+  const { labels } = labelChapterNumbers(paragraphs, [], false)
+  assert.deepEqual(labels.map(({ index, role }) => [index, role]), [[0, 'h1'], [2, 'h1'], [4, 'h1'], [6, 'h1']])
+  assert.deepEqual(chapterGaps(paragraphs, []), [])
+})
+
+test('labelChapterNumbers doubts a sentence the AI took for a heading in a numbered book', () => {
+  const paragraphs = [...Array.from({ length: 10 }, (_, i) => [`第${i + 1}章`, TEXT]).flat(), '你終於來了。', TEXT]
+    .map((text, index) => fullPara(index, text))
+  const { doubtful } = labelChapterNumbers(paragraphs, [{ index: 0, role: 'h1' }, { index: 20, role: 'h1' }], false)
+  assert.deepEqual([...doubtful], [20])
+})
+
+test('paragraphOpening shows how a paragraph starts, on one line', () => {
+  const paragraphs = [fullPara(0, ' 雨下了\n整夜 '), fullPara(1, '字'.repeat(16)), fullPara(2, '')]
+  assert.equal(paragraphOpening(paragraphs, 0), '雨下了 整夜')
+  assert.equal(paragraphOpening(paragraphs, 1), `${'字'.repeat(15)}⋯⋯`)
+  assert.equal(paragraphOpening(paragraphs, 2), '')
+  assert.equal(paragraphOpening(paragraphs, 9), '')
+})
+
+test('labelChapterNumbers doubts a lone series label Word styles as a chapter', () => {
+  const texts = ['第一集', ...Array.from({ length: 4 }, (_, i) => [`第${i + 1}章`, TEXT]).flat()]
+  const paragraphs = texts.map((text, index) => ({ ...fullPara(index, text), headingLevel: index ? 0 : 1 }))
+  const { labels, doubtful } = labelChapterNumbers(paragraphs, [], false)
+  assert.deepEqual([...doubtful], [0])
+  assert.deepEqual(labels.map(({ index }) => index), [1, 3, 5, 7])
 })
