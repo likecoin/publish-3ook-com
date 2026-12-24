@@ -271,6 +271,13 @@
             :title="$t(`docx_to_epub.only_h2_split_${splitLevel}`)"
           />
           <UAlert
+            v-else-if="articleCount && splitLevel === 1"
+            color="neutral"
+            variant="subtle"
+            icon="i-heroicons-information-circle"
+            :title="$t('docx_to_epub.articles_split', { n: articleCount })"
+          />
+          <UAlert
             v-if="aiFailure === 'permission'"
             color="warning"
             variant="subtle"
@@ -402,6 +409,8 @@
             v-model="choices"
             :blank-lines="result.blankLines"
             :marked-titles="result.markedTitles"
+            :possible-captions="result.possibleCaptions"
+            :contents-pages="result.contentsPages"
             :paragraphs="analysis?.paragraphs"
             :is-changed="hasUnappliedChoices"
             :disabled="isBusy"
@@ -561,6 +570,7 @@ const {
   choices,
   hasUnappliedChoices,
   suggestedSplitLevel,
+  articleCount,
   rows,
   aiHeadingCount,
   gaps,

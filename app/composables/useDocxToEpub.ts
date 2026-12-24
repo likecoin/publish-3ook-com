@@ -2,6 +2,7 @@ import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel } f
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure, BuildChoices, DocxPart } from '~/utils/docxToEpub'
 import {
+  articleSections,
   applyEditsToRows,
   applyUserEdits,
   canDownload,
@@ -107,9 +108,9 @@ export function useDocxToEpub() {
     result.value = null
   }
   watch([docx, cover, labels, edits], dropResult, { flush: 'sync' })
-  // Other headings leave other blank lines between paragraphs, so the author is asked again.
+  // Other headings leave other blank lines and lines after pictures, so the author is asked again.
   watch([labels, edits], () => {
-    choices.value = { ...choices.value, sceneBreaks: undefined }
+    choices.value = { ...choices.value, sceneBreaks: undefined, captions: undefined }
   }, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
 
@@ -199,6 +200,7 @@ export function useDocxToEpub() {
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
   const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
   const gaps = computed(() => chapterGaps(analysis.value?.paragraphs ?? [], rows.value))
+  const articleCount = computed(() => articleSections(analysis.value?.paragraphs ?? [], rows.value))
   const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
   // Follows the ticked headings until the author picks a level.
   const splitLevel = computed({
@@ -270,6 +272,8 @@ export function useDocxToEpub() {
           altCaptions: altCaptions.value,
           sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks],
           stripTitleMarks: chosen.stripTitleMarks,
+          captions: chosen.captions && [...chosen.captions],
+          dropContentsPages: chosen.dropContentsPages,
           pangu: chosen.hasSpacing,
         },
       })
@@ -320,6 +324,7 @@ export function useDocxToEpub() {
     choices,
     hasUnappliedChoices,
     suggestedSplitLevel,
+    articleCount,
     rows,
     aiHeadingCount,
     gaps,

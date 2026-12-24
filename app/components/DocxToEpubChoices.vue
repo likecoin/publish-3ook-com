@@ -28,6 +28,65 @@
     </div>
 
     <div
+      v-if="contentsPages.length"
+      class="flex flex-col gap-2"
+    >
+      <p
+        class="text-sm font-medium"
+        v-text="$t('docx_to_epub.contents_pages_title', { n: contentsLines.length })"
+      />
+      <p
+        class="text-xs text-muted"
+        v-text="$t('docx_to_epub.contents_pages_hint')"
+      />
+      <ul class="px-3 py-2 border border-default rounded-lg max-h-40 overflow-y-auto bg-default text-xs text-muted">
+        <li
+          v-for="(line, i) in contentsLines"
+          :key="i"
+          class="break-words"
+          v-text="line"
+        />
+      </ul>
+      <URadioGroup
+        :model-value="choices.dropContentsPages === undefined ? undefined : choices.dropContentsPages ? 'drop' : 'keep'"
+        :items="contentsPagesItems"
+        :disabled="disabled"
+        orientation="horizontal"
+        :aria-label="$t('docx_to_epub.contents_pages_title', { n: contentsLines.length })"
+        @update:model-value="choices = { ...choices, dropContentsPages: $event === 'drop' }"
+      />
+    </div>
+
+    <div
+      v-if="possibleCaptions.length"
+      class="flex flex-col gap-2"
+    >
+      <p
+        class="text-sm font-medium"
+        v-text="$t('docx_to_epub.captions_title', { n: possibleCaptions.length })"
+      />
+      <p
+        class="text-xs text-muted"
+        v-text="$t('docx_to_epub.captions_hint')"
+      />
+      <ul class="border border-default rounded-lg divide-y divide-default max-h-80 overflow-y-auto bg-default">
+        <li
+          v-for="line in possibleCaptions"
+          :key="line.paragraph"
+          class="px-3 py-2"
+        >
+          <UCheckbox
+            :model-value="choices.captions?.includes(line.paragraph) ?? false"
+            :disabled="disabled"
+            :label="line.text"
+            :ui="{ label: 'break-words' }"
+            @update:model-value="toggleCaption(line.paragraph, $event === true)"
+          />
+        </li>
+      </ul>
+    </div>
+
+    <div
       v-if="blankLines.length"
       class="flex flex-col gap-2"
     >
@@ -93,16 +152,18 @@
 </template>
 
 <script setup lang="ts">
-import type { BlankLines, ParaInfo } from '@likecoin/docx-to-epub'
+import type { BlankLines, ContentsPage, ParaInfo, PossibleCaption } from '@likecoin/docx-to-epub'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { paragraphOpening } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
 const choices = defineModel<BuildChoices>({ required: true })
-const { blankLines, markedTitles, paragraphs = [] } = defineProps<{
+const { blankLines, markedTitles, possibleCaptions, contentsPages, paragraphs = [] } = defineProps<{
   blankLines: BlankLines[]
   markedTitles: string[]
+  possibleCaptions: PossibleCaption[]
+  contentsPages: ContentsPage[]
   paragraphs?: ParaInfo[]
   /** Whether the EPUB on show was made with other choices. */
   isChanged?: boolean
@@ -114,9 +175,19 @@ const titleExamples = computed(() => markedTitles.slice(0, 3).join($t('docx_to_e
 const titleMarkItems = computed(() => (['keep', 'strip'] as const).map(value => ({
   value, label: $t(`docx_to_epub.title_marks_${value}`),
 })))
+const contentsLines = computed(() => contentsPages.flatMap(({ lines }) => lines))
+const contentsPagesItems = computed(() => (['keep', 'drop'] as const).map(value => ({
+  value, label: $t(`docx_to_epub.contents_pages_${value}`),
+})))
 const sceneBreakItems = computed(() => (['drop', 'keep'] as const).map(value => ({
   value, label: $t(`docx_to_epub.scene_breaks_${value}`),
 })))
+
+function toggleCaption(paragraph: number, isCaption: boolean) {
+  const others = (choices.value.captions ?? []).filter(index => index !== paragraph)
+  const captions = isCaption ? [...others, paragraph] : others
+  choices.value = { ...choices.value, captions: captions.length ? captions : undefined }
+}
 
 function setSceneBreaks(sceneBreaks: number[]) {
   choices.value = { ...choices.value, sceneBreaks }
