@@ -581,6 +581,7 @@
   "indd_to_idml.error_incomplete": "這個 InDesign 檔不完整或已損壞。請重新下載或複製，或用 InDesign 開啟後另存新檔再試。",
   "indd_to_idml.error_not_indd": "這不是 InDesign 檔，只是副檔名為 .indd 或 .indt。請檢查有沒有選錯檔案。",
   "indd_to_idml.error_other": "未能轉換這個檔案。請再試一次；如仍失敗，請改用 InDesign 匯出 IDML。",
+  "indd_to_idml.error_unsupported": "這個檔案由太舊的 InDesign 版本製作，未能轉換。請用較新的 InDesign 開啟後另存新檔再試。",
   "indd_to_idml.note_endnotes": "尾註連結會盡量保留；如有缺少，檔案下方會列出數量。",
   "indd_to_idml.note_links": "IDML 不包含連結的圖片檔，請另行保留 Links 資料夾。",
   "indd_to_idml.note_local": "轉換在你的電腦上進行，檔案不會上傳。",

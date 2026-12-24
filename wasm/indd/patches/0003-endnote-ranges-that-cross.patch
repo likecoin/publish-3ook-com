@@ -1,5 +1,5 @@
 diff --git a/src/model/story.rs b/src/model/story.rs
-index eb80a5b..c8dbaf0 100644
+index eb80a5b..75f840d 100644
 --- a/src/model/story.rs
 +++ b/src/model/story.rs
 @@ -178,6 +178,12 @@ pub struct EndnoteRange {
@@ -26,17 +26,18 @@ index eb80a5b..c8dbaf0 100644
                  continue;
              }
              let endnote = self
-@@ -824,6 +834,22 @@ impl<'a> Reader<'a> {
+@@ -824,6 +834,23 @@ impl<'a> Reader<'a> {
              }
              true
          });
-+        // The wrapper cannot nest with a link or a change that lies only
-+        // partly in the note; it would take in text of another note. Links
-+        // left out above are not written, so they do not count.
++        // The wrapper cannot nest with a link or inserted text that lies
++        // only partly in the note; it would take in text of another note.
++        // Links left out above are not written, and deleted text is written
++        // at one place, so they do not count.
 +        endnote_ranges.retain(|r| {
 +            let crossing = r.paragraph
 +                && (sources.iter().map(|s| (s.start, s.len)))
-+                    .chain(changes.iter().map(|c| (c.start, c.len)))
++                    .chain(changes.iter().filter(|c| c.entries.iter().any(|e| e.is_insertion())).map(|c| (c.start, c.len)))
 +                    .any(|(start, len)| crosses((r.start, r.start + r.len), (start, start + len)));
 +            if crossing {
 +                self.warn(format!(
@@ -49,7 +50,7 @@ index eb80a5b..c8dbaf0 100644
          let margin = self.chunk(uid, chunk::STORY_OPTICAL_MARGIN)?;
          Ok(Story {
              uid,
-@@ -1048,3 +1074,18 @@ impl<'a> Reader<'a> {
+@@ -1048,3 +1075,18 @@ impl<'a> Reader<'a> {
          Ok(out)
      }
  }

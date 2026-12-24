@@ -24,7 +24,7 @@ export function dedupeFileNames(names: string[]): string[] {
   })
 }
 
-export type InddErrorReason = 'not_indd' | 'incomplete' | 'other'
+export type InddErrorReason = 'not_indd' | 'unsupported' | 'incomplete' | 'other'
 
 const INDD_SIGNATURE = [
   0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5,
@@ -37,6 +37,8 @@ const DAMAGED_MESSAGE = /^(?:file truncated|no object database|corrupt database|
  * converter reports any very short file as truncated, whatever it holds.
  */
 export function getInddErrorReason(message: string, bytes?: Uint8Array): InddErrorReason {
+  // InDesign 1.x files have no signature, but the converter knows them.
+  if (message.startsWith('not supported yet')) return 'unsupported'
   if (bytes && INDD_SIGNATURE.slice(0, bytes.length).some((byte, index) => bytes[index] !== byte)) {
     return 'not_indd'
   }
