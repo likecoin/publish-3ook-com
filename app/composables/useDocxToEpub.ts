@@ -1,0 +1,230 @@
+import type { AnalyzeResult, BookMeta, BuildResult, StructureLabel } from '@likecoin/docx-to-epub'
+import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
+import type { AiFailure } from '~/utils/docxToEpub'
+import {
+  applyEditsToRows,
+  applyUserEdits,
+  canDownload,
+  canDownloadPreview,
+  coverMediaType,
+  createGeneration,
+  detectStructure,
+  headingCandidates,
+  roleOfLevel,
+  sleep,
+} from '~/utils/docxToEpub'
+
+type Role = StructureLabel['role']
+
+export function useDocxToEpub() {
+  const { t: $t } = useI18n()
+  const apiFetch = useLikeCoApiFetch()
+
+  const step = ref<1 | 2 | 3 | 4>(1)
+  const docx = shallowRef<File | null>(null)
+  const cover = shallowRef<File | null>(null)
+  const meta = ref<BookMeta>({ title: '', author: '', lang: 'zh-TW' })
+  // Shallow: a long manuscript has thousands of paragraphs that are only ever replaced whole.
+  const analysis = shallowRef<AnalyzeResult | null>(null)
+  const labels = shallowRef<StructureLabel[]>([])
+  const edits = shallowRef(new Map<number, Role>())
+  const splitLevel = ref<1 | 2>(1)
+  const result = shallowRef<BuildResult | null>(null)
+  const confirmed = shallowRef(new Set<string>())
+  const progress = ref('')
+  const aiFailure = ref<AiFailure | null>(null)
+
+  let docxBytes: ArrayBuffer | null = null
+  // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
+  const structureGeneration = createGeneration()
+  const buildGeneration = createGeneration()
+
+  watch(docx, () => {
+    structureGeneration.bump()
+    docxBytes = null
+    analysis.value = null
+    labels.value = []
+    edits.value = new Map()
+    aiFailure.value = null
+  })
+  // Anything build() reads makes the last EPUB stale; entering step ③ rebuilds it.
+  const dropResult = () => {
+    buildGeneration.bump()
+    result.value = null
+  }
+  watch([docx, cover, splitLevel, labels, edits], dropResult, { flush: 'sync' })
+  watch(meta, dropResult, { deep: true, flush: 'sync' })
+
+  async function withProgress<T>(message: string, task: () => Promise<T>) {
+    // Set before the first await so the buttons never look idle between stages, then about a frame's wait
+    // so a 6,900-paragraph manuscript paints this text; requestAnimationFrame would stall in a background tab.
+    progress.value = message
+    try {
+      await sleep(16)
+      return await task()
+    }
+    finally {
+      progress.value = ''
+    }
+  }
+
+  // Leaving the page or starting over stops the batches, so no quota is spent on a result nobody sees.
+  let aiController: AbortController | null = null
+  // The bump also stops an analysis still running at unmount from starting AI afterwards.
+  onScopeDispose(() => {
+    structureGeneration.bump()
+    aiController?.abort()
+  })
+
+  async function runAi() {
+    const paragraphs = analysis.value?.paragraphs
+    if (!paragraphs?.length) { return }
+    aiController?.abort()
+    const controller = new AbortController()
+    aiController = controller
+    aiFailure.value = null
+    const isCurrent = structureGeneration.start()
+    const batches = chunkParagraphs(paragraphs)
+    const outcome = await withProgress(
+      $t('docx_to_epub.progress_ai', { current: 1, total: batches.length }),
+      () => detectStructure(
+        batches,
+        (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
+          method: 'POST',
+          body,
+          signal,
+        }),
+        {
+          signal: controller.signal,
+          onBatch: (current, total) => {
+            progress.value = $t('docx_to_epub.progress_ai', { current, total })
+          },
+          onRateLimit: (seconds) => {
+            progress.value = $t('docx_to_epub.progress_rate_limited', { s: seconds })
+          },
+        },
+      ),
+    )
+    if (!outcome || !isCurrent()) { return }
+    labels.value = outcome.labels
+    // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
+    edits.value = new Map()
+    aiFailure.value = outcome.failure
+  }
+
+  const candidates = computed(() => (analysis.value
+    ? headingCandidates(analysis.value.paragraphs, labels.value)
+    : []))
+  // Edits map over the candidates, so a tick does not re-walk every paragraph.
+  const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
+  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai').length)
+
+  function setRole(index: number, role: Role) {
+    structureGeneration.bump()
+    edits.value = new Map(edits.value).set(index, role)
+  }
+
+  function setAll(isChecked: boolean) {
+    const next = new Map(edits.value)
+    for (const row of rows.value) {
+      next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
+    }
+    structureGeneration.bump()
+    edits.value = next
+  }
+
+  async function runAnalyze() {
+    if (!docx.value) { return }
+    const file = docx.value
+    const isCurrent = structureGeneration.start()
+    const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
+      const bytes = await file.arrayBuffer()
+      const { analyze } = await import('@likecoin/docx-to-epub')
+      return { bytes, analysis: await analyze(bytes) }
+    })
+    if (!isCurrent()) { return }
+    docxBytes = outcome.bytes
+    analysis.value = outcome.analysis
+    if (!analysis.value.headingsConsistent) {
+      await runAi()
+    }
+  }
+
+  async function runBuild() {
+    if (!docxBytes) { return }
+    const bytes = docxBytes
+    const coverFile = cover.value
+    const mediaType = coverFile && coverMediaType(coverFile)
+    const isCurrent = buildGeneration.start()
+    const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
+      const { build } = await import('@likecoin/docx-to-epub')
+      return build({
+        docx: bytes,
+        cover: coverFile && mediaType
+          ? { data: new Uint8Array(await coverFile.arrayBuffer()), mediaType }
+          : undefined,
+        meta: cleanMeta(meta.value),
+        structure: applyUserEdits(labels.value, edits.value),
+        options: { splitLevel: splitLevel.value },
+      })
+    })
+    if (!isCurrent()) { return }
+    result.value = built
+    confirmed.value = new Set()
+  }
+
+  const baseName = computed(() => meta.value.title.trim() || 'book')
+  const fileName = computed(() => `${baseName.value}.epub`)
+  const previewFileName = computed(() => `${baseName.value}-preview.epub`)
+  const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
+  const isPreviewDownloadable = computed(() => !!result.value && canDownloadPreview(result.value.report))
+
+  // The bytes are taken before the import, which an edit can outlast by clearing `result`.
+  async function saveEpub(name: string) {
+    const epub = result.value?.epub
+    if (!epub) { return }
+    const blob = new Blob([epub as Uint8Array<ArrayBuffer>], { type: 'application/epub+zip' })
+    const { saveAs } = await import('file-saver')
+    saveAs(blob, name)
+  }
+
+  async function download() {
+    if (isDownloadable.value) { await saveEpub(fileName.value) }
+  }
+
+  async function downloadPreview() {
+    if (isPreviewDownloadable.value) { await saveEpub(previewFileName.value) }
+  }
+
+  return {
+    step,
+    docx,
+    cover,
+    meta,
+    analysis,
+    splitLevel,
+    rows,
+    aiHeadingCount,
+    setRole,
+    setAll,
+    result,
+    confirmed,
+    progress,
+    aiFailure,
+    runAnalyze,
+    runAi,
+    runBuild,
+    fileName,
+    isDownloadable,
+    isPreviewDownloadable,
+    download,
+    downloadPreview,
+  }
+}
+
+function cleanMeta(meta: BookMeta): BookMeta {
+  const entries = Object.entries(meta)
+    .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+    .filter(([, value]) => value !== '' && value !== undefined)
+  return Object.fromEntries(entries) as BookMeta
+}

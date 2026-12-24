@@ -1,0 +1,395 @@
+// Lives outside app/ so Nuxt never auto-imports it into the bundle.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { FetchError } from 'ofetch'
+
+import {
+  aiFailureOf,
+  applyEditsToRows,
+  blockingItems,
+  applyUserEdits,
+  canDownload,
+  canDownloadPreview,
+  confirmItems,
+  coverMediaType,
+  createGeneration,
+  cutToUtf16Length,
+  groupByCode,
+  detectStructure,
+  fetchStructureLabels,
+  groupReport,
+  headingCandidates,
+  isDocxFile,
+  itemKey,
+  mergeBatchLabels,
+  outlineFromLabels,
+  toStructureRequest,
+} from '../app/utils/docxToEpub.ts'
+
+const item = (level, code, extra = {}) => ({ level, code, message: code, ...extra })
+
+const para = (index, text, extra = {}) => ({ index, text, headingLevel: 0, inTable: false, ...extra })
+
+test('canDownload refuses any red item, even with everything confirmed', () => {
+  const report = [item('red', 'broken'), item('yellow', 'check')]
+  assert.equal(canDownload(report, new Set(report.map(itemKey))), false)
+})
+
+test('canDownload waits until every yellow item is confirmed', () => {
+  const report = [
+    item('yellow', 'check', { paragraph: 1 }),
+    item('yellow', 'check', { paragraph: 2 }),
+    item('green', 'done'),
+  ]
+  assert.equal(canDownload(report, new Set()), false)
+  assert.equal(canDownload(report, new Set([itemKey(report[0])])), false)
+  assert.equal(canDownload(report, new Set([itemKey(report[0]), itemKey(report[1])])), true)
+})
+
+test('canDownload allows a report with nothing to confirm', () => {
+  assert.equal(canDownload([], new Set()), true)
+  assert.equal(canDownload([item('green', 'done')], new Set()), true)
+})
+
+test('itemKey separates items by code, paragraph, chapter and detail', () => {
+  assert.equal(
+    itemKey(item('yellow', 'check', { paragraph: 0, chapter: 'One', detail: 'a' })),
+    '["check",0,"One","a"]',
+  )
+  assert.equal(itemKey(item('yellow', 'check')), '["check",null,null,null]')
+  assert.notEqual(
+    itemKey(item('yellow', 'check', { detail: 'a:b' })),
+    itemKey(item('yellow', 'check', { chapter: 'a', detail: 'b' })),
+  )
+})
+
+test('items with the same detail in two chapters are confirmed separately', () => {
+  const report = [
+    item('yellow', 'check-opening-quote', { chapter: 'One', detail: '「' }),
+    item('yellow', 'check-opening-quote', { chapter: 'Two', detail: '「' }),
+  ]
+  const confirmed = new Set([itemKey(report[0])])
+  assert.notEqual(itemKey(report[0]), itemKey(report[1]))
+  assert.equal(canDownload(report, confirmed), false)
+  assert.deepEqual(blockingItems(report, confirmed), [report[1]])
+})
+
+test('groupReport splits items by level and keeps their order', () => {
+  const report = [item('green', 'a'), item('red', 'b'), item('yellow', 'c'), item('red', 'd')]
+  assert.deepEqual(groupReport(report), {
+    red: [report[1], report[3]],
+    yellow: [report[2]],
+    green: [report[0]],
+  })
+})
+
+test('mergeBatchLabels takes the later batch where batches overlap', () => {
+  assert.deepEqual(
+    mergeBatchLabels([
+      [{ index: 5, role: 'h1' }, { index: 6, role: 'h2' }],
+      [{ index: 5, role: 'body' }, { index: 2, role: 'h1' }],
+    ]),
+    [{ index: 2, role: 'h1' }, { index: 5, role: 'body' }, { index: 6, role: 'h2' }],
+  )
+})
+
+test('applyUserEdits overrides and adds roles without touching its input', () => {
+  const labels = [{ index: 1, role: 'h1', reason: 'large' }, { index: 3, role: 'h2' }]
+  assert.deepEqual(
+    applyUserEdits(labels, new Map([[3, 'body'], [2, 'h3']])),
+    [{ index: 1, role: 'h1', reason: 'large' }, { index: 2, role: 'h3' }, { index: 3, role: 'body' }],
+  )
+  assert.equal(labels[1].role, 'h2')
+})
+
+test('outlineFromLabels lists only h1 to h3, in document order', () => {
+  const paragraphs = [para(0, 'One'), para(1, 'Text'), para(2, 'Two'), para(3, 'Three')]
+  const labels = [
+    { index: 3, role: 'h3' },
+    { index: 1, role: 'body' },
+    { index: 0, role: 'h1' },
+    { index: 2, role: 'h2' },
+    { index: 9, role: 'h1' },
+  ]
+  assert.deepEqual(outlineFromLabels(paragraphs, labels), [
+    { index: 0, level: 1, text: 'One' },
+    { index: 2, level: 2, text: 'Two' },
+    { index: 3, level: 3, text: 'Three' },
+  ])
+})
+
+test('outlineFromLabels keeps the Word level where no label overrides it', () => {
+  const paragraphs = [
+    para(0, 'Word heading', { headingLevel: 1 }),
+    para(1, 'Demoted', { headingLevel: 2 }),
+    para(2, ' ', { headingLevel: 1 }),
+    para(3, 'Cell', { inTable: true }),
+  ]
+  const labels = [{ index: 1, role: 'body' }, { index: 3, role: 'h1' }]
+  assert.deepEqual(outlineFromLabels(paragraphs, labels), [
+    { index: 0, level: 1, text: 'Word heading' },
+  ])
+})
+
+const fullPara = (index, text) => ({
+  index,
+  text,
+  styleId: 'Normal',
+  styleName: 'Normal',
+  headingLevel: 0,
+  fontSizePt: 12,
+  bold: false,
+  centered: false,
+  pageBreakBefore: false,
+  inTable: false,
+  hasImage: false,
+})
+
+const httpError = (status, data) => Object.assign(new FetchError(String(status)), { status, statusCode: status, data })
+
+test('toStructureRequest drops styleId and cuts text to 80 code points', () => {
+  const emoji = '😀'.repeat(100)
+  const { paragraphs } = toStructureRequest([fullPara(3, emoji)])
+  assert.equal('styleId' in paragraphs[0], false)
+  assert.equal(paragraphs[0].index, 3)
+  assert.equal(paragraphs[0].styleName, 'Normal')
+  assert.equal(Array.from(paragraphs[0].text).length, 80)
+  assert.equal(paragraphs[0].text, '😀'.repeat(80))
+})
+
+test('aiFailureOf tells quota and permission apart from other failures', () => {
+  assert.equal(aiFailureOf(httpError(403, 'DAILY_QUOTA_EXCEEDED')), 'quota')
+  assert.equal(aiFailureOf(httpError(403, { error: 'DAILY_QUOTA_EXCEEDED' })), 'quota')
+  assert.equal(aiFailureOf(httpError(403, '{"error":"DAILY_QUOTA_EXCEEDED"}')), 'quota')
+  assert.equal(aiFailureOf(httpError(403, 'INSUFFICIENT_PERMISSION')), 'permission')
+  assert.equal(aiFailureOf(httpError(403, 'WALLET_NOT_SET')), 'failed')
+  assert.equal(aiFailureOf(httpError(403, 'LIKE_WALLET_NOT_SUPPORTED')), 'failed')
+  assert.equal(aiFailureOf(httpError(502, 'DOCX_STRUCTURE_FAILED')), 'failed')
+  assert.equal(aiFailureOf(httpError(429, 'Too many requests')), 'failed')
+  assert.equal(aiFailureOf(new TypeError('Failed to fetch')), 'failed')
+  assert.equal(aiFailureOf(undefined), 'failed')
+})
+
+test('fetchStructureLabels sends batches in order and merges them, later batch first', async () => {
+  const sent = []
+  const replies = [
+    [{ index: 0, role: 'h1' }, { index: 1, role: 'h2' }],
+    [{ index: 1, role: 'body' }, { index: 2, role: 'h1' }],
+  ]
+  const progress = []
+  const labels = await fetchStructureLabels(
+    [[fullPara(0, 'a'), fullPara(1, 'b')], [fullPara(1, 'b'), fullPara(2, 'c')]],
+    async (body) => {
+      sent.push(body.paragraphs.map(p => p.index))
+      return { labels: replies[sent.length - 1] }
+    },
+    { onBatch: (current, total) => { progress.push(`${current}/${total}`) } },
+  )
+  assert.deepEqual(sent, [[0, 1], [1, 2]])
+  assert.deepEqual(progress, ['1/2', '2/2'])
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }, { index: 1, role: 'body' }, { index: 2, role: 'h1' }])
+})
+
+const rateLimited = (headers = {}) => Object.assign(httpError(429, 'Too many requests'), {
+  response: { headers: new Headers(headers) },
+})
+
+test('fetchStructureLabels waits out a rate limit and retries the same batch', async () => {
+  const sent = []
+  const waits = []
+  const notices = []
+  const labels = await fetchStructureLabels(
+    [[fullPara(0, 'a')]],
+    async (body) => {
+      sent.push(body.paragraphs[0].index)
+      if (sent.length === 1) { throw rateLimited() }
+      if (sent.length === 2) { throw rateLimited({ 'Retry-After': '5' }) }
+      return { labels: [{ index: 0, role: 'h1' }] }
+    },
+    {
+      wait: async (ms) => { waits.push(ms) },
+      onRateLimit: (seconds) => { notices.push(seconds) },
+    },
+  )
+  assert.deepEqual(sent, [0, 0, 0])
+  assert.deepEqual(waits, [61_000, 6_000])
+  assert.deepEqual(notices, [61, 6])
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }])
+})
+
+test('fetchStructureLabels gives up after two rate-limit retries on one batch', async () => {
+  let calls = 0
+  await assert.rejects(
+    fetchStructureLabels([[fullPara(0, 'a')]], async () => {
+      calls += 1
+      throw rateLimited()
+    }, { wait: async () => {} }),
+    error => error.status === 429,
+  )
+  assert.equal(calls, 3)
+})
+
+test('fetchStructureLabels sends nothing more once aborted, even mid-wait', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const run = detectStructure(
+    [[fullPara(0, 'a')], [fullPara(1, 'b')]],
+    async () => {
+      calls += 1
+      throw rateLimited()
+    },
+    {
+      signal: controller.signal,
+      wait: (ms, signal) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason))
+        controller.abort()
+      }),
+    },
+  )
+  assert.equal(await run, null)
+  assert.equal(calls, 1)
+})
+
+test('fetchStructureLabels sends no request when aborted before it starts', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let calls = 0
+  const outcome = await detectStructure([[fullPara(0, 'a')]], async () => {
+    calls += 1
+    return { labels: [] }
+  }, { signal: controller.signal })
+  assert.equal(outcome, null)
+  assert.equal(calls, 0)
+})
+
+test('fetchStructureLabels rejects as a whole when a later batch fails', async () => {
+  let calls = 0
+  await assert.rejects(
+    fetchStructureLabels([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
+      calls += 1
+      if (calls === 2) { throw httpError(502, 'DOCX_STRUCTURE_FAILED') }
+      return { labels: [{ index: 0, role: 'h1' }] }
+    }),
+    error => aiFailureOf(error) === 'failed',
+  )
+  assert.equal(calls, 2)
+})
+
+test('headingCandidates marks AI headings, and applyEditsToRows keeps unticked rows listed', () => {
+  const paragraphs = [
+    para(0, 'Styled', { headingLevel: 1 }),
+    para(1, 'Guessed'),
+    para(2, 'Body'),
+    para(3, 'Agreed', { headingLevel: 2 }),
+  ]
+  const labels = [{ index: 1, role: 'h2' }, { index: 3, role: 'h2' }]
+  const candidates = headingCandidates(paragraphs, labels)
+  assert.deepEqual(candidates, [
+    { index: 0, text: 'Styled', level: 1, source: 'word', isHeading: true },
+    { index: 1, text: 'Guessed', level: 2, source: 'ai', isHeading: true },
+    { index: 3, text: 'Agreed', level: 2, source: 'word', isHeading: true },
+  ])
+  assert.deepEqual(applyEditsToRows(candidates, new Map([[0, 'body'], [1, 'h3']])), [
+    { index: 0, text: 'Styled', level: 1, checked: false, source: 'word', isHeading: true },
+    { index: 1, text: 'Guessed', level: 3, checked: true, source: 'ai', isHeading: true },
+    { index: 3, text: 'Agreed', level: 2, checked: true, source: 'word', isHeading: true },
+  ])
+})
+
+test('blockingItems lists red items and unconfirmed yellow ones', () => {
+  const report = [
+    item('red', 'broken'),
+    item('yellow', 'check', { paragraph: 1 }),
+    item('yellow', 'check', { paragraph: 2 }),
+    item('green', 'done'),
+  ]
+  assert.deepEqual(blockingItems(report, new Set([itemKey(report[1])])), [report[0], report[2]])
+  assert.deepEqual(blockingItems(report.slice(1), new Set(report.map(itemKey))), [])
+})
+
+test('isDocxFile and coverMediaType go by extension and refuse other formats', () => {
+  const file = name => ({ name })
+  assert.equal(isDocxFile(file('Book.DOCX')), true)
+  assert.equal(isDocxFile(file('book.doc')), false)
+  assert.equal(coverMediaType(file('a.JPG')), 'image/jpeg')
+  assert.equal(coverMediaType(file('a.jpeg')), 'image/jpeg')
+  assert.equal(coverMediaType(file('a.png')), 'image/png')
+  assert.equal(coverMediaType(file('a.heic')), null)
+  assert.equal(coverMediaType(file('a.webp')), null)
+})
+
+test('detectStructure discards all labels when any batch fails', async () => {
+  let calls = 0
+  const outcome = await detectStructure([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
+    calls += 1
+    if (calls === 2) { throw httpError(403, 'DAILY_QUOTA_EXCEEDED') }
+    return { labels: [{ index: 0, role: 'h1' }] }
+  })
+  assert.deepEqual(outcome, { labels: [], failure: 'quota' })
+})
+
+test('detectStructure returns merged labels and no failure on success', async () => {
+  const outcome = await detectStructure([[fullPara(0, 'a')]], async () => ({ labels: [{ index: 0, role: 'h2' }] }))
+  assert.deepEqual(outcome, { labels: [{ index: 0, role: 'h2' }], failure: null })
+})
+
+test('canDownloadPreview refuses red items but allows unconfirmed yellow ones', () => {
+  assert.equal(canDownloadPreview([item('yellow', 'check'), item('green', 'done')]), true)
+  assert.equal(canDownloadPreview([item('red', 'broken'), item('green', 'done')]), false)
+  assert.equal(canDownloadPreview([]), true)
+})
+
+test('createGeneration marks a run stale once its inputs change, and only that run', () => {
+  const generation = createGeneration()
+  const first = generation.start()
+  assert.equal(first(), true)
+  generation.bump()
+  assert.equal(first(), false)
+  const second = generation.start()
+  assert.equal(second(), true)
+  assert.equal(first(), false)
+})
+
+test('headingCandidates lists a Word heading the AI demoted as an unticked AI row that can be ticked back', () => {
+  const paragraphs = [
+    para(0, 'Kept', { headingLevel: 1 }),
+    para(1, 'Demoted', { headingLevel: 2 }),
+    para(2, 'Plain body'),
+    para(3, 'Cell heading', { headingLevel: 1, inTable: true }),
+  ]
+  const labels = [{ index: 1, role: 'body' }, { index: 2, role: 'body' }, { index: 3, role: 'body' }]
+  const candidates = headingCandidates(paragraphs, labels)
+  assert.deepEqual(candidates, [
+    { index: 0, text: 'Kept', level: 1, source: 'word', isHeading: true },
+    { index: 1, text: 'Demoted', level: 2, source: 'ai', isHeading: false },
+  ])
+  assert.deepEqual(applyEditsToRows(candidates, new Map()).map(row => row.checked), [true, false])
+  assert.deepEqual(applyEditsToRows(candidates, new Map([[1, 'h2']])).map(row => row.checked), [true, true])
+})
+
+test('groupByCode keeps first-appearance order, and confirmItems adds a whole group', () => {
+  const report = [
+    item('yellow', 'gap', { paragraph: 1 }),
+    item('yellow', 'colour'),
+    item('yellow', 'gap', { paragraph: 2 }),
+  ]
+  const groups = groupByCode(report)
+  assert.deepEqual(groups, [
+    { code: 'gap', items: [report[0], report[2]] },
+    { code: 'colour', items: [report[1]] },
+  ])
+  const before = new Set([itemKey(report[1])])
+  const after = confirmItems(before, groups[0].items)
+  assert.deepEqual([...after].sort(), report.map(itemKey).sort())
+  assert.equal(before.size, 1)
+  assert.equal(canDownload(report, after), true)
+})
+
+test('cutToUtf16Length keeps within the UTF-16 limit without splitting a pair', () => {
+  assert.equal(cutToUtf16Length('Heading 1', 100), 'Heading 1')
+  assert.equal(cutToUtf16Length('a' + '😀'.repeat(60), 100), 'a' + '😀'.repeat(49))
+  assert.equal(cutToUtf16Length('😀'.repeat(60), 100).length, 100)
+  const { paragraphs } = toStructureRequest([{ ...fullPara(0, 'x'), styleName: '標'.repeat(150) }])
+  assert.equal(paragraphs[0].styleName.length, 100)
+})
