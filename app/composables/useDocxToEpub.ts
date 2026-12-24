@@ -33,6 +33,9 @@ export function useDocxToEpub() {
   const confirmed = shallowRef(new Set<string>())
   const progress = ref('')
   const aiFailure = ref<AiFailure | null>(null)
+  // Where a failed run stopped, as the batches before it are kept for the next try.
+  const aiResume = ref<{ current: number, total: number } | null>(null)
+  let completedBatches: StructureLabel[][] = []
 
   let docxBytes: ArrayBuffer | null = null
   // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
@@ -46,6 +49,8 @@ export function useDocxToEpub() {
     labels.value = []
     edits.value = new Map()
     aiFailure.value = null
+    aiResume.value = null
+    completedBatches = []
   })
   // Anything build() reads makes the last EPUB stale; entering step ③ rebuilds it.
   const dropResult = () => {
@@ -76,7 +81,7 @@ export function useDocxToEpub() {
     aiController?.abort()
   })
 
-  async function runAi() {
+  async function runAi({ isResuming = false } = {}) {
     const paragraphs = analysis.value?.paragraphs
     if (!paragraphs?.length) { return }
     aiController?.abort()
@@ -85,8 +90,11 @@ export function useDocxToEpub() {
     aiFailure.value = null
     const isCurrent = structureGeneration.start()
     const batches = chunkParagraphs(paragraphs)
+    if (!isResuming) { completedBatches = [] }
+    const completed = completedBatches
+    aiResume.value = null
     const outcome = await withProgress(
-      $t('docx_to_epub.progress_ai', { current: 1, total: batches.length }),
+      $t('docx_to_epub.progress_ai', { current: completed.length + 1, total: batches.length }),
       () => detectStructure(
         batches,
         (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', {
@@ -96,6 +104,11 @@ export function useDocxToEpub() {
         }),
         {
           signal: controller.signal,
+          outline: analysis.value?.outline,
+          completed,
+          onRetry: (current, total) => {
+            progress.value = $t('docx_to_epub.progress_retry', { current, total })
+          },
           onBatch: (current, total) => {
             progress.value = $t('docx_to_epub.progress_ai', { current, total })
           },
@@ -110,14 +123,16 @@ export function useDocxToEpub() {
     // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
     edits.value = new Map()
     aiFailure.value = outcome.failure
+    if (outcome.failure) { aiResume.value = { current: completed.length + 1, total: batches.length } }
   }
 
+  const isWordTrusted = computed(() => !!analysis.value?.headingsConsistent)
   const candidates = computed(() => (analysis.value
-    ? headingCandidates(analysis.value.paragraphs, labels.value)
+    ? headingCandidates(analysis.value.paragraphs, labels.value, isWordTrusted.value)
     : []))
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
   const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
-  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai').length)
+  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai' || row.suggestion).length)
 
   function setRole(index: number, role: Role) {
     structureGeneration.bump()
@@ -164,7 +179,8 @@ export function useDocxToEpub() {
           ? { data: new Uint8Array(await coverFile.arrayBuffer()), mediaType }
           : undefined,
         meta: cleanMeta(meta.value),
-        structure: applyUserEdits(labels.value, edits.value),
+        // Suggestions reach the book only through the author's own ticks.
+        structure: applyUserEdits(isWordTrusted.value ? [] : labels.value, edits.value),
         options: { splitLevel: splitLevel.value },
       })
     })
@@ -205,12 +221,14 @@ export function useDocxToEpub() {
     splitLevel,
     rows,
     aiHeadingCount,
+    isWordTrusted,
     setRole,
     setAll,
     result,
     confirmed,
     progress,
     aiFailure,
+    aiResume,
     runAnalyze,
     runAi,
     runBuild,

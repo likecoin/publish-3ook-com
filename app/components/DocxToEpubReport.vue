@@ -61,7 +61,7 @@
             />
             <p
               v-if="item.detail"
-              class="mt-1 text-xs break-words"
+              class="mt-1 text-xs break-words whitespace-pre-line"
               :class="FLAGGED_STYLES[level].detail"
               v-text="item.detail"
             />

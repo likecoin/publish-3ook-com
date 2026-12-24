@@ -21,6 +21,7 @@ import {
   groupReport,
   headingCandidates,
   isDocxFile,
+  isTransientError,
   itemKey,
   mergeBatchLabels,
   outlineFromLabels,
@@ -268,12 +269,12 @@ test('fetchStructureLabels rejects as a whole when a later batch fails', async (
   await assert.rejects(
     fetchStructureLabels([[fullPara(0, 'a')], [fullPara(1, 'b')]], async () => {
       calls += 1
-      if (calls === 2) { throw httpError(502, 'DOCX_STRUCTURE_FAILED') }
+      if (calls >= 2) { throw httpError(502, 'DOCX_STRUCTURE_FAILED') }
       return { labels: [{ index: 0, role: 'h1' }] }
-    }),
+    }, { wait: async () => {} }),
     error => aiFailureOf(error) === 'failed',
   )
-  assert.equal(calls, 2)
+  assert.equal(calls, 4)
 })
 
 test('headingCandidates marks AI headings, and applyEditsToRows keeps unticked rows listed', () => {
@@ -392,4 +393,83 @@ test('cutToUtf16Length keeps within the UTF-16 limit without splitting a pair', 
   assert.equal(cutToUtf16Length('😀'.repeat(60), 100).length, 100)
   const { paragraphs } = toStructureRequest([{ ...fullPara(0, 'x'), styleName: '標'.repeat(150) }])
   assert.equal(paragraphs[0].styleName.length, 100)
+})
+
+test('isTransientError covers a hidden gateway timeout but no refusal', () => {
+  assert.equal(isTransientError(new FetchError('Failed to fetch')), true)
+  assert.equal(isTransientError(httpError(504)), true)
+  assert.equal(isTransientError(httpError(408)), true)
+  assert.equal(isTransientError(httpError(400)), false)
+  assert.equal(isTransientError(httpError(403, 'DAILY_QUOTA_EXCEEDED')), false)
+})
+
+test('fetchStructureLabels retries only the batch that failed', async () => {
+  const sent = []
+  const waits = []
+  const retries = []
+  const labels = await fetchStructureLabels(
+    [[fullPara(0, 'a')], [fullPara(1, 'b')]],
+    async (body) => {
+      const { index } = body.paragraphs[0]
+      sent.push(index)
+      if (sent.length === 2) { throw new FetchError('Failed to fetch') }
+      return { labels: [{ index, role: 'h1' }] }
+    },
+    { wait: async (ms) => { waits.push(ms) }, onRetry: (current, total) => { retries.push(`${current}/${total}`) } },
+  )
+  assert.deepEqual(sent, [0, 1, 1])
+  assert.deepEqual(waits, [2000])
+  assert.deepEqual(retries, ['2/2'])
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }, { index: 1, role: 'h1' }])
+})
+
+test('detectStructure resumes at the failed batch, keeping the ones before it', async () => {
+  const batches = [[fullPara(0, 'a')], [fullPara(1, 'b')], [fullPara(2, 'c')]]
+  const completed = []
+  const sent = []
+  let isDown = true
+  const post = async (body) => {
+    const { index } = body.paragraphs[0]
+    sent.push(index)
+    if (index === 1 && isDown) { throw httpError(403, 'DAILY_QUOTA_EXCEEDED') }
+    return { labels: [{ index, role: 'h1' }] }
+  }
+  assert.deepEqual(await detectStructure(batches, post, { completed }), { labels: [], failure: 'quota' })
+  assert.equal(completed.length, 1)
+  isDown = false
+  const outcome = await detectStructure(batches, post, { completed })
+  assert.deepEqual(sent, [0, 1, 1, 2])
+  assert.deepEqual(outcome.labels.map(label => label.index), [0, 1, 2])
+  assert.equal(outcome.failure, null)
+})
+
+test('headingCandidates only suggests when the Word headings are trusted', () => {
+  const paragraphs = [
+    para(0, '第一章 渡船', { headingLevel: 1 }),
+    para(1, '她真的走了。'),
+    para(2, '砰！'),
+    para(3, '第二章 舊燈塔', { headingLevel: 1 }),
+    para(4, '尾聲', { headingLevel: 1 }),
+  ]
+  const labels = [
+    { index: 1, role: 'h1' }, { index: 2, role: 'h1' }, { index: 3, role: 'body' }, { index: 4, role: 'h2' },
+  ]
+  const candidates = headingCandidates(paragraphs, labels, true)
+  assert.deepEqual(applyEditsToRows(candidates, new Map()).map(row => [row.index, row.level, row.checked, row.source]), [
+    [0, 1, true, 'word'],
+    [1, 1, false, 'ai'],
+    [2, 1, false, 'ai'],
+    [3, 1, true, 'word'],
+    [4, 1, true, 'word'],
+  ])
+  assert.deepEqual(candidates.map(row => row.suggestion), [undefined, undefined, undefined, 'body', 'h2'])
+  assert.equal(applyEditsToRows(candidates, new Map([[1, 'h1']]))[1].checked, true)
+})
+
+test('toStructureRequest sends the Word headings with every batch, within the API limits', () => {
+  assert.equal('headings' in toStructureRequest([fullPara(0, 'a')]), false)
+  const outline = Array.from({ length: 250 }, (_, index) => ({ index, level: 1, text: '章'.repeat(100) }))
+  const { headings } = toStructureRequest([fullPara(0, 'a')], outline)
+  assert.equal(headings.length, 200)
+  assert.deepEqual(headings[0], { index: 0, level: 1, text: '章'.repeat(80) })
 })
