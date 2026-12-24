@@ -316,6 +316,8 @@
   "docx_to_epub.contents_pages_odd_hint": "Lines marked “No page number” may not belong to the list. Check them before removing it.",
   "docx_to_epub.contents_pages_partial": "The list may go on: the lines after it still look like entries. If you remove it, check the start of the e-book.",
   "docx_to_epub.contents_pages_title": "The manuscript has a typed list of contents ({n} lines). Remove it?",
+  "docx_to_epub.contents_title_left": "This line looks like the title of the contents. Remove it?",
+  "docx_to_epub.contents_title_left_hint": "The table of contents Word made is gone, but the line above it is still in the book.",
   "docx_to_epub.cover_drop": "Drop the cover image here, or click to choose",
   "docx_to_epub.cover_hint": "JPG or PNG only",
   "docx_to_epub.cover_label": "Cover",
