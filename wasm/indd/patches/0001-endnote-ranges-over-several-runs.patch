@@ -1,0 +1,293 @@
+diff --git a/docs/format/footnotes.md b/docs/format/footnotes.md
+index 4f07a11..ce3d4e4 100644
+--- a/docs/format/footnotes.md
++++ b/docs/format/footnotes.md
+@@ -217,7 +217,9 @@ around the range, both U+FEFF included in `Content`: inside one
+ pair), or as a child of the `ParagraphStyleRange` around several (1
+ range in a 17.2 file with a DOM 14 IDML). How IDML writes a range across
+ paragraphs is not shown. The converter writes ranges within one
+-character range and leaves out the wrapper of others, with a warning.
++paragraph style range (inside the character range when in one, or as a
++child of the `ParagraphStyleRange` around several) and leaves out the
++wrapper of others, with a warning.
+ 
+ **Endnote text frame.** A text frame whose story is the endnote story is
+ written as `EndnoteTextFrame`, with the attributes and children of a
+diff --git a/src/idml/story.rs b/src/idml/story.rs
+index 1f96c20..a384401 100644
+--- a/src/idml/story.rs
++++ b/src/idml/story.rs
+@@ -343,6 +343,15 @@ impl Writer<'_> {
+                     .any(|t| t.start <= r.start && r.start < run_end(t))
+             })
+             .collect();
++        let endnotes: Vec<&crate::model::EndnoteRange> = story
++            .endnote_ranges
++            .iter()
++            .filter(|r| r.paragraph && r.start >= lo && r.start < hi)
++            .filter(|r| {
++                runs.iter()
++                    .any(|t| t.start <= r.start && r.start < run_end(t))
++            })
++            .collect();
+         let lifted = if lift {
+             lifted_changes(runs, story, &sources)
+         } else {
+@@ -376,6 +385,7 @@ impl Writer<'_> {
+         let cuts: Vec<usize> = sources
+             .iter()
+             .map(|r| (r.start, r.len))
++            .chain(endnotes.iter().map(|r| (r.start, r.len)))
+             .chain(
+                 lifted
+                     .iter()
+@@ -539,23 +549,30 @@ impl Writer<'_> {
+             let first = i;
+             while i < n && para_of(runs[i]) == para && (i == first || !boundary(runs[i].start)) {
+                 let r = runs[i];
+-                // Sources and changes that start here, the longest first;
+-                // a change before a source of the same extent.
+-                let mut starting: Vec<(usize, bool, usize)> = inner
++                // Changes, endnote ranges and sources that start here, the
++                // longest first; at equal extent: change, endnote, source.
++                let mut starting: Vec<(usize, u8, usize)> = inner
+                     .iter()
+                     .filter(|&&k| story.changes[k].start == r.start)
+-                    .map(|&k| (change_end(k), true, k))
++                    .map(|&k| (change_end(k), 0, k))
++                    .chain(
++                        endnotes
++                            .iter()
++                            .enumerate()
++                            .filter(|(_, e)| e.start == r.start)
++                            .map(|(j, e)| (e.start + e.len, 1, j)),
++                    )
+                     .chain(
+                         sources
+                             .iter()
+                             .enumerate()
+                             .filter(|(_, s)| s.start == r.start)
+-                            .map(|(j, s)| (s.start + s.len, false, j)),
++                            .map(|(j, s)| (s.start + s.len, 2, j)),
+                     )
+                     .collect();
+-                starting.sort_by_key(|&(end, change, _)| (std::cmp::Reverse(end), !change));
+-                for (end, change, k) in starting {
+-                    if change {
++                starting.sort_by_key(|&(end, kind, _)| (std::cmp::Reverse(end), kind));
++                for (end, kind, k) in starting {
++                    if kind == 0 {
+                         x.start("Change");
+                         if let Some(e) = insertion(k) {
+                             self.change_attrs(x, e, "InsertedText");
+@@ -563,6 +580,14 @@ impl Writer<'_> {
+                         open.push(end);
+                         continue;
+                     }
++                    if kind == 1 {
++                        let e = endnotes[k];
++                        x.start("EndnoteRange")
++                            .attr("Self", uref(Some(e.uid)))
++                            .attr("SourceEndnote", uref(Some(e.endnote)));
++                        open.push(end);
++                        continue;
++                    }
+                     let s = sources[k];
+                     let Some(src) = self.doc.text_sources.get(&s.source) else {
+                         continue;
+@@ -724,7 +749,10 @@ impl Writer<'_> {
+                 endnote = None;
+             }
+             if endnote.is_none()
+-                && let Some(r) = story.endnote_ranges.iter().find(|r| r.start == pos)
++                && let Some(r) = story
++                    .endnote_ranges
++                    .iter()
++                    .find(|r| r.start == pos && !r.paragraph)
+             {
+                 // Around the endnote's text, inside the character range
+                 // (footnotes.md).
+@@ -1450,6 +1478,80 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn writes_paragraph_level_endnote_ranges_around_split_ranges() {
++        use crate::model::{Attrs, EndnoteRange};
++        let run = |start, text: &str, style| TextRun {
++            start,
++            text: text.into(),
++            paragraph_style: None,
++            character_style: style,
++            paragraph_attrs: Attrs::default(),
++            character_attrs: Attrs::default(),
++            paragraph_run: 0,
++        };
++        let story = Story {
++            uid: 9,
++            runs: vec![
++                run(0, "ab", None),
++                run(2, "cd", Some(0x30)),
++                run(4, "ef\r", None),
++            ],
++            anchors: Default::default(),
++            tables: Default::default(),
++            text_variables: Default::default(),
++            sources: Vec::new(),
++            xml_markers: Default::default(),
++            footnotes: Default::default(),
++            notes: Default::default(),
++            deletions: Default::default(),
++            changes: Vec::new(),
++            index_markers: Default::default(),
++            endnotes: Default::default(),
++            is_endnote: true,
++            endnote_ranges: vec![EndnoteRange {
++                start: 1,
++                len: 4,
++                uid: 0x40,
++                endnote: 0x41,
++                paragraph: true,
++            }],
++            text_destinations: Default::default(),
++            xml_element: None,
++            orientation: None,
++            toc_style: None,
++            settings: Default::default(),
++        };
++        let doc = Document::default();
++        let w = Writer::for_test(&doc);
++        let out: String = w.story(&story).lines().map(str::trim).collect();
++        assert!(
++            out.contains(r#"<EndnoteRange Self="u40" SourceEndnote="u41">"#),
++            "{out}"
++        );
++        let shape: String = out
++            .split('<')
++            .skip_while(|t| !t.starts_with("ParagraphStyleRange"))
++            .map(|t| {
++                let (tag, rest) = t.split_once('>').unwrap_or((t, ""));
++                let name = tag.split(' ').next().unwrap_or("");
++                format!("<{name}>{rest}")
++            })
++            .collect();
++        assert!(
++            shape.starts_with(
++                "<ParagraphStyleRange><CharacterStyleRange><Content>a</Content>\
++                 </CharacterStyleRange><EndnoteRange><CharacterStyleRange>\
++                 <Content>b</Content></CharacterStyleRange><CharacterStyleRange>\
++                 <Content>cd</Content></CharacterStyleRange><CharacterStyleRange>\
++                 <Content>e</Content></CharacterStyleRange></EndnoteRange>\
++                 <CharacterStyleRange><Content>f</Content></CharacterStyleRange>\
++                 </ParagraphStyleRange>"
++            ),
++            "{shape}"
++        );
++    }
++
+     #[test]
+     fn writes_inserted_text_above_the_ranges_it_covers() {
+         use crate::model::{Attrs, ChangeEntry, ChangeRun, TextSource};
+diff --git a/src/model/story.rs b/src/model/story.rs
+index 1cfee07..eb80a5b 100644
+--- a/src/model/story.rs
++++ b/src/model/story.rs
+@@ -173,6 +173,9 @@ pub struct EndnoteRange {
+     pub uid: u32,
+     /// The endnote it belongs to (class 0x2805).
+     pub endnote: u32,
++    /// Written around character ranges in the paragraph range, instead of
++    /// inside one character range.
++    pub paragraph: bool,
+ }
+ 
+ /// Text orientation of a story (IDML `StoryOrientation`).
+@@ -667,27 +670,76 @@ impl<'a> Reader<'a> {
+             .into_iter()
+             .partition(|r| self.class(r.source) == Some(class::ENDNOTE_RANGE));
+         let mut sources = rest;
++        let run_end = |t: &TextRun| t.start + t.text.encode_utf16().count();
+         let mut endnote_ranges = Vec::new();
+         for r in ranges {
++            if r.len == 0 {
++                continue;
++            }
+             let endnote = self
+                 .chunk(r.source, chunk::RANGE_ENDNOTE)?
+                 .and_then(|d| self.enc().u32_at(&d, 0))
+                 .and_then(uid_or_none);
+-            let inside = runs.iter().any(|t| {
+-                r.start >= t.start && r.start + r.len <= t.start + t.text.encode_utf16().count()
+-            });
+-            match endnote {
+-                Some(endnote) if inside && r.len > 0 => endnote_ranges.push(EndnoteRange {
+-                    start: r.start,
+-                    len: r.len,
+-                    uid: r.source,
+-                    endnote,
+-                }),
+-                _ => self.warn(format!(
++            let Some(endnote) = endnote else {
++                self.warn(format!(
++                    "story {uid}: endnote range {} has no endnote; left out",
++                    r.source
++                ));
++                continue;
++            };
++            let end = r.start + r.len;
++            let found = runs
++                .iter()
++                .position(|t| r.start >= t.start && r.start < run_end(t))
++                .and_then(|a| {
++                    let b = runs
++                        .iter()
++                        .position(|t| end > t.start && end <= run_end(t))?;
++                    (a <= b).then(|| &runs[a..=b])
++                });
++            let Some(span) = found else {
++                self.warn(format!(
+                     "story {uid}: endnote range {} spans several text ranges; left out",
+                     r.source
+-                )),
++                ));
++                continue;
++            };
++            let first = &span[0];
++            let one_paragraph = span.windows(2).all(|w| run_end(&w[0]) == w[1].start)
++                && span.iter().all(|t| {
++                    (t.paragraph_style, &t.paragraph_attrs, t.paragraph_run)
++                        == (
++                            first.paragraph_style,
++                            &first.paragraph_attrs,
++                            first.paragraph_run,
++                        )
++                });
++            if !one_paragraph {
++                self.warn(format!(
++                    "story {uid}: endnote range {} spans several paragraph style ranges; left out",
++                    r.source
++                ));
++                continue;
++            }
++            let paragraph = span.len() > 1;
++            if paragraph
++                && xml_markers
++                    .range(r.start..end)
++                    .any(|(_, m)| !matches!(m, XmlMarker::Hidden))
++            {
++                self.warn(format!(
++                    "story {uid}: endnote range {} holds an XML marker; left out",
++                    r.source
++                ));
++                continue;
+             }
++            endnote_ranges.push(EndnoteRange {
++                start: r.start,
++                len: r.len,
++                uid: r.source,
++                endnote,
++                paragraph,
++            });
+         }
+         endnote_ranges.sort_by_key(|r| r.start);
+         // IDML writes a text source inside one character range, or as a
