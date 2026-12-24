@@ -110,7 +110,7 @@ export function useDocxToEpub() {
   watch([docx, cover, labels, edits], dropResult, { flush: 'sync' })
   // Other headings leave other blank lines and lines after pictures, so the author is asked again.
   watch([labels, edits], () => {
-    choices.value = { ...choices.value, sceneBreaks: undefined, captions: undefined }
+    choices.value = { ...choices.value, sceneBreaks: undefined, captions: undefined, notCaptions: undefined, typedNotes: undefined }
   }, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
 
@@ -273,7 +273,10 @@ export function useDocxToEpub() {
           sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks],
           stripTitleMarks: chosen.stripTitleMarks,
           captions: chosen.captions && [...chosen.captions],
+          notCaptions: chosen.notCaptions && [...chosen.notCaptions],
           dropContentsPages: chosen.dropContentsPages,
+          pageBreaks: chosen.pageBreaks,
+          typedNotes: chosen.typedNotes && [...chosen.typedNotes],
           pangu: chosen.hasSpacing,
         },
       })
