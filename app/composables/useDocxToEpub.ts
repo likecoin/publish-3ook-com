@@ -136,9 +136,11 @@ export function useDocxToEpub() {
   ))
   const candidates = computed(() => (analysis.value
     ? headingCandidates(analysis.value.paragraphs, reviewed.value.labels, isWordTrusted.value)
-        .map(row => (row.source === 'ai' && reviewed.value.numbered.has(row.index)
-          ? { ...row, source: 'number' as const }
-          : row))
+        .map(row => ({
+          ...row,
+          ...(row.source === 'ai' && reviewed.value.numbered.has(row.index) && { source: 'number' as const }),
+          isHeading: row.isHeading && !reviewed.value.doubtful.has(row.index),
+        }))
     : []))
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
   const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
@@ -198,7 +200,12 @@ export function useDocxToEpub() {
           : undefined,
         meta: cleanMeta(meta.value),
         // Suggestions reach the book only through the author's own ticks.
-        structure: applyUserEdits(isWordTrusted.value ? [] : reviewed.value.labels, edits.value),
+        structure: applyUserEdits(
+          isWordTrusted.value
+            ? []
+            : reviewed.value.labels.filter(({ index }) => !reviewed.value.doubtful.has(index)),
+          edits.value,
+        ),
         options: { splitLevel: splitLevel.value },
       })
     })

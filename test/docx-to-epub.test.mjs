@@ -512,3 +512,18 @@ test('chapterGaps names the headings around a missing chapter, by what is ticked
   assert.deepEqual(chapterGaps(paragraphs, applyEditsToRows(candidates, new Map())), [{ after: '第三章', before: '第五章' }])
   assert.deepEqual(chapterGaps(paragraphs, applyEditsToRows(candidates, new Map([[6, 'body']]))), [])
 })
+
+test('labelChapterNumbers finds a whole sequence behind a repeated book name without the AI', () => {
+  const paragraphs = Array.from({ length: 4 }, (_, i) => [`渡口紀事──第${i + 1}章──題`, TEXT]).flat()
+    .map((text, index) => fullPara(index, text))
+  const { labels } = labelChapterNumbers(paragraphs, [], false)
+  assert.deepEqual(labels.map(({ index, role }) => [index, role]), [[0, 'h1'], [2, 'h1'], [4, 'h1'], [6, 'h1']])
+  assert.deepEqual(chapterGaps(paragraphs, []), [])
+})
+
+test('labelChapterNumbers doubts a sentence the AI took for a heading in a numbered book', () => {
+  const paragraphs = [...Array.from({ length: 10 }, (_, i) => [`第${i + 1}章`, TEXT]).flat(), '你終於來了。', TEXT]
+    .map((text, index) => fullPara(index, text))
+  const { doubtful } = labelChapterNumbers(paragraphs, [{ index: 0, role: 'h1' }, { index: 20, role: 'h1' }], false)
+  assert.deepEqual([...doubtful], [20])
+})

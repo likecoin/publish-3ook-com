@@ -287,12 +287,14 @@ export function labelChapterNumbers(
   paragraphs: ParaInfo[],
   labels: StructureLabel[],
   isWordTrusted: boolean,
-): { labels: StructureLabel[], numbered: Set<number> } {
-  const { added, relevelled } = reviewChapterNumbers(paragraphs, headingsOf(paragraphs, isWordTrusted ? [] : labels))
+): { labels: StructureLabel[], numbered: Set<number>, doubtful: Set<number> } {
+  const { added, relevelled, doubtful } = reviewChapterNumbers(paragraphs, headingsOf(paragraphs, isWordTrusted ? [] : labels))
   const changes = [...added, ...relevelled]
   return {
     labels: mergeBatchLabels([labels, changes.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))]),
     numbered: new Set(changes.map(({ index }) => index)),
+    // Listed but unticked, so they stay out of the book until the author says otherwise.
+    doubtful: new Set(doubtful),
   }
 }
 
@@ -302,7 +304,10 @@ const headingsOf = (paragraphs: ParaInfo[], labels: StructureLabel[]) =>
 // Texts either side of each hole in the numbering that no paragraph in the manuscript fills.
 export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow[]): { after: string, before: string }[] {
   const texts = new Map(rows.map(row => [row.index, row.text.trim()]))
-  return reviewChapterNumbers(paragraphs, rows.filter(row => row.checked)).gaps
+  const checked = rows.filter(row => row.checked)
+  const indexes = new Set(checked.map(row => row.index))
+  return reviewChapterNumbers(paragraphs, checked).gaps
+    .filter(({ after, before }) => indexes.has(after) && indexes.has(before))
     .map(({ after, before }) => ({ after: texts.get(after) ?? '', before: texts.get(before) ?? '' }))
 }
 
