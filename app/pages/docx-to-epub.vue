@@ -655,7 +655,7 @@ function goToStep(index: string | number | undefined) {
 
 // Refused files, which hold the next step until replaced or left out.
 const rejected = ref<RejectedFile[]>([])
-const docxError = computed(() => (['doc', 'locked', 'other'] as const).flatMap((kind) => {
+const docxError = computed(() => (['doc', 'locked', 'damaged', 'other'] as const).flatMap((kind) => {
   const names = rejected.value.filter(file => file.kind === kind).map(({ name }) => name)
   return names.length
     ? [$t(`docx_to_epub.docx_rejected_${kind}`, { files: names.join($t('docx_to_epub.list_separator')) })]

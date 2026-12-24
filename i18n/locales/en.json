@@ -329,6 +329,7 @@
   "docx_to_epub.docx_hint": "Word (.docx) only. If your book has one file per chapter, choose all the files at once",
   "docx_to_epub.docx_label": "Word manuscript",
   "docx_to_epub.docx_leave_out": "Leave these files out",
+  "docx_to_epub.docx_rejected_damaged": "{files}: this file is damaged and cannot be read. Save it as .docx again in Word or Google Docs, then upload it.",
   "docx_to_epub.docx_rejected_doc": "{files}: this is an old Word file (.doc). Open it in Word or Google Docs, save it as .docx, then upload it again.",
   "docx_to_epub.docx_rejected_locked": "{files}: this file has a password. Remove the password in Word, save it, then upload it again.",
   "docx_to_epub.docx_rejected_other": "{files}: not a Word file. Only .docx is accepted.",
