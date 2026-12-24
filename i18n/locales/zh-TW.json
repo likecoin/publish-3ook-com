@@ -322,6 +322,7 @@
   "docx_to_epub.optional_meta_hint": "出版社、語言、ISBN、簡介",
   "docx_to_epub.outline_title": "目錄（{n}）",
   "docx_to_epub.page_title": "Word 轉 EPUB",
+  "docx_to_epub.paragraph_opening": "「{text}」",
   "docx_to_epub.paragraph_position": "第 {n} 段",
   "docx_to_epub.preview_blocked": "有要修正的項目，暫時不能下載預覽。請先在 Word 修改後重新上載。",
   "docx_to_epub.preview_download": "下載 EPUB 預覽",

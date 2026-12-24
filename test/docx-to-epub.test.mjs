@@ -27,6 +27,7 @@ import {
   labelChapterNumbers,
   mergeBatchLabels,
   outlineFromLabels,
+  paragraphOpening,
   suggestSplitLevel,
   toStructureRequest,
 } from '../app/utils/docxToEpub.ts'
@@ -526,4 +527,20 @@ test('labelChapterNumbers doubts a sentence the AI took for a heading in a numbe
     .map((text, index) => fullPara(index, text))
   const { doubtful } = labelChapterNumbers(paragraphs, [{ index: 0, role: 'h1' }, { index: 20, role: 'h1' }], false)
   assert.deepEqual([...doubtful], [20])
+})
+
+test('paragraphOpening shows how a paragraph starts, on one line', () => {
+  const paragraphs = [fullPara(0, ' 雨下了\n整夜 '), fullPara(1, '字'.repeat(16)), fullPara(2, '')]
+  assert.equal(paragraphOpening(paragraphs, 0), '雨下了 整夜')
+  assert.equal(paragraphOpening(paragraphs, 1), `${'字'.repeat(15)}⋯⋯`)
+  assert.equal(paragraphOpening(paragraphs, 2), '')
+  assert.equal(paragraphOpening(paragraphs, 9), '')
+})
+
+test('labelChapterNumbers doubts a lone series label Word styles as a chapter', () => {
+  const texts = ['第一集', ...Array.from({ length: 4 }, (_, i) => [`第${i + 1}章`, TEXT]).flat()]
+  const paragraphs = texts.map((text, index) => ({ ...fullPara(index, text), headingLevel: index ? 0 : 1 }))
+  const { labels, doubtful } = labelChapterNumbers(paragraphs, [], false)
+  assert.deepEqual([...doubtful], [0])
+  assert.deepEqual(labels.map(({ index }) => index), [1, 3, 5, 7])
 })

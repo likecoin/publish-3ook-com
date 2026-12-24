@@ -203,7 +203,7 @@ export function useDocxToEpub() {
         structure: applyUserEdits(
           isWordTrusted.value
             ? []
-            : reviewed.value.labels.filter(({ index }) => !reviewed.value.doubtful.has(index)),
+            : applyUserEdits(reviewed.value.labels, new Map([...reviewed.value.doubtful].map(index => [index, 'body']))),
           edits.value,
         ),
         options: { splitLevel: splitLevel.value },

@@ -322,6 +322,7 @@
   "docx_to_epub.optional_meta_hint": "Publisher, language, ISBN, description",
   "docx_to_epub.outline_title": "Table of contents ({n})",
   "docx_to_epub.page_title": "Word to EPUB",
+  "docx_to_epub.paragraph_opening": "“{text}”",
   "docx_to_epub.paragraph_position": "Paragraph {n}",
   "docx_to_epub.preview_blocked": "Preview download is unavailable while items need fixing; fix them in Word and upload it again.",
   "docx_to_epub.preview_download": "Download EPUB to preview",

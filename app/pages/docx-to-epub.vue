@@ -357,6 +357,7 @@
           <DocxToEpubReport
             v-model:confirmed="confirmed"
             :report="result.report"
+            :paragraphs="analysis?.paragraphs"
           />
           <DocxToEpubOutline :entries="result.outline" />
         </div>

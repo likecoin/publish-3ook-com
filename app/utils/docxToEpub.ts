@@ -329,6 +329,14 @@ export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[])
   return !levels.has(1) && levels.has(2) ? 2 : 1
 }
 
+const OPENING_CHARS = 15
+
+// How a paragraph starts, since its number means nothing to an author looking at Word.
+export function paragraphOpening(paragraphs: ParaInfo[], index: number): string {
+  const text = Array.from(paragraphs[index]?.text.replace(/\s+/g, ' ').trim() ?? '')
+  return text.length > OPENING_CHARS ? `${text.slice(0, OPENING_CHARS).join('')}⋯⋯` : text.join('')
+}
+
 export const DOCX_ACCEPT = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export const COVER_ACCEPT = '.jpg,.jpeg,.png,image/jpeg,image/png'
 
