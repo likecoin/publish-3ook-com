@@ -66,6 +66,8 @@
                 :disabled="isBusy"
                 icon="i-heroicons-document-arrow-up"
                 layout="list"
+                multiple
+                :preview="files.length < 2"
                 :label="$t('docx_to_epub.docx_drop')"
                 :description="$t('docx_to_epub.docx_hint')"
                 class="w-full min-h-40"
@@ -87,6 +89,15 @@
               />
             </UFormField>
           </div>
+
+          <DocxToEpubMerge
+            v-if="parts.length"
+            v-model:parts="parts"
+            :missing="mergeGaps.missing"
+            :duplicates="mergeGaps.duplicates"
+            :disabled="isBusy"
+            @clear="docxModel = []"
+          />
 
           <div class="grid sm:grid-cols-2 gap-4">
             <UFormField
@@ -529,6 +540,10 @@ const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const {
   step,
+  files,
+  setFiles,
+  parts,
+  mergeGaps,
   docx,
   cover,
   meta,
@@ -606,10 +621,14 @@ const coverError = ref('')
 
 // The dropzone ignores `accept`, so a dropped HEIC or .doc is refused here too.
 const docxModel = computed({
-  get: () => docx.value,
-  set: (file: File | null | undefined) => {
-    docxError.value = file && !isDocxFile(file) ? $t('docx_to_epub.docx_rejected') : ''
-    docx.value = file && !docxError.value ? file : null
+  get: () => files.value,
+  set: async (chosen: File[] | null | undefined) => {
+    const accepted = (chosen ?? []).filter(isDocxFile)
+    docxError.value = accepted.length < (chosen?.length ?? 0) ? $t('docx_to_epub.docx_rejected') : ''
+    try { await setFiles(accepted) }
+    catch (error) {
+      showErrorToast($t('docx_to_epub.analyze_failed'), { description: (error as Error)?.message })
+    }
   },
 })
 const coverModel = computed({
@@ -622,7 +641,7 @@ const coverModel = computed({
 
 const canGoNext = computed(() => {
   switch (step.value) {
-    case 1: return !!(docx.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
+    case 1: return !!(docx.value.length && cover.value && meta.value.title.trim() && meta.value.author.trim())
     case 2: return !!analysis.value
     default: return !!result.value
   }

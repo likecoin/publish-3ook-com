@@ -1,4 +1,4 @@
-import type { AnalyzeResult, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, MergePart, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
@@ -389,6 +389,17 @@ export function paragraphOpening(paragraphs: ParaInfo[], index: number): string 
 
 export const DOCX_ACCEPT = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export const COVER_ACCEPT = '.jpg,.jpeg,.png,image/jpeg,image/png'
+
+/** One Word file of a book that came as several. */
+export interface DocxPart extends MergePart {
+  isIncluded: boolean
+}
+
+export function moveItem<T>(items: T[], from: number, to: number): T[] {
+  const moved = [...items]
+  moved.splice(to, 0, ...moved.splice(from, 1))
+  return moved
+}
 
 export function isDocxFile(file: File) {
   return /\.docx$/i.test(file.name)
