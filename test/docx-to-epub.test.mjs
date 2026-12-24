@@ -14,6 +14,7 @@ import {
   canDownloadPreview,
   chapterGaps,
   confirmItems,
+  countAiHeadings,
   coverMediaType,
   createGeneration,
   cutToUtf16Length,
@@ -726,4 +727,12 @@ test('paragraphsForAi sends only likely titles once the numbering accounts for t
   // A chapter missing from the count may be worded some other way, so AI reads everything.
   const holed = paragraphs.filter(p => !p.text.startsWith('第5章'))
   assert.equal(paragraphsForAi(holed, { isFull: false }).length, holed.length)
+})
+
+test('countAiHeadings counts as worked out only what starts out ticked', () => {
+  const row = (source, isHeading, extra = {}) => ({ index: 0, text: '渡口', level: 1, source, isHeading, ...extra })
+  const rows = [row('ai', true), row('number', true), row('ai', false), row('word', true)]
+  assert.deepEqual(countAiHeadings(rows), { all: 3, ticked: 2 })
+  // Word's own headings stay ticked whatever AI makes of them.
+  assert.deepEqual(countAiHeadings([row('word', true, { suggestion: 'h2' }), row('ai', false)]), { all: 2, ticked: 0 })
 })

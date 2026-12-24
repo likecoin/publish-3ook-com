@@ -52,7 +52,10 @@
             :label="$t(`docx_to_epub.tables_shown_${table.shownAs ?? 'none'}`)"
           />
         </p>
-        <details v-if="pictures.get(table.number)?.length">
+        <details
+          v-if="pictures.get(table.number)?.length"
+          :open="tables.length <= OPEN_TABLES_MAX"
+        >
           <summary
             class="text-xs text-muted cursor-pointer"
             v-text="$t('docx_to_epub.tables_pictures', { n: pictures.get(table.number)!.length })"
@@ -104,11 +107,12 @@ const { tables, capture, files, error = '' } = defineProps<{
 }>()
 const emit = defineEmits<{ select: [files: File[]] }>()
 
-const { IS_DOCX_REVIEW_ENABLED } = useRuntimeConfig().public
-const privacy = computed(() => $t(`docx_to_epub.tables_pdf_privacy${IS_DOCX_REVIEW_ENABLED ? '_review' : ''}`))
+const { isAvailable } = useDocxReviewAvailability()
+const privacy = computed(() => $t(`docx_to_epub.tables_pdf_privacy${isAvailable.value ? '_review' : ''}`))
 
 const PDF_WAYS = ['tables_pdf_word', 'tables_pdf_mac', 'tables_pdf_docs', 'tables_pdf_as_saved'] as const
 const LONG_ROWS = 20
+const OPEN_TABLES_MAX = 5
 
 const pictures = shallowRef(new Map<number, { url: string, alt: string }[]>())
 function release() {
