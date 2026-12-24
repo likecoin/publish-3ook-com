@@ -314,6 +314,8 @@
   "docx_to_epub.language_label": "語言",
   "docx_to_epub.list_separator": "、",
   "docx_to_epub.no_headings": "找不到章名，全書會成為一章。可按「讓 AI 再檢查一次」。",
+  "docx_to_epub.only_h2_split_1": "章名都是 H2，只按 H1 切分會令全書變成一章。",
+  "docx_to_epub.only_h2_split_2": "章名都是 H2，沒有 H1，所以已自動選「H1＋H2」分章。",
   "docx_to_epub.optional_meta": "其他資料（選填）",
   "docx_to_epub.optional_meta_hint": "出版社、語言、ISBN、簡介",
   "docx_to_epub.outline_title": "目錄（{n}）",

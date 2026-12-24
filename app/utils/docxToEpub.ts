@@ -293,6 +293,12 @@ export function applyEditsToRows(candidates: HeadingCandidate[], edits: Map<numb
   })
 }
 
+// Chapters styled one level down would otherwise all land in one file.
+export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[]): 1 | 2 {
+  const levels = new Set(rows.filter(row => row.checked).map(row => row.level))
+  return !levels.has(1) && levels.has(2) ? 2 : 1
+}
+
 export const DOCX_ACCEPT = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export const COVER_ACCEPT = '.jpg,.jpeg,.png,image/jpeg,image/png'
 

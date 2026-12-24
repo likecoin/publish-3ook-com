@@ -25,6 +25,7 @@ import {
   itemKey,
   mergeBatchLabels,
   outlineFromLabels,
+  suggestSplitLevel,
   toStructureRequest,
 } from '../app/utils/docxToEpub.ts'
 
@@ -472,4 +473,14 @@ test('toStructureRequest sends the Word headings with every batch, within the AP
   const { headings } = toStructureRequest([fullPara(0, 'a')], outline)
   assert.equal(headings.length, 200)
   assert.deepEqual(headings[0], { index: 0, level: 1, text: '章'.repeat(80) })
+})
+
+test('suggestSplitLevel splits at H2 only when no H1 is ticked', () => {
+  const row = (level, checked = true) => ({ level, checked })
+  assert.equal(suggestSplitLevel([row(2), row(2), row(3)]), 2)
+  assert.equal(suggestSplitLevel([row(1, false), row(2)]), 2)
+  assert.equal(suggestSplitLevel([row(1), row(2)]), 1)
+  assert.equal(suggestSplitLevel([row(2, false)]), 1)
+  assert.equal(suggestSplitLevel([row(3)]), 1)
+  assert.equal(suggestSplitLevel([]), 1)
 })

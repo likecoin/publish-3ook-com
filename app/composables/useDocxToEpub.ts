@@ -12,6 +12,7 @@ import {
   headingCandidates,
   roleOfLevel,
   sleep,
+  suggestSplitLevel,
 } from '~/utils/docxToEpub'
 
 type Role = StructureLabel['role']
@@ -28,7 +29,7 @@ export function useDocxToEpub() {
   const analysis = shallowRef<AnalyzeResult | null>(null)
   const labels = shallowRef<StructureLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
-  const splitLevel = ref<1 | 2>(1)
+  const splitChoice = ref<1 | 2 | null>(null)
   const result = shallowRef<BuildResult | null>(null)
   const confirmed = shallowRef(new Set<string>())
   const progress = ref('')
@@ -43,6 +44,7 @@ export function useDocxToEpub() {
   const buildGeneration = createGeneration()
 
   watch(docx, () => {
+    splitChoice.value = null
     structureGeneration.bump()
     docxBytes = null
     analysis.value = null
@@ -57,7 +59,7 @@ export function useDocxToEpub() {
     buildGeneration.bump()
     result.value = null
   }
-  watch([docx, cover, splitLevel, labels, edits], dropResult, { flush: 'sync' })
+  watch([docx, cover, labels, edits], dropResult, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
 
   async function withProgress<T>(message: string, task: () => Promise<T>) {
@@ -132,6 +134,13 @@ export function useDocxToEpub() {
     : []))
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
   const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
+  const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
+  // Follows the ticked headings until the author picks a level.
+  const splitLevel = computed({
+    get: () => splitChoice.value ?? suggestedSplitLevel.value,
+    set: (level: 1 | 2) => { splitChoice.value = level },
+  })
+  watch(splitLevel, dropResult, { flush: 'sync' })
   const aiHeadingCount = computed(() => candidates.value.filter(row => row.source === 'ai' || row.suggestion).length)
 
   function setRole(index: number, role: Role) {
@@ -219,6 +228,7 @@ export function useDocxToEpub() {
     meta,
     analysis,
     splitLevel,
+    suggestedSplitLevel,
     rows,
     aiHeadingCount,
     isWordTrusted,

@@ -314,6 +314,8 @@
   "docx_to_epub.language_label": "Language",
   "docx_to_epub.list_separator": ", ",
   "docx_to_epub.no_headings": "No headings found, so the book will be one chapter. Try “Ask AI to check again”.",
+  "docx_to_epub.only_h2_split_1": "The headings are all H2, so splitting at H1 only puts the whole book in one chapter.",
+  "docx_to_epub.only_h2_split_2": "The headings are all H2 with no H1, so the book is split at H1 + H2.",
   "docx_to_epub.optional_meta": "More details (optional)",
   "docx_to_epub.optional_meta_hint": "Publisher, language, ISBN, description",
   "docx_to_epub.outline_title": "Table of contents ({n})",

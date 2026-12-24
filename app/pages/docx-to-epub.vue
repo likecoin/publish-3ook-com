@@ -221,6 +221,13 @@
           </div>
 
           <UAlert
+            v-if="suggestedSplitLevel === 2"
+            :color="splitLevel === 2 ? 'neutral' : 'warning'"
+            variant="subtle"
+            icon="i-heroicons-information-circle"
+            :title="$t(`docx_to_epub.only_h2_split_${splitLevel}`)"
+          />
+          <UAlert
             v-if="aiFailure === 'permission'"
             color="warning"
             variant="subtle"
@@ -481,6 +488,7 @@ const {
   meta,
   analysis,
   splitLevel,
+  suggestedSplitLevel,
   rows,
   aiHeadingCount,
   isWordTrusted,
