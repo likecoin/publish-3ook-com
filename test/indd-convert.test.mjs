@@ -32,6 +32,10 @@ test('warnings are counted by kind, the most serious first', () => {
       'story 1: hyperlink source 5 holds an anchored object; left out',
       'story 6: text orientation of its frames is not known or differs; written as horizontal',
       'story 1: import options left out: corrupt database: x',
+      // Only the article's name and member list, not its text.
+      'article 9 left out: no name',
+      // An unknown number of links, so not one missing link.
+      'story 1: hyperlink sources left out: corrupt database: x',
       'story 7 left out: corrupt database: x',
       'story 1: table left out: corrupt database: x',
       'item 8 contains itself; left out',
@@ -41,7 +45,7 @@ test('warnings are counted by kind, the most serious first', () => {
       { kind: 'endnote', count: 2 },
       { kind: 'hyperlink', count: 1 },
       { kind: 'orientation', count: 1 },
-      { kind: 'other', count: 2 },
+      { kind: 'other', count: 4 },
     ],
   )
   assert.deepEqual(groupInddWarnings([]), [])

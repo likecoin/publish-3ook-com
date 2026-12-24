@@ -45,9 +45,9 @@ export function getInddErrorReason(message: string, bytes?: Uint8Array): InddErr
 
 // Most serious first; this is also the display order.
 const WARNING_PATTERNS = [
-  ['content', /^(?:XML story|story|spread|master spread|item|article) \d+ (?:left out|contains itself|is nested)|: table left out/],
+  ['content', /^(?:XML story|story|spread|master spread|item) \d+ (?:left out|contains itself|is nested)|: table left out/],
   ['endnote', /: endnote range \d+ /],
-  ['hyperlink', /: hyperlink source/],
+  ['hyperlink', /: hyperlink source \d+ /],
   ['orientation', /: text orientation /],
 ] as const
 
