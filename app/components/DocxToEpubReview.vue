@@ -7,7 +7,7 @@
       />
       <p
         class="mt-1 text-xs text-muted"
-        v-text="$t('docx_to_epub.review_description')"
+        v-text="description"
       />
     </div>
     <UButton
@@ -22,7 +22,7 @@
     <UModal
       v-model:open="isOpen"
       :title="$t('docx_to_epub.review_title')"
-      :description="sentId ? undefined : $t('docx_to_epub.review_description')"
+      :description="sentId ? undefined : description"
       :dismissible="false"
       :close="!isSending"
       :ui="{ title: 'text-lg font-bold', footer: 'flex sm:justify-end gap-3' }"
@@ -160,15 +160,19 @@ const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 const userStore = useUserStore()
 
-const { title, author, collect } = defineProps<{
+const { title, author, collect, isBroken } = defineProps<{
   title: string
   author: string
+  /** Whether the conversion broke off, so that there may be no EPUB. */
+  isBroken?: boolean
   /** Gives the files as they stand; the same array while nothing has changed. */
   collect: () => ReviewFile[]
   disabled?: boolean
 }>()
 
 const { isSending, percent, failure, sentId, submit, cancel, reset } = useDocxReview()
+
+const description = computed(() => $t(`docx_to_epub.review_description${isBroken ? '_broken' : ''}`))
 
 const isOpen = ref(false)
 const files = shallowRef<ReviewFile[]>([])

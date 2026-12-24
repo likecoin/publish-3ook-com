@@ -31,7 +31,7 @@
         layout="list"
         :multiple="isMultiple"
         :label="$t('docx_to_epub.tables_pdf_drop')"
-        :description="$t(`docx_to_epub.tables_pdf_hint${isMultiple ? '_multiple' : ''}`)"
+        :description="isMultiple ? $t('docx_to_epub.tables_pdf_hint_multiple', { privacy }) : privacy"
         class="w-full min-h-32"
         @update:model-value="emit('select', latestByName([$event ?? []].flat()))"
       />
@@ -103,6 +103,9 @@ const { tables, capture, files, error = '' } = defineProps<{
   disabled?: boolean
 }>()
 const emit = defineEmits<{ select: [files: File[]] }>()
+
+const { IS_DOCX_REVIEW_ENABLED } = useRuntimeConfig().public
+const privacy = computed(() => $t(`docx_to_epub.tables_pdf_privacy${IS_DOCX_REVIEW_ENABLED ? '_review' : ''}`))
 
 const PDF_WAYS = ['tables_pdf_word', 'tables_pdf_mac', 'tables_pdf_docs', 'tables_pdf_as_saved'] as const
 const LONG_ROWS = 20

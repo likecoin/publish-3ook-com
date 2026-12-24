@@ -60,6 +60,13 @@ export function useDocxToEpub() {
   const tablePdfs = shallowRef<File[]>([])
   const tableCapture = shallowRef<TableCapture | null>(null)
   const tablePdfError = ref('')
+  // Every PDF last chosen, with those that could not be read.
+  let chosenPdfs: File[] = []
+  // Where the conversion broke, and the files it had, which a failed merge plan takes off the page.
+  const breakdown = shallowRef<{ stage: 'plan' | 'analyze' | 'build', error: string, files: File[] } | null>(null)
+  const breakDown = (stage: 'plan' | 'analyze' | 'build', error: unknown) => {
+    breakdown.value = { stage, error: String(error), files: files.value }
+  }
   const progress = ref('')
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -74,6 +81,7 @@ export function useDocxToEpub() {
 
   watch(docx, () => {
     tablePdfs.value = []
+    chosenPdfs = []
     tableCapture.value = null
     tablePdfError.value = ''
     splitChoice.value = null
@@ -92,6 +100,7 @@ export function useDocxToEpub() {
   const planGeneration = createGeneration()
   async function setFiles(next: File[]) {
     planGeneration.bump()
+    breakdown.value = null
     files.value = next
     parts.value = []
     mergeGaps.value = { missing: [], duplicates: [] }
@@ -108,6 +117,7 @@ export function useDocxToEpub() {
     }
     catch (error) {
       if (!isCurrent()) { return }
+      breakDown('plan', error)
       files.value = []
       throw error
     }
@@ -242,12 +252,16 @@ export function useDocxToEpub() {
     if (!chosen.length) { return }
     const included = parts.value.filter(part => part.isIncluded)
     const isCurrent = structureGeneration.start()
+    breakdown.value = null
     const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
       const { analyze, mergeDocx } = await import('@likecoin/docx-to-epub')
       const bytes = chosen.length > 1
         ? await mergeDocx((await readFiles(chosen)).map((file, i) => ({ ...file, keepTabNames: included[i]?.keepTabNames })))
         : await chosen[0]!.arrayBuffer()
       return { bytes, analysis: await analyze(bytes) }
+    }).catch((error: unknown) => {
+      if (isCurrent()) { breakDown('analyze', error) }
+      throw error
     })
     if (!isCurrent()) { return }
     docxBytes = outcome.bytes
@@ -275,6 +289,7 @@ export function useDocxToEpub() {
     const bytes = docxBytes
     const isCurrent = structureGeneration.start()
     tablePdfs.value = pdfs
+    chosenPdfs = pdfs
     tablePdfError.value = ''
     tableCapture.value = null
     // A table the PDF gives is better as a picture, so the author is asked again about the others.
@@ -310,6 +325,7 @@ export function useDocxToEpub() {
     const chosen = { ...choices.value }
     const tables = tableCapture.value ?? undefined
     const isCurrent = buildGeneration.start()
+    breakdown.value = null
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { build } = await import('@likecoin/docx-to-epub')
       return build({
@@ -341,6 +357,9 @@ export function useDocxToEpub() {
           pangu: chosen.hasSpacing,
         },
       })
+    }).catch((error: unknown) => {
+      if (isCurrent()) { breakDown('build', error) }
+      throw error
     })
     if (!isCurrent()) { return }
     // Only other choices rebuild over a result, and an item they leave as it was needs no second look.
@@ -377,10 +396,12 @@ export function useDocxToEpub() {
   let review: { sources: (Blob | Uint8Array)[], details: string, files: ReviewFile[] } | null = null
   function reviewFiles(): ReviewFile[] {
     const built = result.value
+    const manuscripts = files.value.length ? files.value : breakdown.value?.files ?? []
     const details = JSON.stringify({
       version,
       meta: cleanMeta(meta.value),
-      files: files.value.map(({ name }) => name),
+      ...(breakdown.value && { breakdown: { stage: breakdown.value.stage, error: breakdown.value.error } }),
+      files: manuscripts.map(({ name }) => name),
       parts: parts.value,
       headings: rows.value.filter(row => row.checked || row.source !== 'word'),
       splitLevel: splitLevel.value,
@@ -392,7 +413,7 @@ export function useDocxToEpub() {
       report: built?.report,
       confirmed: [...confirmed.value],
     }, null, 2)
-    const sources = [...files.value, ...(cover.value ? [cover.value] : []), ...tablePdfs.value, ...(built ? [built.epub] : [])]
+    const sources = [...manuscripts, ...(cover.value ? [cover.value] : []), ...chosenPdfs, ...(built ? [built.epub] : [])]
     const isSame = review?.details === details
       && review.sources.length === sources.length
       && sources.every((source, i) => review!.sources[i] === source)
@@ -401,9 +422,9 @@ export function useDocxToEpub() {
         sources,
         details,
         files: [
-          ...files.value.map(file => ({ kind: 'docx' as const, name: file.name, data: file })),
+          ...manuscripts.map(file => ({ kind: 'docx' as const, name: file.name, data: file })),
           ...(cover.value ? [{ kind: 'cover' as const, name: cover.value.name, data: cover.value }] : []),
-          ...tablePdfs.value.map(file => ({ kind: 'pdf' as const, name: file.name, data: file })),
+          ...chosenPdfs.map(file => ({ kind: 'pdf' as const, name: file.name, data: file })),
           ...(built ? [{ kind: 'epub' as const, name: fileName.value, data: new Blob([built.epub as Uint8Array<ArrayBuffer>]) }] : []),
           { kind: 'details' as const, name: $t('docx_to_epub.review_details_name'), data: new Blob([details]) },
         ],
@@ -451,6 +472,7 @@ export function useDocxToEpub() {
     isPreviewDownloadable,
     download,
     downloadPreview,
+    breakdown,
     reviewFiles,
   }
 }
