@@ -100,6 +100,7 @@ export function useInddToEpub() {
         if (!isCurrent()) { return }
         opened = await openPdf(pdfFile)
         const { readIdml, joinedTitle } = await import('@likecoin/docx-to-epub/idml')
+        if (!isCurrent()) { return }
         const total = opened.numPages
         const read = await readIdml({
           idml: new Uint8Array(await converted.idml.arrayBuffer()),

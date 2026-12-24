@@ -118,9 +118,8 @@ export function useHeadingReview(progress: Ref<string>) {
   })
   // Suggestions reach the book only through the author's own ticks.
   const structure = computed(() => applyUserEdits(
-    isTrusted.value
-      ? []
-      : applyUserEdits(reviewed.value.labels, new Map([...reviewed.value.doubtful].map(index => [index, 'body']))),
+    // A doubtful title is shown unticked, so the book must not keep it either, even where the file's own titles stand.
+    applyUserEdits(isTrusted.value ? [] : reviewed.value.labels, new Map([...reviewed.value.doubtful].map(index => [index, 'body']))),
     edits.value,
   ))
 
