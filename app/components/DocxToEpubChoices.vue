@@ -22,6 +22,7 @@
         :items="titleMarkItems"
         :disabled="disabled"
         orientation="horizontal"
+        :ui="{ fieldset: 'flex-wrap', wrapper: 'w-auto' }"
         :aria-label="$t('docx_to_epub.title_marks_title', { n: markedTitles.length })"
         @update:model-value="choices = { ...choices, stripTitleMarks: $event === 'strip' }"
       />
@@ -71,6 +72,7 @@
         :items="contentsPagesItems"
         :disabled="disabled"
         orientation="horizontal"
+        :ui="{ fieldset: 'flex-wrap', wrapper: 'w-auto' }"
         :aria-label="contentsTitle"
         @update:model-value="choices = { ...choices, dropContentsPages: $event === 'drop' }"
       />
@@ -139,6 +141,7 @@
         :items="pageBreakItems"
         :disabled="disabled"
         orientation="horizontal"
+        :ui="{ fieldset: 'flex-wrap', wrapper: 'w-auto' }"
         :aria-label="$t('docx_to_epub.page_breaks_title', { n: placedBreaks.length })"
         @update:model-value="choices = { ...choices, pageBreaks: $event as PageBreakMode }"
       />
@@ -161,6 +164,7 @@
         :items="sceneBreakItems"
         :disabled="disabled"
         orientation="horizontal"
+        :ui="{ fieldset: 'flex-wrap', wrapper: 'w-auto' }"
         :aria-label="$t('docx_to_epub.scene_breaks_title', { n: blankLines.length })"
         @update:model-value="setSceneBreaks($event === 'keep' ? blankLines.map(({ paragraph }) => paragraph) : [])"
       />
