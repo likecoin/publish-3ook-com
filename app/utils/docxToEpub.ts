@@ -1,5 +1,5 @@
 import type { AnalyzeResult, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
-import { reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
+import { chapterNumber, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -102,8 +102,37 @@ const cutPromptText = (text: string) =>
   Array.from(text.slice(0, PROMPT_TEXT_LENGTH * 2)).slice(0, PROMPT_TEXT_LENGTH).join('')
 
 // Blank lines are half of many manuscripts and head nothing; one with a page break says the next line opens a page.
-export function paragraphsForAi(paragraphs: ParaInfo[]): ParaInfo[] {
-  return paragraphs.filter(({ text, inTable, pageBreakBefore }) => !inTable && (text.trim() || pageBreakBefore))
+export function paragraphsForAi(paragraphs: ParaInfo[], { isFull = true } = {}): ParaInfo[] {
+  const all = paragraphs.filter(({ text, inTable, pageBreakBefore }) => !inTable && (text.trim() || pageBreakBefore))
+  if (isFull || !isNumberedThroughout(paragraphs)) { return all }
+  const size = usualFontSize(all)
+  const isLikely = (p: ParaInfo) => p.headingLevel > 0 || p.pageBreakBefore || p.bold || p.centered
+    || (p.fontSizePt ?? 0) > (size ?? Infinity) || isShortLine(p.text.trim())
+  // The line after each says whether text follows it or another short line does.
+  return all.filter((p, i) => isLikely(p) || (i > 0 && isLikely(all[i - 1]!)))
+}
+
+const NUMBERED_CHAPTERS_MIN = 10
+const SHORT_LINE_MAX = 40
+
+// The numbering has found the chapters by itself, leaving only titles without a number, such as 楔子, to look for.
+function isNumberedThroughout(paragraphs: ParaInfo[]): boolean {
+  const styled = headingsOf(paragraphs, [])
+  const { added, gaps } = reviewChapterNumbers(paragraphs, styled)
+  const texts = new Map(paragraphs.map(p => [p.index, p.text]))
+  const numbered = styled.filter(({ index }) => chapterNumber(texts.get(index)!))
+  return !gaps.length && added.length + numbered.length >= NUMBERED_CHAPTERS_MIN
+}
+
+const isShortLine = (text: string) =>
+  Array.from(text).length <= SHORT_LINE_MAX && !/^[「『“"]|[。！？!?…⋯，；：,;][」』”’）)\]】]*$/u.test(text)
+
+function usualFontSize(paragraphs: ParaInfo[]): number | null {
+  const counts = new Map<number, number>()
+  for (const { fontSizePt } of paragraphs) {
+    if (fontSizePt) { counts.set(fontSizePt, (counts.get(fontSizePt) ?? 0) + 1) }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
 export function toStructureRequest(paragraphs: ParaInfo[], outline: AnalyzeResult['outline'] = []) {

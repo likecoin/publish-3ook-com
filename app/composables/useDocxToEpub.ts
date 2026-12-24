@@ -1,4 +1,4 @@
-import type { AnalyzeResult, BookMeta, BuildResult, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure } from '~/utils/docxToEpub'
 import {
@@ -36,6 +36,8 @@ export function useDocxToEpub() {
   const labels = shallowRef<StructureLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
   const splitChoice = ref<1 | 2 | null>(null)
+  // Unset until the author chooses, so the report still raises it.
+  const altCaptions = ref<boolean>()
   const result = shallowRef<BuildResult | null>(null)
   const confirmed = shallowRef(new Set<string>())
   const progress = ref('')
@@ -43,6 +45,7 @@ export function useDocxToEpub() {
   // Where a failed run stopped, as the batches before it are kept for the next try.
   const aiResume = ref<{ current: number, total: number } | null>(null)
   let completedBatches: StructureLabel[][] = []
+  let aiBatches: ParaInfo[][] = []
 
   let docxBytes: ArrayBuffer | null = null
   // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
@@ -51,6 +54,7 @@ export function useDocxToEpub() {
 
   watch(docx, () => {
     splitChoice.value = null
+    altCaptions.value = undefined
     structureGeneration.bump()
     docxBytes = null
     analysis.value = null
@@ -59,6 +63,7 @@ export function useDocxToEpub() {
     aiFailure.value = null
     aiResume.value = null
     completedBatches = []
+    aiBatches = []
   })
   // Anything build() reads makes the last EPUB stale; entering step ③ rebuilds it.
   const dropResult = () => {
@@ -89,16 +94,19 @@ export function useDocxToEpub() {
     aiController?.abort()
   })
 
-  async function runAi({ isResuming = false } = {}) {
-    const paragraphs = paragraphsForAi(analysis.value?.paragraphs ?? [])
-    if (!paragraphs.length) { return }
+  // `isFull` sends every paragraph even when the chapter numbers already account for the headings.
+  async function runAi({ isResuming = false, isFull = false } = {}) {
+    if (!isResuming) {
+      completedBatches = []
+      aiBatches = chunkParagraphs(paragraphsForAi(analysis.value?.paragraphs ?? [], { isFull }))
+    }
+    const batches = aiBatches
+    if (!batches.length) { return }
     aiController?.abort()
     const controller = new AbortController()
     aiController = controller
     aiFailure.value = null
     const isCurrent = structureGeneration.start()
-    const batches = chunkParagraphs(paragraphs)
-    if (!isResuming) { completedBatches = [] }
     const completed = completedBatches
     const doneCount = () => completed.filter(Boolean).length
     aiResume.value = null
@@ -157,7 +165,7 @@ export function useDocxToEpub() {
     get: () => splitChoice.value ?? suggestedSplitLevel.value,
     set: (level: 1 | 2) => { splitChoice.value = level },
   })
-  watch(splitLevel, dropResult, { flush: 'sync' })
+  watch([splitLevel, altCaptions], dropResult, { flush: 'sync' })
   const aiHeadingCount = computed(() => candidates.value.filter(row => row.source !== 'word' || row.suggestion).length)
 
   function setRole(index: number, role: Role) {
@@ -214,7 +222,7 @@ export function useDocxToEpub() {
             : applyUserEdits(reviewed.value.labels, new Map([...reviewed.value.doubtful].map(index => [index, 'body']))),
           edits.value,
         ),
-        options: { splitLevel: splitLevel.value },
+        options: { splitLevel: splitLevel.value, altCaptions: altCaptions.value },
       })
     })
     if (!isCurrent()) { return }
@@ -252,6 +260,7 @@ export function useDocxToEpub() {
     meta,
     analysis,
     splitLevel,
+    altCaptions,
     suggestedSplitLevel,
     rows,
     aiHeadingCount,

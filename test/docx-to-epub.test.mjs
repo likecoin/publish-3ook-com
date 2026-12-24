@@ -587,3 +587,18 @@ test('fetchStructureLabels keeps batches that finish beside a failed one, and re
   assert.ok(!sent.includes(1))
   assert.deepEqual(labels.map(label => label.index), [0, 1, 2, 3])
 })
+
+test('paragraphsForAi sends only likely titles once the numbering accounts for the chapters', () => {
+  const body = '雨下了整夜，屋簷的水一直滴到天亮才停。'
+  const chapters = Array.from({ length: 12 }, (_, i) => [`第${i + 1}章 渡口`, body, body, body]).flat()
+  const texts = ['楔子', body, body, ...chapters, '「走吧」', body, '番外 燈塔', body, body]
+  const paragraphs = texts.map((text, index) => fullPara(index, text))
+  const sent = paragraphsForAi(paragraphs, { isFull: false }).map(p => p.text)
+  assert.ok(sent.includes('楔子') && sent.includes('番外 燈塔'))
+  assert.ok(!sent.includes('「走吧」'))
+  assert.equal(sent.length, 14 * 2)
+  assert.equal(paragraphsForAi(paragraphs).length, texts.length)
+  // A chapter missing from the count may be worded some other way, so AI reads everything.
+  const holed = paragraphs.filter(p => !p.text.startsWith('第5章'))
+  assert.equal(paragraphsForAi(holed, { isFull: false }).length, holed.length)
+})
