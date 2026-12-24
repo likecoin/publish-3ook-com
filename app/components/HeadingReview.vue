@@ -173,7 +173,7 @@ import { roleOfLevel } from '~/utils/docxToEpub'
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
-const { headings } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, disabled?: boolean }>()
+const { headings, disabled } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, disabled?: boolean }>()
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }] }>()
 const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevel, suggestedSplitLevel, setRole, setAll } = headings
 
@@ -184,7 +184,7 @@ const LEVEL_ITEMS = [
 ]
 const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
 
-const splitLevelItems = computed(() => ([1, 2] as const).map(value => ({ label: $t(`docx_to_epub.split_h${value}`), value })))
+const splitLevelItems = computed(() => ([1, 2] as const).map(value => ({ label: $t(`docx_to_epub.split_h${value}`), value, disabled })))
 
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.

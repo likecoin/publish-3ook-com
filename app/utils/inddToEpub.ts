@@ -1,4 +1,4 @@
-import type { ParaInfo } from '@likecoin/docx-to-epub'
+import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import type { IdmlBook } from '@likecoin/docx-to-epub/idml'
 import type { HeadingCandidate } from './docxToEpub'
 
@@ -19,6 +19,15 @@ export function titleParagraphs(
     if (contents.has(info.index) || seconds.has(info.index)) { return [] }
     const second = joined.get(info.index)
     return second === undefined ? [info] : [{ ...info, text: joinedTitle([info.text.trim(), infos[second]!.text.trim()]) }]
+  })
+}
+
+/** What was settled for a title set in two, which is listed as one, holds for its second half too. */
+export function labelsForHalves(labels: StructureLabel[], joined: IdmlBook['joined']): StructureLabel[] {
+  const seconds = new Set(joined.values())
+  return labels.filter(({ index }) => !seconds.has(index)).flatMap((label) => {
+    const second = joined.get(label.index)
+    return second === undefined ? [label] : [label, { ...label, index: second }]
   })
 }
 

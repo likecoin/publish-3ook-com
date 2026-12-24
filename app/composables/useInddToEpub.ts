@@ -6,7 +6,7 @@ import { groupInddWarnings } from '~/utils/indd-convert'
 import { runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, coverMediaType, createGeneration, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
-import { titleParagraphs } from '~/utils/inddToEpub'
+import { labelsForHalves, titleParagraphs } from '~/utils/inddToEpub'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
 /** Why a file could not be read, for the page to say beside it. */
@@ -138,7 +138,7 @@ export function useInddToEpub() {
         pdf: pdfSource([source]),
         cover: coverFile && mediaType ? { data: new Uint8Array(await coverFile.arrayBuffer()), mediaType } : undefined,
         meta: cleanMeta(meta.value),
-        structure: headings.structure.value,
+        structure: labelsForHalves(headings.structure.value, read.joined),
         options: { splitLevel: headings.splitLevel.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing },
         onPicture: (current) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total: read.pictures.size }) }
