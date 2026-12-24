@@ -423,6 +423,7 @@
             :capture="tableCapture"
             :files="tablePdfs"
             :error="tablePdfError"
+            :is-multiple="docx.length > 1"
             :disabled="isBusy"
             @update:model-value="choices = { ...choices, tablesAsRows: $event }"
             @select="selectTablePdfs"
