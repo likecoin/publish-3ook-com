@@ -388,6 +388,16 @@ export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[])
   return !levels.has(1) && levels.has(2) ? 2 : 1
 }
 
+export interface RejectedFile { name: string, kind: Exclude<ManuscriptKind, 'docx'> }
+
+/** The files refused so far that no .docx of the same name has replaced, as a book short of them lacks chapters. */
+export function stillRejected(earlier: RejectedFile[], chosen: { name: string, kind: ManuscriptKind }[]): RejectedFile[] {
+  const stem = (name: string) => name.replace(/\.[^.]*$/, '').normalize('NFC').trim().toLowerCase()
+  const accepted = new Set(chosen.filter(({ kind }) => kind === 'docx').map(({ name }) => stem(name)))
+  const refused = [...earlier, ...chosen].filter((file): file is RejectedFile => file.kind !== 'docx' && !accepted.has(stem(file.name)))
+  return [...new Map(refused.map(({ name, kind }) => [name, { name, kind }])).values()]
+}
+
 const ARTICLE_MIN_CHARS = 1500
 const ARTICLES_MIN = 3
 

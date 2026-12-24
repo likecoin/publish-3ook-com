@@ -73,6 +73,16 @@
                 :description="$t('docx_to_epub.docx_hint')"
                 class="w-full min-h-40"
               />
+              <UButton
+                v-if="files.length && rejected.length"
+                class="mt-2"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :label="$t('docx_to_epub.docx_leave_out')"
+                :disabled="isBusy"
+                @click="rejected = []"
+              />
             </UFormField>
             <UFormField
               :label="$t('docx_to_epub.cover_label')"
@@ -539,7 +549,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ManuscriptKind } from '~/utils/docxToEpub'
+import type { RejectedFile } from '~/utils/docxToEpub'
 import {
   COVER_ACCEPT,
   DOCX_ACCEPT,
@@ -548,6 +558,7 @@ import {
   groupReport,
   createGeneration,
   manuscriptKind,
+  stillRejected,
 } from '~/utils/docxToEpub'
 
 type Step = 1 | 2 | 3 | 4
@@ -640,7 +651,14 @@ function goToStep(index: string | number | undefined) {
   if (target < step.value) { step.value = target }
 }
 
-const docxError = ref('')
+// Refused files, which hold the next step until replaced or left out.
+const rejected = ref<RejectedFile[]>([])
+const docxError = computed(() => (['doc', 'locked', 'other'] as const).flatMap((kind) => {
+  const names = rejected.value.filter(file => file.kind === kind).map(({ name }) => name)
+  return names.length
+    ? [$t(`docx_to_epub.docx_rejected_${kind}`, { files: names.join($t('docx_to_epub.list_separator')) })]
+    : []
+}).join('\n'))
 const coverError = ref('')
 
 const docxGeneration = createGeneration()
@@ -654,12 +672,10 @@ const docxModel = computed({
     try {
       const sorted = await Promise.all((chosen ?? []).map(async file => ({ file, kind: await manuscriptKind(file) })))
       if (!isCurrent()) { return }
-      const ofKind = (kind: ManuscriptKind) => sorted.filter(item => item.kind === kind).map(({ file }) => file)
-      docxError.value = (['doc', 'locked', 'other'] as const).filter(kind => ofKind(kind).length).map(kind => $t(
-        `docx_to_epub.docx_rejected_${kind}`,
-        { files: ofKind(kind).map(({ name }) => name).join($t('docx_to_epub.list_separator')) },
-      )).join('\n')
-      await setFiles(ofKind('docx'))
+      // With nothing accepted yet, or all taken away, a new choice starts afresh.
+      const earlier = files.value.length && sorted.length ? rejected.value : []
+      rejected.value = stillRejected(earlier, sorted.map(({ file, kind }) => ({ name: file.name, kind })))
+      await setFiles(sorted.filter(({ kind }) => kind === 'docx').map(({ file }) => file))
     }
     catch (error) {
       showErrorToast($t('docx_to_epub.analyze_failed'), { description: (error as Error)?.message })
@@ -676,7 +692,7 @@ const coverModel = computed({
 
 const canGoNext = computed(() => {
   switch (step.value) {
-    case 1: return !!(docx.value.length && cover.value && meta.value.title.trim() && meta.value.author.trim())
+    case 1: return !!(docx.value.length && !rejected.value.length && cover.value && meta.value.title.trim() && meta.value.author.trim())
     case 2: return !!analysis.value
     default: return !!result.value && !hasUnappliedChoices.value
   }
