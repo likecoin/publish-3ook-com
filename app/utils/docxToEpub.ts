@@ -439,14 +439,16 @@ export interface BuildChoices {
   pageBreaks?: PageBreakMode
   /** The typed notes to make footnotes, by the paragraph that heads them, unset until the author answers. */
   typedNotes?: number[]
+  /** The tables to set as lines of text, by their first paragraph, unset while none is ticked. */
+  tablesAsRows?: number[]
   /** Spaces between Chinese and Latin text. */
   hasSpacing: boolean
 }
 
 export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
   const sorted = (indexes?: number[]) => indexes ? [...indexes].sort((x, y) => x - y) : null
-  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, dropTabName, pageBreaks, typedNotes, hasSpacing }: BuildChoices) => JSON.stringify([
-    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, dropTabName ?? null, pageBreaks ?? null, sorted(typedNotes), hasSpacing,
+  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, dropTabName, pageBreaks, typedNotes, tablesAsRows, hasSpacing }: BuildChoices) => JSON.stringify([
+    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, dropTabName ?? null, pageBreaks ?? null, sorted(typedNotes), sorted(tablesAsRows), hasSpacing,
   ])
   return key(a) === key(b)
 }
@@ -513,6 +515,11 @@ export async function manuscriptKind(file: File): Promise<ManuscriptKind> {
   }
   if (/\.doc$/i.test(file.name)) { return 'doc' }
   return await isReadableDocx(file) ? 'docx' : 'damaged'
+}
+
+/** Why pdf.js could not open a PDF, by the name of its error. */
+export function pdfFailure(error: unknown): 'locked' | 'damaged' {
+  return (error as Error)?.name === 'PasswordException' ? 'locked' : 'damaged'
 }
 
 // By extension, not file.type: browsers leave HEIC untyped or call it image/heic inconsistently.

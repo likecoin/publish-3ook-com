@@ -1,4 +1,4 @@
-import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel, TableCapture } from '@likecoin/docx-to-epub'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure, BuildChoices, DocxPart } from '~/utils/docxToEpub'
 import {
@@ -15,10 +15,12 @@ import {
   isSameChoices,
   labelChapterNumbers,
   paragraphsForAi,
+  pdfFailure,
   roleOfLevel,
   sleep,
   suggestSplitLevel,
 } from '~/utils/docxToEpub'
+import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
 type Role = StructureLabel['role']
 
@@ -52,6 +54,10 @@ export function useDocxToEpub() {
   // What the last EPUB was made with; it stays on show until the author applies other choices.
   const builtChoices = shallowRef<BuildChoices>(choices.value)
   const confirmed = shallowRef(new Set<string>())
+  // PDFs of the manuscript, read in the browser only, and the tables cut out of them.
+  const tablePdfs = shallowRef<File[]>([])
+  const tableCapture = shallowRef<TableCapture | null>(null)
+  const tablePdfError = ref('')
   const progress = ref('')
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -65,6 +71,9 @@ export function useDocxToEpub() {
   const buildGeneration = createGeneration()
 
   watch(docx, () => {
+    tablePdfs.value = []
+    tableCapture.value = null
+    tablePdfError.value = ''
     splitChoice.value = null
     altCaptions.value = undefined
     choices.value = { hasSpacing: true }
@@ -246,12 +255,54 @@ export function useDocxToEpub() {
     }
   }
 
+  /** Opens the PDFs and says of each that fails why, null when any did. */
+  async function openPdfs(pdfs: File[]) {
+    const opened = await Promise.all(pdfs.map(async (file) => {
+      try { return { file, document: await getPdfDocument(await file.arrayBuffer()) } }
+      catch (error) { return { file, failure: pdfFailure(error) } }
+    }))
+    const documents = opened.flatMap(({ document }) => document ?? [])
+    tablePdfError.value = opened
+      .flatMap(({ file, failure }) => failure ? [$t(`docx_to_epub.tables_pdf_${failure}`, { file: file.name })] : [])
+      .join('\n')
+    if (documents.length === pdfs.length) { return documents }
+    await Promise.all(documents.map(document => document.destroy()))
+    return null
+  }
+
+  async function setTablePdfs(pdfs: File[]) {
+    if (!docxBytes) { return }
+    const bytes = docxBytes
+    const isCurrent = structureGeneration.start()
+    tablePdfs.value = pdfs
+    tablePdfError.value = ''
+    tableCapture.value = null
+    // A table the PDF gives is better as a picture, so the author is asked again about the others.
+    choices.value = { ...choices.value, tablesAsRows: undefined }
+    if (pdfs.length) {
+      const captured = await withProgress($t('docx_to_epub.progress_tables'), async () => {
+        const documents = await openPdfs(pdfs)
+        if (!documents) { return null }
+        try {
+          const { captureTables } = await import('@likecoin/docx-to-epub')
+          return await captureTables(bytes, pdfSource(documents))
+        }
+        finally { await Promise.all(documents.map(document => document.destroy())) }
+      })
+      if (!isCurrent()) { return }
+      if (captured && !captured.hasText) { tablePdfError.value = $t('docx_to_epub.tables_pdf_scan') }
+      tableCapture.value = captured
+    }
+    await runBuild()
+  }
+
   async function runBuild() {
     if (!docxBytes) { return }
     const bytes = docxBytes
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
+    const tables = tableCapture.value ?? undefined
     const isCurrent = buildGeneration.start()
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { build } = await import('@likecoin/docx-to-epub')
@@ -261,6 +312,7 @@ export function useDocxToEpub() {
           ? { data: new Uint8Array(await coverFile.arrayBuffer()), mediaType }
           : undefined,
         meta: cleanMeta(meta.value),
+        tables,
         // Suggestions reach the book only through the author's own ticks.
         structure: applyUserEdits(
           isWordTrusted.value
@@ -279,6 +331,7 @@ export function useDocxToEpub() {
           dropTabName: chosen.dropTabName,
           pageBreaks: chosen.pageBreaks,
           typedNotes: chosen.typedNotes && [...chosen.typedNotes],
+          tablesAsRows: chosen.tablesAsRows && [...chosen.tablesAsRows],
           pangu: chosen.hasSpacing,
         },
       })
@@ -344,6 +397,10 @@ export function useDocxToEpub() {
     runAnalyze,
     runAi,
     runBuild,
+    tablePdfs,
+    tableCapture,
+    tablePdfError,
+    setTablePdfs,
     fileName,
     isDownloadable,
     isPreviewDownloadable,

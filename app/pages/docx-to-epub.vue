@@ -416,6 +416,17 @@
 
         <!-- ③ 預覽及報告 -->
         <template v-else-if="step === 3 && result">
+          <DocxToEpubTables
+            v-if="result.tables.length"
+            :model-value="choices.tablesAsRows"
+            :tables="result.tables"
+            :capture="tableCapture"
+            :files="tablePdfs"
+            :error="tablePdfError"
+            :disabled="isBusy"
+            @update:model-value="choices = { ...choices, tablesAsRows: $event }"
+            @select="selectTablePdfs"
+          />
           <DocxToEpubChoices
             v-model="choices"
             :blank-lines="result.blankLines"
@@ -602,6 +613,10 @@ const {
   runAnalyze,
   runAi,
   runBuild,
+  tablePdfs,
+  tableCapture,
+  tablePdfError,
+  setTablePdfs,
   fileName,
   isDownloadable,
   isPreviewDownloadable,
@@ -719,6 +734,13 @@ async function goNext() {
   )
   if (!isStepDone) { return }
   if (step.value < 4) { step.value = (step.value + 1) as Step }
+}
+
+async function selectTablePdfs(files: File[]) {
+  try { await setTablePdfs(files) }
+  catch (error) {
+    showErrorToast($t('docx_to_epub.tables_pdf_failed'), { description: (error as Error)?.message })
+  }
 }
 
 async function applyChoices() {
