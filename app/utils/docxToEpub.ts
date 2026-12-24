@@ -1,4 +1,5 @@
-import type { ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import { reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -94,12 +95,28 @@ export function cutToUtf16Length(text: string, max: number): string {
   return cut
 }
 
-export function toStructureRequest(paragraphs: ParaInfo[]) {
+// The API takes at most 200 headings, enough to show how the book names its chapters.
+const MAX_REQUEST_HEADINGS = 200
+
+const cutPromptText = (text: string) =>
+  Array.from(text.slice(0, PROMPT_TEXT_LENGTH * 2)).slice(0, PROMPT_TEXT_LENGTH).join('')
+
+// Blank lines are half of many manuscripts and head nothing; one with a page break says the next line opens a page.
+export function paragraphsForAi(paragraphs: ParaInfo[]): ParaInfo[] {
+  return paragraphs.filter(({ text, inTable, pageBreakBefore }) => !inTable && (text.trim() || pageBreakBefore))
+}
+
+export function toStructureRequest(paragraphs: ParaInfo[], outline: AnalyzeResult['outline'] = []) {
   return {
+    ...(outline.length && {
+      headings: outline.slice(0, MAX_REQUEST_HEADINGS).map(({ index, level, text }) => ({
+        index, level, text: cutPromptText(text),
+      })),
+    }),
     paragraphs: paragraphs.map(({ styleId: _styleId, text, styleName, ...rest }) => ({
       ...rest,
       styleName: cutToUtf16Length(styleName, STYLE_NAME_LENGTH),
-      text: Array.from(text.slice(0, PROMPT_TEXT_LENGTH * 2)).slice(0, PROMPT_TEXT_LENGTH).join(''),
+      text: cutPromptText(text),
     })),
   }
 }
@@ -146,38 +163,79 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+// A dropped connection or a gateway timeout carries no status, since the browser hides a reply without CORS headers.
+const TRANSIENT_RETRY_DELAYS_MS = [2000, 8000]
+
+export function isTransientError(error: unknown): boolean {
+  const { status, statusCode } = (error || {}) as { status?: number, statusCode?: number }
+  const code = status ?? statusCode
+  return code === undefined || code === 408 || code >= 500
+}
+
 interface FetchStructureOptions {
+  /** The headings styled in Word, sent with every batch. */
+  outline?: AnalyzeResult['outline']
+  /** Replies already received, by batch, filled as batches succeed, so a later run sends only the rest. */
+  completed?: StructureLabel[][]
+  /** How many batches may be under way at once. */
+  concurrency?: number
+  onRetry?: (current: number, total: number) => void
   onBatch?: (current: number, total: number) => Promise<void> | void
   onRateLimit?: (seconds: number) => void
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
   signal?: AbortSignal
 }
 
-// Throws on the first failed batch, so the caller never mixes AI labels with Word styles.
+// Throws on the first batch that keeps failing, so the caller never mixes AI labels with Word styles.
 export async function fetchStructureLabels(
   batches: ParaInfo[][],
   post: (body: StructureRequest, signal?: AbortSignal) => Promise<{ labels: StructureLabel[] }>,
-  { onBatch, onRateLimit, wait = sleep, signal }: FetchStructureOptions = {},
+  {
+    outline, completed = [], concurrency = 1, onBatch, onRateLimit, onRetry, wait = sleep, signal,
+  }: FetchStructureOptions = {},
 ): Promise<StructureLabel[]> {
-  const results: StructureLabel[][] = []
-  for (const [index, batch] of batches.entries()) {
-    const body = toStructureRequest(batch)
-    for (let retries = 0; ; retries += 1) {
+  const doneCount = () => completed.filter(Boolean).length
+  const fetchBatch = async (index: number) => {
+    const body = toStructureRequest(batches[index]!, outline)
+    let rateLimitRetries = 0
+    let transientRetries = 0
+    for (;;) {
       signal?.throwIfAborted()
-      await onBatch?.(index + 1, batches.length)
+      await onBatch?.(Math.min(doneCount() + 1, batches.length), batches.length)
       try {
-        results.push((await post(body, signal)).labels)
-        break
+        completed[index] = (await post(body, signal)).labels
+        return
       }
       catch (error) {
-        if (signal?.aborted || !isRateLimitError(error) || retries >= MAX_RATE_LIMIT_RETRIES) { throw error }
-        const delay = rateLimitDelayMs(error)
-        onRateLimit?.(Math.ceil(delay / 1000))
+        if (signal?.aborted) { throw error }
+        if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+          rateLimitRetries += 1
+          const delay = rateLimitDelayMs(error)
+          onRateLimit?.(Math.ceil(delay / 1000))
+          await wait(delay, signal)
+          continue
+        }
+        const delay = isTransientError(error) ? TRANSIENT_RETRY_DELAYS_MS[transientRetries] : undefined
+        if (delay === undefined) { throw error }
+        transientRetries += 1
+        onRetry?.(index + 1, batches.length)
         await wait(delay, signal)
       }
     }
   }
-  return mergeBatchLabels(results)
+
+  const queue = batches.map((_, index) => index).filter(index => !completed[index])
+  const failures: unknown[] = []
+  // A failure stops new batches, while those already sent still finish, so a later run need not repeat them.
+  const work = async () => {
+    while (queue.length && !failures.length) {
+      try { await fetchBatch(queue.shift()!) }
+      catch (error) { failures.push(error) }
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, work))
+  if (failures.length) { throw failures[0] }
+  return mergeBatchLabels(completed)
 }
 
 // Null when aborted: the caller left or started over, so there is nothing to report.
@@ -197,9 +255,11 @@ export interface HeadingCandidate {
   index: number
   text: string
   level: 1 | 2 | 3
-  source: 'ai' | 'word'
-  /** False for a Word heading the AI called body: listed unticked, so the author can restore it. */
+  source: 'ai' | 'word' | 'number'
+  /** Whether the row starts ticked; an unticked one stays listed for the author to decide. */
   isHeading: boolean
+  /** What the AI would make of a Word heading that is kept as Word has it. */
+  suggestion?: Role
 }
 
 export interface HeadingRow extends HeadingCandidate {
@@ -213,31 +273,63 @@ export function roleOfLevel(level: 1 | 2 | 3) {
 }
 
 // The headings from the AI labels or Word styles, before the author's edits.
-export function headingCandidates(paragraphs: ParaInfo[], labels: StructureLabel[]): HeadingCandidate[] {
+// With `isWordTrusted` the AI only suggests: Word headings stay as they are, and AI additions start unticked.
+export function headingCandidates(
+  paragraphs: ParaInfo[],
+  labels: StructureLabel[],
+  isWordTrusted = false,
+): HeadingCandidate[] {
   const aiRoles = new Map(labels.map(label => [label.index, label.role]))
-  const wordLevels = new Map(paragraphs.map(paragraph => [paragraph.index, paragraph.headingLevel]))
-  const headings = outlineFromLabels(paragraphs, labels).map(({ index, level, text }): HeadingCandidate => {
-    const aiRole = aiRoles.get(index)
-    return {
-      index,
-      text,
-      level: level as 1 | 2 | 3,
-      source: aiRole && HEADING_LEVELS[aiRole] !== wordLevels.get(index) ? 'ai' : 'word',
-      isHeading: true,
-    }
-  })
-  const demoted = paragraphs
-    .filter(({ index, headingLevel, inTable, text }) => (
-      headingLevel && !inTable && text.trim() && aiRoles.get(index) === 'body'
-    ))
-    .map(({ index, text, headingLevel }): HeadingCandidate => ({
-      index,
-      text,
-      level: headingLevel as 1 | 2 | 3,
-      source: 'ai',
-      isHeading: false,
-    }))
-  return [...headings, ...demoted].sort((a, b) => a.index - b.index)
+  return paragraphs
+    .flatMap(({ index, text, headingLevel, inTable }): HeadingCandidate[] => {
+      if (inTable || !text.trim()) { return [] }
+      const aiRole = aiRoles.get(index)
+      const aiLevel = aiRole ? HEADING_LEVELS[aiRole] : headingLevel
+      if (!headingLevel && !aiLevel) { return [] }
+      const isAi = aiLevel !== headingLevel
+      if (isWordTrusted && headingLevel) {
+        return [{
+          index, text, level: headingLevel, source: 'word', isHeading: true, ...(isAi && { suggestion: aiRole }),
+        }]
+      }
+      return [{
+        index,
+        text,
+        level: (aiLevel || headingLevel) as 1 | 2 | 3,
+        source: isAi ? 'ai' : 'word',
+        isHeading: !isWordTrusted && !!aiLevel,
+      }]
+    })
+    .sort((a, b) => a.index - b.index)
+}
+
+// Adds what the chapter numbering shows was missed or levelled oddly, as labels like the AI's own.
+export function labelChapterNumbers(
+  paragraphs: ParaInfo[],
+  labels: StructureLabel[],
+  isWordTrusted: boolean,
+): { labels: StructureLabel[], numbered: Set<number>, doubtful: Set<number> } {
+  const { added, relevelled, doubtful } = reviewChapterNumbers(paragraphs, headingsOf(paragraphs, isWordTrusted ? [] : labels))
+  const changes = [...added, ...relevelled]
+  return {
+    labels: mergeBatchLabels([labels, changes.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))]),
+    numbered: new Set(changes.map(({ index }) => index)),
+    // Listed but unticked, so they stay out of the book until the author says otherwise.
+    doubtful: new Set(doubtful),
+  }
+}
+
+const headingsOf = (paragraphs: ParaInfo[], labels: StructureLabel[]) =>
+  outlineFromLabels(paragraphs, labels).map(({ index, level }) => ({ index, level: level as 1 | 2 | 3 }))
+
+// Texts either side of each hole in the numbering that no paragraph in the manuscript fills.
+export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow[]): { after: string, before: string }[] {
+  const texts = new Map(rows.map(row => [row.index, row.text.trim()]))
+  const checked = rows.filter(row => row.checked)
+  const indexes = new Set(checked.map(row => row.index))
+  return reviewChapterNumbers(paragraphs, checked).gaps
+    .filter(({ after, before }) => indexes.has(after) && indexes.has(before))
+    .map(({ after, before }) => ({ after: texts.get(after) ?? '', before: texts.get(before) ?? '' }))
 }
 
 // An unticked row stays listed, at its old level, so it can be ticked back.
@@ -250,6 +342,20 @@ export function applyEditsToRows(candidates: HeadingCandidate[], edits: Map<numb
       checked: edit ? edit !== 'body' : candidate.isHeading,
     }
   })
+}
+
+// Chapters styled one level down would otherwise all land in one file.
+export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[]): 1 | 2 {
+  const levels = new Set(rows.filter(row => row.checked).map(row => row.level))
+  return !levels.has(1) && levels.has(2) ? 2 : 1
+}
+
+const OPENING_CHARS = 15
+
+// How a paragraph starts, since its number means nothing to an author looking at Word.
+export function paragraphOpening(paragraphs: ParaInfo[], index: number): string {
+  const text = Array.from(paragraphs[index]?.text.replace(/\s+/g, ' ').trim() ?? '')
+  return text.length > OPENING_CHARS ? `${text.slice(0, OPENING_CHARS).join('')}⋯⋯` : text.join('')
 }
 
 export const DOCX_ACCEPT = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'

@@ -61,7 +61,7 @@
             />
             <p
               v-if="item.detail"
-              class="mt-1 text-xs break-words"
+              class="mt-1 text-xs break-words whitespace-pre-line"
               :class="FLAGGED_STYLES[level].detail"
               v-text="item.detail"
             />
@@ -104,12 +104,12 @@
 </template>
 
 <script setup lang="ts">
-import type { ReportItem } from '@likecoin/docx-to-epub'
-import { confirmItems, groupByCode, groupReport, itemKey } from '~/utils/docxToEpub'
+import type { ParaInfo, ReportItem } from '@likecoin/docx-to-epub'
+import { confirmItems, groupByCode, groupReport, itemKey, paragraphOpening } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
-const { report } = defineProps<{ report: ReportItem[] }>()
+const { report, paragraphs = [] } = defineProps<{ report: ReportItem[], paragraphs?: ParaInfo[] }>()
 const confirmed = defineModel<Set<string>>('confirmed', { required: true })
 
 const LEVELS = ['red', 'yellow', 'green'] as const
@@ -137,9 +137,12 @@ const byCode = computed(() => ({
 }))
 
 function positionOf(item: ReportItem) {
+  const opening = item.paragraph === undefined ? '' : paragraphOpening(paragraphs, item.paragraph)
   const parts = [
     item.chapter,
-    item.paragraph !== undefined && $t('docx_to_epub.paragraph_position', { n: item.paragraph + 1 }),
+    opening
+      ? $t('docx_to_epub.paragraph_opening', { text: opening })
+      : item.paragraph !== undefined && $t('docx_to_epub.paragraph_position', { n: item.paragraph + 1 }),
   ].filter(Boolean)
   return parts.join(' · ')
 }
