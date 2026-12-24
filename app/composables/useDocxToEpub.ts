@@ -10,6 +10,7 @@ import {
   canDownload,
   canDownloadPreview,
   chapterGaps,
+  countAiHeadings,
   coverMediaType,
   createGeneration,
   detectStructure,
@@ -229,7 +230,7 @@ export function useDocxToEpub() {
     set: (level: 1 | 2) => { splitChoice.value = level },
   })
   watch([splitLevel, altCaptions], dropResult, { flush: 'sync' })
-  const aiHeadingCount = computed(() => candidates.value.filter(row => row.source !== 'word' || row.suggestion).length)
+  const aiHeadings = computed(() => countAiHeadings(candidates.value))
 
   function setRole(index: number, role: Role) {
     structureGeneration.bump()
@@ -450,7 +451,7 @@ export function useDocxToEpub() {
     suggestedSplitLevel,
     articleCount,
     rows,
-    aiHeadingCount,
+    aiHeadings,
     gaps,
     isWordTrusted,
     setRole,

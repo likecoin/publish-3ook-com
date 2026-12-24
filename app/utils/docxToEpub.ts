@@ -343,6 +343,12 @@ export function headingCandidates(
     .sort((a, b) => a.index - b.index)
 }
 
+/** How many headings are not as Word has them, and how many of those start out ticked. */
+export function countAiHeadings(candidates: HeadingCandidate[]): { all: number, ticked: number } {
+  const found = candidates.filter(row => row.source !== 'word' || row.suggestion)
+  return { all: found.length, ticked: found.filter(row => row.source !== 'word' && row.isHeading).length }
+}
+
 // Adds what the chapter numbering shows was missed or levelled oddly, as labels like the AI's own.
 export function labelChapterNumbers(
   paragraphs: ParaInfo[],

@@ -321,12 +321,12 @@
             :actions="resumeActions"
           />
           <UAlert
-            v-else-if="aiHeadingCount"
+            v-else-if="aiNotice"
             color="warning"
             variant="subtle"
             icon="i-heroicons-exclamation-triangle"
-            :title="$t(`docx_to_epub.${aiNoticeKey}_title`, { n: aiHeadingCount })"
-            :description="$t(`docx_to_epub.${aiNoticeKey}_description`)"
+            :title="aiNotice.title"
+            :description="aiNotice.description"
           />
 
           <div
@@ -534,7 +534,7 @@
         </template>
 
         <DocxToEpubReview
-          v-if="IS_DOCX_REVIEW_ENABLED && (breakdown || (step > 2 && result))"
+          v-if="isReviewAvailable && (breakdown || (step > 2 && result))"
           :title="meta.title.trim() || breakdown?.files[0]?.name || fileName"
           :is-broken="!!breakdown"
           :author="meta.author.trim()"
@@ -589,7 +589,9 @@ type Step = 1 | 2 | 3 | 4
 
 const { t: $t } = useI18n()
 const localeRoute = useLocaleRoute()
-const { BOOK3_URL, IS_DOCX_REVIEW_ENABLED } = useRuntimeConfig().public
+const { BOOK3_URL } = useRuntimeConfig().public
+const { isAvailable: isReviewAvailable, check: checkReview } = useDocxReviewAvailability()
+onMounted(checkReview)
 const { showErrorToast } = useToastComposable()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
@@ -610,7 +612,7 @@ const {
   suggestedSplitLevel,
   articleCount,
   rows,
-  aiHeadingCount,
+  aiHeadings,
   gaps,
   isWordTrusted,
   setRole,
@@ -804,7 +806,16 @@ const altCaptionItems = computed(() => (['show', 'hide'] as const).map(value => 
   value, label: $t(`docx_to_epub.alt_captions_${value}`),
 })))
 const gapsDescription = computed(() => gaps.value.map(gap => $t('docx_to_epub.gap', gap)).join('\n'))
-const aiNoticeKey = computed(() => (isWordTrusted.value ? 'ai_suggested' : 'ai_judged'))
+// Counts what was ticked for the author, or where nothing was, what is left to them.
+const aiNotice = computed(() => {
+  const { ticked, all } = aiHeadings.value
+  return all
+    ? {
+        title: ticked ? $t('docx_to_epub.ai_judged_title', { n: ticked }) : $t('docx_to_epub.ai_suggested_title', { n: all }),
+        description: $t(`docx_to_epub.${isWordTrusted.value ? 'ai_suggested' : 'ai_judged'}_description`),
+      }
+    : null
+})
 // What the list below rests on while AI has not finished.
 const aiFallback = computed(() => {
   const n = rows.value.filter(row => row.source === 'number' && row.isHeading).length

@@ -6,6 +6,19 @@ const UPLOAD_CONCURRENCY = 3
 
 export interface ReviewRequest { title: string, author: string, email: string, message: string }
 
+/** Whether the team takes files here, asked of the API as it needs a bucket to put them in. */
+export function useDocxReviewAvailability() {
+  const { IS_DOCX_REVIEW_ENABLED } = useRuntimeConfig().public
+  const apiFetch = useLikeCoApiFetch()
+  const isAvailable = useState('docx-review-available', () => false)
+  async function check() {
+    if (!IS_DOCX_REVIEW_ENABLED || isAvailable.value) { return }
+    try { isAvailable.value = (await apiFetch<{ isEnabled: boolean }>('/likernft/book/docx/review')).isEnabled === true }
+    catch { /* The offer stays hidden. */ }
+  }
+  return { isAvailable: readonly(isAvailable), check }
+}
+
 /** Hands files over to the team: nothing leaves the browser before `submit`. */
 export function useDocxReview() {
   const apiFetch = useLikeCoApiFetch()
