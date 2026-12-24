@@ -19,6 +19,7 @@ import {
   groupByCode,
   detectStructure,
   fetchStructureLabels,
+  articleSections,
   groupReport,
   headingCandidates,
   isDocxFile,
@@ -534,6 +535,23 @@ test('isSameChoices tells an answer of none from no answer, whatever the order o
   assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, sceneBreaks: [] }), false)
   assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, stripTitleMarks: false }), false)
   assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: false }), false)
+  assert.equal(isSameChoices({ hasSpacing: true, captions: [4, 9] }, { hasSpacing: true, captions: [9, 4] }), true)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, captions: [4] }), false)
+  assert.equal(isSameChoices({ hasSpacing: true }, { hasSpacing: true, dropContentsPages: false }), false)
+})
+
+test('articleSections counts the H2 of a book whose sections are mostly long, under its H1', () => {
+  const book = lengths => lengths.flatMap((length, i) => [
+    ...(i % 2 ? [] : [{ text: '部', level: 1 }]), { text: '篇', level: 2 }, { text: '字'.repeat(length) },
+  ]).map((para, index) => ({ ...para, index }))
+  const count = (paragraphs) => {
+    const rows = paragraphs.filter(({ level }) => level).map(({ index, level }) => ({ index, level, checked: true }))
+    return articleSections(paragraphs, rows)
+  }
+  assert.equal(count(book([2000, 3000, 1800, 200])), 4)
+  assert.equal(count(book([2000, 3000, 200, 200, 200, 1800])), 0)
+  assert.equal(count(book([2000, 3000])), 0)
+  assert.equal(count(book([2000, 3000, 1800]).filter(({ level }) => level !== 1)), 0)
 })
 
 test('chapterGaps names the headings around a missing chapter, by what is ticked', () => {

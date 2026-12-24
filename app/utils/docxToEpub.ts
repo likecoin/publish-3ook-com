@@ -388,19 +388,45 @@ export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[])
   return !levels.has(1) && levels.has(2) ? 2 : 1
 }
 
+const ARTICLE_MIN_CHARS = 1500
+const ARTICLES_MIN = 3
+
+/** How many H2 under the book's H1 are long enough to be articles of their own, 0 when most are not. */
+export function articleSections(paragraphs: ParaInfo[], rows: Pick<HeadingRow, 'index' | 'level' | 'checked'>[]): number {
+  const headings = new Map(rows.filter(row => row.checked).map(row => [row.index, row.level]))
+  if (![...headings.values()].includes(1)) { return 0 }
+  const lengths: number[] = []
+  let isInSection = false
+  for (const { index, text } of paragraphs) {
+    const level = headings.get(index)
+    if (level !== undefined && level <= 2) {
+      isInSection = level === 2
+      if (isInSection) { lengths.push(0) }
+    }
+    else if (isInSection) { lengths[lengths.length - 1]! += Array.from(text.trim()).length }
+  }
+  const long = lengths.filter(length => length >= ARTICLE_MIN_CHARS).length
+  return long >= ARTICLES_MIN && long * 2 > lengths.length ? lengths.length : 0
+}
+
 /** What the author decides once a build shows whether the book has any of it. */
 export interface BuildChoices {
   /** The blank lines to keep as scene breaks, unset until the author answers so the report still raises them. */
   sceneBreaks?: number[]
   /** Unset until the author answers, like the scene breaks. */
   stripTitleMarks?: boolean
+  /** The lines after pictures to set as captions, unset while none is ticked so the report still raises them. */
+  captions?: number[]
+  /** Whether the manuscript's own list of contents goes, unset until the author answers. */
+  dropContentsPages?: boolean
   /** Spaces between Chinese and Latin text. */
   hasSpacing: boolean
 }
 
 export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
-  const key = ({ sceneBreaks, stripTitleMarks, hasSpacing }: BuildChoices) => JSON.stringify([
-    sceneBreaks ? [...sceneBreaks].sort((x, y) => x - y) : null, stripTitleMarks ?? null, hasSpacing,
+  const sorted = (indexes?: number[]) => indexes ? [...indexes].sort((x, y) => x - y) : null
+  const key = ({ sceneBreaks, stripTitleMarks, captions, dropContentsPages, hasSpacing }: BuildChoices) => JSON.stringify([
+    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), dropContentsPages ?? null, hasSpacing,
   ])
   return key(a) === key(b)
 }
