@@ -87,7 +87,8 @@ export const sendByXhr: SendUpload = (url, { headers, body, signal, onProgress }
   xhr.open('PUT', url)
   for (const [name, value] of Object.entries(headers)) { xhr.setRequestHeader(name, value) }
   xhr.upload.onprogress = ({ loaded }) => onProgress?.(loaded)
-  xhr.onload = () => resolve({ status: xhr.status, range: xhr.getResponseHeader('Range') })
+  // Only a 308 lets the page read it, and Chrome warns about any other.
+  xhr.onload = () => resolve({ status: xhr.status, range: xhr.status === 308 ? xhr.getResponseHeader('Range') : null })
   xhr.onerror = () => reject(new Error('UPLOAD_FAILED'))
   xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'))
   signal?.addEventListener('abort', () => xhr.abort(), { once: true })
