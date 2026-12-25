@@ -45,6 +45,8 @@
           v-if="canEdit && fileLinks"
           class="pt-4"
           :links="fileLinks"
+          :class-id="classId"
+          :can-open-in-reader="canOpenInReader"
         />
       </template>
     </UCollapsible>
@@ -57,11 +59,20 @@ import type { IscnFileLinksContext } from '~/utils/iscnFileLinks'
 
 const { t: $t } = useI18n()
 
-const { classId, canEdit = false, coverUrl = '', fileLinksError = '', fileLinks = null } = defineProps<{
+const {
+  classId,
+  canEdit = false,
+  canOpenInReader = false,
+  coverUrl = '',
+  fileLinksError = '',
+  fileLinks = null,
+} = defineProps<{
   classId: string
   // Moderators reach this tab too, and nothing here can be saved without the
   // owner's signature — so a hand-edited URL would never land.
   canEdit?: boolean
+  // 3ook.com's reader only opens these files for the wallet that owns the class on chain.
+  canOpenInReader?: boolean
   // Both of these are 書籍資料's own chain form rather than a second fetch, so
   // the rows read what will be saved rather than what was last loaded.
   coverUrl?: string

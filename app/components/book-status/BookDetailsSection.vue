@@ -332,17 +332,16 @@ function setFiles(incoming: IscnFileLinks) {
 const fileLinks: IscnFileLinksContext = {
   downloadableUrls: computed(() => iscnFormData.value.downloadableUrls),
   contentFingerprints: computed(() => iscnFormData.value.contentFingerprints),
+  savedDownloadableUrls: computed(() => savedFormData.value?.downloadableUrls ?? []),
 }
 
 // The file URLs the last save wrote, out of the same snapshot the pending-changes
 // ledger diffs against, so 書檔's 待儲存 agrees with the save bar rather than with
 // a chain re-read that can still be answering with the state the tx replaced.
 // Row-level, which `changedFields` cannot be: it only says the array moved.
-const savedFileUrls = computed<string[]>(() => {
-  if (!chainFormSnapshot.value) { return [] }
-  const saved = JSON.parse(chainFormSnapshot.value) as ISCNFormData
-  return (saved.downloadableUrls || []).map(row => row.url).filter(Boolean)
-})
+const savedFileUrls = computed<string[]>(() => (
+  fileLinks.savedDownloadableUrls.value.map(row => row.url).filter(Boolean)
+))
 
 const isChainDirty = computed(() => !!iscnFormRef.value?.hasUnsavedChanges)
 const changedFields = computed<string[]>(() => iscnFormRef.value?.changedFields ?? [])
