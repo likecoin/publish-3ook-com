@@ -106,14 +106,17 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
     if (without) { quiet(canvas.getContext('2d', { alpha: false, willReadFrequently: true })!, without) }
-    // As for print, since the other way waits for frames that a background tab never gets; 0 leaves out comments.
-    await page.render({ canvas, viewport, intent: 'print', annotationMode: 0 }).promise
-    const image = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
-    // Safari holds on to a canvas's memory until it is emptied.
-    canvas.width = 0
-    canvas.height = 0
-    page.cleanup()
-    return image
+    try {
+      // As for print, since the other way waits for frames that a background tab never gets; 0 leaves out comments.
+      await page.render({ canvas, viewport, intent: 'print', annotationMode: 0 }).promise
+      return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    }
+    finally {
+      // Safari holds on to a canvas's memory until it is emptied, also when the page fails and others go on.
+      canvas.width = 0
+      canvas.height = 0
+      page.cleanup()
+    }
   }
   const factoryOf = (document: PDFDocumentProxy) => (document.canvasFactory instanceof LayeredCanvasFactory ? document.canvasFactory : null)
   const draw = (number: number, scale: number, without?: Without) => {
