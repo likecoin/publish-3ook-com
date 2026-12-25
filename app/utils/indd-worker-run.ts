@@ -19,6 +19,8 @@ export function runInddConversion(
   file: File,
   signal?: AbortSignal,
 ): Promise<InddConvertResponse> {
+  // An abort before now fires no event, so it would leave the worker running.
+  if (signal?.aborted) { return Promise.resolve({ ok: false, error: 'Aborted' }) }
   return new Promise((resolve) => {
     let worker: InddWorker
     try {

@@ -17,13 +17,18 @@ async function loadPdfJs() {
 
 // The cmaps are what make CJK text draw rather than come out blank, so every
 // caller needs them passed. Detaches `data`: callers must not read it after.
-export async function getPdfDocument(data: ArrayBuffer) {
+// `hasPrintColours` converts the inks of print by their profiles, where pdf.js otherwise
+// guesses and draws black as a pale blue-grey. It takes both URLs: without the fonts',
+// pdf.js reads no profile at all, not even one inside the PDF.
+export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = false } = {}) {
   const pdfjs = await loadPdfJs()
+  const files = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}`
   return pdfjs.getDocument({
     data,
-    wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/wasm/`,
-    cMapUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/cmaps/`,
+    wasmUrl: `${files}/wasm/`,
+    cMapUrl: `${files}/cmaps/`,
     cMapPacked: true,
+    ...(hasPrintColours && { iccUrl: `${files}/iccs/`, standardFontDataUrl: `${files}/standard_fonts/` }),
   }).promise
 }
 

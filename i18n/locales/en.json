@@ -599,7 +599,7 @@
   "indd_to_epub.pdf_locked": "This PDF has a password. Provide one without.",
   "indd_to_epub.pdf_rejected": "This is not a PDF.",
   "indd_to_epub.pdf_scan": "This PDF has no text to read; it may be a scan or have outlined text, so nothing can be checked against it. Export it again from InDesign.",
-  "indd_to_epub.privacy_note": "Files are handled on your computer and not uploaded. Only when the book has no printed contents, or you ask AI to check again, is the beginning of each paragraph sent to AI to judge titles; it is not kept.",
+  "indd_to_epub.privacy_note": "Files are handled on your computer and not uploaded. Only when the book has no printed contents, or you ask AI to check again, is the beginning of each paragraph sent through our server to Google's AI service to judge titles. We do not keep it; Google may cache it for up to 24 hours, and may log it for up to 90 days if it is flagged as suspicious.",
   "indd_to_epub.progress_convert": "Reading the InDesign file…",
   "indd_to_epub.progress_pictures": "Taking pictures from the PDF ({current}/{total})…",
   "indd_to_epub.progress_read": "Checking against the PDF (page {current} of {total})…",

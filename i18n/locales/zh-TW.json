@@ -599,7 +599,7 @@
   "indd_to_epub.pdf_locked": "這個 PDF 設有密碼，請提供沒有密碼的 PDF。",
   "indd_to_epub.pdf_rejected": "這不是 PDF 檔。",
   "indd_to_epub.pdf_scan": "這個 PDF 沒有可讀取的文字，似是掃描檔或文字已轉外框，無法核對。請由 InDesign 重新匯出。",
-  "indd_to_epub.privacy_note": "檔案只在你的電腦上處理，不會上載。只有在書內沒有印刷目次，或你選擇讓 AI 再檢查時，才會把每段開頭文字交給 AI 判斷章名，不會保留。",
+  "indd_to_epub.privacy_note": "檔案只在你的電腦上處理，不會上載。只有在書內沒有印刷目次，或你選擇讓 AI 再檢查時，才會把每段開頭文字經我們的伺服器交給 Google 的 AI 服務判斷章名。我們不會保留；Google 可能暫存最多 24 小時，如內容被標示為可疑，可能記錄最多 90 日。",
   "indd_to_epub.progress_convert": "正在讀取 InDesign 檔…",
   "indd_to_epub.progress_pictures": "正在從 PDF 擷取圖片（{current}／{total}）…",
   "indd_to_epub.progress_read": "正在與 PDF 核對（第 {current}／{total} 頁）…",

@@ -85,7 +85,7 @@ export function useInddToEpub() {
   }
 
   async function openPdf(file: File) {
-    try { return await getPdfDocument(await file.arrayBuffer()) }
+    try { return await getPdfDocument(await file.arrayBuffer(), { hasPrintColours: true }) }
     catch (error) { throw new InddFileError('pdf', pdfFailure(error)) }
   }
 
