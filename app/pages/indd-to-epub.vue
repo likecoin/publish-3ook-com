@@ -451,7 +451,11 @@ function showFailure(error: unknown) {
 
 async function goNext() {
   try {
-    if (step.value === 1 && !book.value) { await runRead() }
+    if (step.value === 1 && !book.value) {
+      // What the last try said of the same files no longer holds.
+      Object.assign(errors, { indd: '', pdf: '' })
+      await runRead()
+    }
     if (step.value === 2 && !result.value) { await runBuild() }
   }
   catch (error) {
