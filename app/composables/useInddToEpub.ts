@@ -32,6 +32,7 @@ export function useInddToEpub() {
   const confirmed = shallowRef(new Set<string>())
   const progress = ref('')
   const headings = useHeadingReview(progress)
+  const pictures = usePictureJudging(progress)
 
   let pdfDocument: PDFDocumentProxy | null = null
   const controller = new AbortController()
@@ -55,13 +56,14 @@ export function useInddToEpub() {
     book.value = null
     warnings.value = []
     headings.reset()
+    pictures.reset()
   }, { flush: 'sync' })
   // Anything the build reads makes the last EPUB stale; entering step ③ builds it again.
   const dropResult = () => {
     buildGeneration.bump()
     result.value = null
   }
-  watch([book, cover, headings.structure, headings.splitLevel], dropResult, { flush: 'sync' })
+  watch([book, cover, headings.structure, headings.splitLevel, pictures.judged], dropResult, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
   // Other titles leave other blank lines, so the author is asked again.
   watch(headings.structure, () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
@@ -89,7 +91,7 @@ export function useInddToEpub() {
       const { pdfTrims } = await import('@likecoin/docx-to-epub/idml')
       // First, as pdf.js takes the data away.
       const trims = await pdfTrims(new Uint8Array(data))
-      return { document: await getPdfDocument(data, { hasPrintColours: true }), trims }
+      return { document: await getPdfDocument(data, { hasPrintColours: true, isLayered: true }), trims }
     }
     catch (error) { throw isPdfRefused(error) ? new InddFileError('pdf', pdfFailure(error)) : error }
   }
@@ -126,6 +128,8 @@ export function useInddToEpub() {
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos))
+        await pictures.reset(read, document)
+        if (!isCurrent()) { return }
         book.value = read
       })
     }
@@ -157,6 +161,7 @@ export function useInddToEpub() {
         cover: coverData && mediaType ? { data: coverData, mediaType } : undefined,
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
+        judged: pictures.judged.value,
         options: { splitLevel: headings.splitLevel.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
@@ -203,7 +208,7 @@ export function useInddToEpub() {
   }
 
   return {
-    step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings,
+    step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings, pictures,
     runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }

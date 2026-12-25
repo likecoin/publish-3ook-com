@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { FetchError } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isPdfFileName, isSpoken, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
+import { confirmedTitles, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -80,4 +81,121 @@ test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {
 
 test('cleanMeta drops the fields left empty', () => {
   assert.deepEqual(cleanMeta({ title: ' 書 ', author: '甲', publisher: ' ', tags: ['a'] }), { title: '書', author: '甲', tags: ['a'] })
+})
+
+// Shows each page to a made-up AI, which answers or throws as `ask` says.
+async function judge(numbers, ask, { prepare, signal = new AbortController().signal, onAnswer, wait } = {}) {
+  const answers = []
+  const waits = []
+  const failure = await judgePages(numbers, {
+    prepare: prepare ?? (async number => ({ page: number, items: [], image: new Uint8Array() })),
+    ask,
+    signal,
+    onAnswer: (number, answer) => {
+      answers.push([number, answer?.reply])
+      onAnswer?.(number)
+    },
+    wait: wait ?? (async (ms) => { waits.push(ms) }),
+  })
+  return { answers: answers.sort((a, b) => a[0] - b[0]), waits, failure }
+}
+const refused = (status, data) => Object.assign(new FetchError('refused'), { status, statusCode: status, data })
+
+test('judgePages asks once more for a page that fails, then goes on without it', async () => {
+  const asked = []
+  const { answers, failure } = await judge([1, 2, 3, 4], async ({ page }) => {
+    asked.push(page)
+    if (page === 2 || (page === 3 && asked.filter(one => one === 3).length === 1)) { throw refused(502) }
+    return `第${page}頁`
+  })
+  assert.deepEqual(answers, [[1, '第1頁'], [2, null], [3, '第3頁'], [4, '第4頁']])
+  assert.equal(asked.filter(one => one === 2).length, 2)
+  assert.equal(failure, null)
+})
+
+test('judgePages does not ask again for a page that is refused as it is', async () => {
+  let asked = 0
+  const { answers } = await judge([1], async () => {
+    asked += 1
+    throw refused(400)
+  })
+  assert.deepEqual([asked, answers], [1, [[1, null]]])
+  // As by a proxy, for what is on the page.
+  const { answers: others, failure } = await judge([1, 2], async ({ page }) => {
+    if (page === 1) { throw refused(403, '<html>') }
+    return 'ok'
+  })
+  assert.deepEqual([others, failure], [[[1, null], [2, 'ok']], null])
+})
+
+test('judgePages does not send a page with nothing in question', async () => {
+  const { answers } = await judge([1], async () => assert.fail('sent'), { prepare: async () => null })
+  assert.deepEqual(answers, [[1, undefined]])
+})
+
+test('judgePages ends at a quota used up, keeping the answers there are', async () => {
+  const asked = []
+  const { answers, failure } = await judge([1, 2, 3, 4, 5, 6, 7, 8], async ({ page }) => {
+    asked.push(page)
+    if (page > 1) { throw refused(403, 'DAILY_QUOTA_EXCEEDED') }
+    return 'ok'
+  })
+  assert.equal(failure, 'quota')
+  assert.deepEqual(answers, [[1, 'ok']])
+  assert.ok(asked.length < 8)
+})
+
+test('judgePages ends at a login too old or a wallet that is refused, which no page would get past', async () => {
+  for (const [status, data, expected] of [[401, 'TOKEN_EXPIRED', 'permission'], [403, 'LIKE_WALLET_NOT_SUPPORTED', 'wallet']]) {
+    let asked = 0
+    const { answers, failure } = await judge([1, 2, 3, 4, 5, 6, 7, 8], async () => {
+      asked += 1
+      throw refused(status, data)
+    })
+    assert.deepEqual([answers, failure], [[], expected])
+    assert.ok(asked <= 3)
+  }
+})
+
+test('judgePages goes on past pages that cannot be drawn, more than are judged at once', async () => {
+  const answers = []
+  const prepare = async (number) => {
+    if (number <= 4) { throw new Error('no memory') }
+    return { page: number, items: [], image: new Uint8Array() }
+  }
+  await assert.rejects(judge([1, 2, 3, 4, 5, 6], async () => 'ok', { prepare, onAnswer: number => answers.push(number) }), /no memory/)
+  assert.deepEqual(answers.sort(), [5, 6])
+})
+
+test('judgePages does not ask again for a page once another has ended the run', async () => {
+  const asked = []
+  const { failure } = await judge([1, 2], async ({ page }) => {
+    asked.push(page)
+    if (page === 1) { throw refused(502) }
+    throw refused(403, 'DAILY_QUOTA_EXCEEDED')
+  }, { wait: () => new Promise((resolve) => { setTimeout(resolve, 10) }) })
+  assert.deepEqual([asked, failure], [[1, 2], 'quota'])
+})
+
+test('judgePages stops when told to, keeping the answers there are', async () => {
+  const controller = new AbortController()
+  const { answers, failure } = await judge([1, 2, 3, 4, 5, 6], (shown, signal) => (shown.page === 1
+    ? Promise.resolve('ok')
+    : new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason)) })
+  ), { signal: controller.signal, onAnswer: () => controller.abort() })
+  assert.deepEqual([answers, failure], [[[1, 'ok']], null])
+})
+
+test('judgePages draws one page at a time and tells of one that cannot be drawn', async () => {
+  let drawing = 0
+  const prepare = async (number) => {
+    drawing += 1
+    assert.equal(drawing, 1)
+    await new Promise((resolve) => { setTimeout(resolve, 1) })
+    drawing -= 1
+    if (number === 5) { throw new Error('no memory') }
+    return { page: number, items: [], image: new Uint8Array() }
+  }
+  await judge([1, 2, 3, 4], async () => 'ok', { prepare })
+  await assert.rejects(judge([4, 5], async () => 'ok', { prepare }), /no memory/)
 })
