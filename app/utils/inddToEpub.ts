@@ -33,9 +33,25 @@ export function isSpoken(text: string): boolean {
   return SENTENCE_END.test(line) || QUOTED.test(line) || LATIN_SENTENCE.test(line)
 }
 
+const ROLES = '(?:合?著|編著|[主合]編|編|撰文?|[編翻合]?譯|譯者|繪|繪圖|插畫|攝影|採訪|口述|整理)'
+const CREDITS = [
+  // 文／某某, 作者：某某
+  /^(?:撰?文|文字|作者|編者|譯者|攝影|繪圖|插畫|採訪|整理|口述|[編翻]?譯)\s*[／/｜|:：]\s*\S.*$/u,
+  /^[／/｜|]\s*\S.*$/u,
+  // 某某 著, 某某 著 某某 譯
+  new RegExp(`^(?:\\S{1,12}(?:\\s+|\\s*[／/])${ROLES}\\s*)+$`, 'u'),
+]
+const CREDIT_MAX_CHARS = 30
+
+/** Whether a line says who wrote or translated something, and nothing else. */
+export function isCredit(text: string): boolean {
+  const line = text.trim()
+  return Array.from(line).length <= CREDIT_MAX_CHARS && CREDITS.some(pattern => pattern.test(line))
+}
+
 /**
  * What the numbering and AI make of a book's titles. Those of the file itself stand; what else reads as a
- * sentence starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
+ * sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
 export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
@@ -49,7 +65,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
+    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isCredit(row.text))),
   }))
   return {
     candidates,
@@ -105,8 +121,6 @@ function judgeFailureOf(error: unknown): JudgeFailure | null {
   const reason = aiFailureOf(error)
   if (reason !== 'failed') { return reason }
   if (!(error instanceof FetchError)) { return null }
-  // Signing in again mends a login too old, as it does one without the permission.
-  if (error.statusCode === 401) { return 'permission' }
   return WALLET_CODES.includes(getApiErrorCode(error) ?? '') ? 'wallet' : null
 }
 
