@@ -35,19 +35,21 @@ export function isSpoken(text: string): boolean {
 
 /**
  * What the numbering and AI make of a book's titles. Those of the file itself stand; what else reads as a
- * sentence starts unticked, and so does all that AI adds where `isTrusted`.
+ * sentence starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
-export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean) {
+export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
   // A chapter's number, or the file itself, tells a title however it reads.
   const known = new Set([
     ...labelChapterNumbers(paragraphs, [], isTrusted).numbered,
     ...paragraphs.filter(({ headingLevel, text }) => headingLevel || isNumberedTitle(text)).map(({ index }) => index),
   ])
+  // The last words of a book may be set apart as a title is.
+  const lastText = paragraphs.findLast(({ index, text, hasImage }) => !imprint.has(index) && (hasImage || text.trim()))?.index
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || !isSpoken(row.text)),
+    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
   }))
   return {
     candidates,
@@ -89,7 +91,7 @@ export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[
 }
 
 /** The most pages of one book that are shown to AI; the rest are left out and listed. */
-export const PICTURE_PAGES_MAX = 40
+export const PICTURE_PAGES_MAX = 80
 const PICTURES_AT_ONCE = 3
 // The server gives up on AI after 45 seconds, and the proxy before it at about 60.
 const PICTURE_TIMEOUT_MS = 65 * 1000

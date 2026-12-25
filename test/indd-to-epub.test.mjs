@@ -52,6 +52,17 @@ test('in a book without numbered chapters AI titles start ticked, but never a se
   assert.ok(got.outline(new Map([[3, 'h1']])).includes('誰在敲鐘？'))
 })
 
+test('what AI takes for a title starts unticked where the book ends with it, save for the imprint', () => {
+  const paragraphs = ['楔子', '晨霧裏，牧人想起一個名字——', '《木橋》', '出版：測試出版社'].map((text, index) => ({ index, text, headingLevel: 0, inTable: false, hasImage: false, fontSizePt: 10, bold: false, centered: false, pageBreakBefore: false, styleName: '' }))
+  const labels = [0, 2].map(index => ({ index, role: 'h1' }))
+  const ticked = (imprint, own = paragraphs) => reviewTitles(own, labels, false, imprint).candidates.map(row => row.isHeading)
+  assert.deepEqual(ticked(new Set([3])), [true, false])
+  assert.deepEqual(ticked(new Set()), [true, true])
+  assert.deepEqual(ticked(new Set(), paragraphs.slice(0, 3)), [true, false])
+  // Those of the file itself stand.
+  assert.deepEqual(ticked(new Set([3]), paragraphs.map(one => (one.index === 2 ? { ...one, headingLevel: 1 } : one))), [true, true])
+})
+
 test('a numbered chapter starts ticked however its name reads, whether the numbers or AI told of it', async () => {
   const lines = [['山谷：第一章：晨霧'], ['正文。'], ['山谷：第二章：誰在敲鐘？'], ['正文。'], ['山谷：第三章：細雨']]
   for (const reply of [[], [0, 2, 4].map(index => ({ index, role: 'h1' }))]) {

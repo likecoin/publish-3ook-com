@@ -45,6 +45,8 @@ export function usePictureJudging(progress: Ref<string>) {
   }
   /** The pages that may still be sent, those past the most for a book being left out. */
   const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter(number => !isSettled(number)))
+  /** The pages past that most, by number. */
+  const beyond = computed(() => pages.value.slice(PICTURE_PAGES_MAX).sort((a, b) => a - b))
   const answered = computed(() => pages.value.filter(isSettled).length)
   const unanswered = computed(() => pages.value.filter(number => answers.value.get(number)?.reply === null).sort((a, b) => a - b))
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
@@ -89,7 +91,7 @@ export function usePictureJudging(progress: Ref<string>) {
   }
 
   return {
-    pages, pending, unanswered, answered, judged, isSkipped, failure, isStoppable,
+    pages, pending, beyond, unanswered, answered, judged, isSkipped, failure, isStoppable,
     reset, run,
     skip: () => { isSkipped.value = true },
     stop: () => { controller?.abort() },
