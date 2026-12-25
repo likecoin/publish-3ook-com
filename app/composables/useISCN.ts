@@ -58,10 +58,10 @@ export function useISCN({
 
   const getAttributes = (data: ISCNFormData) => {
     const attributes = []
-    if (data.author) {
+    if (authorSummary.value.name) {
       attributes.push({
         trait_type: 'Author',
-        value: data.author.name || data.author,
+        value: authorSummary.value.name,
       })
     }
     if (data.publisher.name) {
@@ -81,14 +81,22 @@ export function useISCN({
     return attributes.length ? attributes : undefined
   }
 
+  const genres = computed(() => resolveBookGenres(iscnFormData.value))
+
+  const contributors = computed(() => resolveBookContributors(iscnFormData.value))
+  const authorSummary = computed(() => resolveBookAuthorSummary(iscnFormData.value))
+
   const payload = computed(() => ({
     ...existingIscnData.value,
     '@type': iscnFormData.value.type,
     'name': iscnFormData.value.title,
     'description': iscnFormData.value.description,
     'alternativeHeadline': iscnFormData.value.alternativeHeadline || undefined,
-    'author': iscnFormData.value.author.name,
-    'authorDescription': iscnFormData.value.author.description,
+    'author': authorSummary.value.name,
+    'authorDescription': authorSummary.value.description,
+    'contributors': contributors.value.length
+      ? contributors.value.map(({ description, ...entry }) => (description ? { ...entry, description } : entry))
+      : undefined,
     'license':
       iscnFormData.value.license === 'Other'
         ? iscnFormData.value.customLicense
@@ -104,7 +112,8 @@ export function useISCN({
     'url': iscnFormData.value.bookInfoUrl,
     'tagsString': iscnFormData.value.tags?.join(', ') || '',
     'thumbnailUrl': iscnFormData.value.coverUrl,
-    'genre': iscnFormData.value.genre || undefined,
+    'genre': genres.value[0] || undefined,
+    'genres': genres.value.length ? genres.value : undefined,
     // Actively remove legacy fields from existing metadata on update; they now
     // live in the store listing (descriptionFull) or are deprecated (hasPart).
     // Spreading existingIscnData would otherwise re-inject them.

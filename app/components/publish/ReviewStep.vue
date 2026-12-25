@@ -7,7 +7,7 @@
       :prices="listingDraft.prices"
       :title="iscnFormData.title"
       :subtitle="iscnFormData.alternativeHeadline"
-      :author-name="iscnFormData.author.name"
+      :author-name="resolveBookAuthorSummary(iscnFormData).name"
       :cover-image-src="coverImageSrc"
       :is-preview-enabled="listingDraft.isPreviewEnabled"
       :preview-percentage="listingDraft.previewPercentage"

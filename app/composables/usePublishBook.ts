@@ -130,7 +130,7 @@ export function usePublishBook() {
     return createBookTokenMetadataBuilder({
       image: iscnFormData.coverUrl,
       title: iscnFormData.title,
-      authorName: iscnFormData.author.name,
+      authorName: resolveBookAuthorSummary(iscnFormData).name,
       publisherName: iscnFormData.publisher.name,
       classId,
       book3Url: BOOK3_URL as string,

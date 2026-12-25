@@ -51,7 +51,8 @@ const emit = defineEmits<{ edit: [] }>()
 
 const metadataRows = computed(() => [
   { label: $t('common.title'), value: iscnFormData.title },
-  { label: $t('iscn_form.author_name'), value: iscnFormData.author.name },
+  { label: $t('iscn_form.author_name'), value: resolveBookAuthorSummary(iscnFormData).name },
+  { label: $t('iscn_form.other_contributors'), value: listOtherBookContributors(iscnFormData, role => $t(`iscn_form.contributor_role_${role}`)) },
   { label: $t('form.publisher'), value: iscnFormData.publisher.name },
   { label: $t('form.language'), value: iscnFormData.language },
   { label: $t('form.isbn'), value: iscnFormData.isbn },
