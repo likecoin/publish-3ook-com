@@ -32,6 +32,8 @@ export function useHeadingReview(progress: Ref<string>) {
   const isTrusted = ref(false)
   const labels = shallowRef<StructureLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
+  // The rows settled one by one, which outlast another look by AI; ticking all does not.
+  let settled = new Set<number>()
   const splitChoice = ref<1 | 2 | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -49,6 +51,7 @@ export function useHeadingReview(progress: Ref<string>) {
     isTrusted.value = isNextTrusted
     labels.value = []
     edits.value = new Map()
+    settled = new Set()
     splitChoice.value = null
     aiFailure.value = null
     aiResume.value = null
@@ -88,11 +91,16 @@ export function useHeadingReview(progress: Ref<string>) {
         },
       )
       if (!outcome || !isCurrent()) { return }
-      labels.value = outcome.labels
-      // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray title.
-      edits.value = new Map()
       aiFailure.value = outcome.failure
-      if (outcome.failure) { aiResume.value = { current: next(), total } }
+      // What was settled before stands when AI fails.
+      if (outcome.failure) {
+        aiResume.value = { current: next(), total }
+        return
+      }
+      labels.value = outcome.labels
+      // An edit on a row that is gone would outlive it as a stray title.
+      const shown = new Set(listed.value.map(({ index }) => index))
+      edits.value = new Map([...edits.value].filter(([index]) => settled.has(index) && shown.has(index)))
     }
     finally { progress.value = '' }
   }
@@ -103,11 +111,9 @@ export function useHeadingReview(progress: Ref<string>) {
     ...(row.source === 'ai' && reviewed.value.numbered.has(row.index) && { source: 'number' as const }),
     isHeading: row.isHeading && !reviewed.value.doubtful.has(row.index),
   })))
-  // Edits map over the candidates, so a tick does not re-walk every paragraph.
-  const rows = computed(() => applyEditsToRows(
-    [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)].sort((a, b) => a.index - b.index),
-    edits.value,
-  ))
+  const listed = computed(() => [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)].sort((a, b) => a.index - b.index))
+  // Edits map over what is listed, so a tick does not re-walk every paragraph.
+  const rows = computed(() => applyEditsToRows(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
   const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
@@ -125,6 +131,7 @@ export function useHeadingReview(progress: Ref<string>) {
 
   function setRole(index: number, role: Role) {
     generation.bump()
+    settled.add(index)
     edits.value = new Map(edits.value).set(index, role)
   }
 
@@ -133,7 +140,9 @@ export function useHeadingReview(progress: Ref<string>) {
     const next = new Map(edits.value)
     for (const row of rows.value) {
       // Ticking all leaves out what is only suggested, which the author picks one by one.
-      if (!isChecked || row.isHeading) { next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body') }
+      if (isChecked && !row.isHeading) { continue }
+      settled.delete(row.index)
+      next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
     }
     edits.value = next
   }

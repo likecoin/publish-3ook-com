@@ -1,4 +1,4 @@
-import type { AnalyzeResult, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, BookMeta, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
 import { getApiErrorCode } from './apiError.ts'
@@ -538,6 +538,11 @@ export function pdfFailure(error: unknown): 'locked' | 'damaged' {
   return (error as Error)?.name === 'PasswordException' ? 'locked' : 'damaged'
 }
 
+/** Whether pdf.js itself refused a PDF, rather than its files failing to load or the memory running out. */
+export function isPdfRefused(error: unknown): boolean {
+  return /Exception$/.test((error as Error)?.name ?? '')
+}
+
 // By extension, not file.type: browsers leave HEIC untyped or call it image/heic inconsistently.
 export function coverMediaType(file: File): 'image/jpeg' | 'image/png' | null {
   if (/\.png$/i.test(file.name)) { return 'image/png' }
@@ -555,4 +560,12 @@ export function createGeneration() {
       return () => token === current
     },
   }
+}
+
+/** The details of a book without the fields left empty. */
+export function cleanMeta(meta: BookMeta): BookMeta {
+  const entries = Object.entries(meta)
+    .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+    .filter(([, value]) => value !== '' && value !== undefined)
+  return Object.fromEntries(entries) as BookMeta
 }

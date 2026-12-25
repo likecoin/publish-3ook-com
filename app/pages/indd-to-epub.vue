@@ -217,12 +217,6 @@
           <DocxToEpubChoices
             v-model="choices"
             :blank-lines="result.blankLines"
-            :marked-titles="[]"
-            :possible-captions="[]"
-            :contents-pages="[]"
-            :tab-name="null"
-            :page-breaks="[]"
-            :typed-notes="[]"
             :paragraphs="book?.infos"
             :is-changed="hasUnappliedChoices"
             :disabled="isBusy"

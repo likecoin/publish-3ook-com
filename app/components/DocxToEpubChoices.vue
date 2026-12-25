@@ -244,14 +244,15 @@ import { contentsPageLines, paragraphOpening } from '~/utils/docxToEpub'
 const { t: $t } = useI18n()
 
 const choices = defineModel<BuildChoices>({ required: true })
-const { blankLines, markedTitles, possibleCaptions, contentsPages, tabName, pageBreaks, typedNotes, paragraphs = [] } = defineProps<{
+// Only a Word manuscript has the optional ones.
+const { blankLines, markedTitles = [], possibleCaptions = [], contentsPages = [], tabName = null, pageBreaks = [], typedNotes = [], paragraphs = [] } = defineProps<{
   blankLines: BlankLines[]
-  markedTitles: string[]
-  possibleCaptions: PossibleCaption[]
-  contentsPages: ContentsPage[]
-  tabName: string | null
-  pageBreaks: PageBreak[]
-  typedNotes: TypedNotes[]
+  markedTitles?: string[]
+  possibleCaptions?: PossibleCaption[]
+  contentsPages?: ContentsPage[]
+  tabName?: string | null
+  pageBreaks?: PageBreak[]
+  typedNotes?: TypedNotes[]
   paragraphs?: ParaInfo[]
   /** Whether the EPUB on show was made with other choices. */
   isChanged?: boolean
