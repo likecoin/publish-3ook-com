@@ -596,7 +596,7 @@
   "indd_to_epub.judge_description": "Thumbnails of these pages, with the text on them, will be sent to our server and Google's AI service to tell which are illustrations. Google may cache them for up to 24 hours, and may log them for up to 90 days if they are flagged as suspicious. The INDD, the PDF and other pages are not sent.",
   "indd_to_epub.judge_done": "AI has judged {n} of {total} pages",
   "indd_to_epub.judge_failed": "Could not judge the pictures",
-  "indd_to_epub.judge_most": "At most {n} pages of a book are judged; pictures on the rest are left out.",
+  "indd_to_epub.judge_most": "At most {n} pages of a book are judged. PDF pages {pages} will not be, and their pictures are left out.",
   "indd_to_epub.judge_report": "The report in the next step lists the pictures put in and left out by page.",
   "indd_to_epub.judge_rest": "Let AI judge the {n} pages left",
   "indd_to_epub.judge_running": "AI is judging the pictures. You can stop at any time; what is judged is kept and the rest is skipped.",

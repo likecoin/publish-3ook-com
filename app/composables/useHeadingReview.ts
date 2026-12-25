@@ -28,6 +28,8 @@ export function useHeadingReview(progress: Ref<string>) {
   const paragraphs = shallowRef<ParaInfo[]>([])
   // Whether the file's own titles stand, with AI only suggesting others.
   const isTrusted = ref(false)
+  // The paragraphs of the imprint, where the book is known to have one.
+  const imprint = shallowRef<ReadonlySet<number>>(new Set())
   const labels = shallowRef<StructureLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
   // The rows settled one by one, which outlast another look by AI; ticking all does not.
@@ -44,11 +46,12 @@ export function useHeadingReview(progress: Ref<string>) {
   // Another book or a hand edit outdates a running AI call.
   const generation = createGeneration()
 
-  function reset(next: ParaInfo[] = [], isNextTrusted = false) {
+  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set()) {
     generation.bump()
     controller?.abort()
     paragraphs.value = next
     isTrusted.value = isNextTrusted
+    imprint.value = nextImprint
     labels.value = []
     edits.value = new Map()
     settled = new Set()
@@ -106,7 +109,7 @@ export function useHeadingReview(progress: Ref<string>) {
     finally { progress.value = '' }
   }
 
-  const reviewed = computed(() => reviewTitles(paragraphs.value, labels.value, isTrusted.value))
+  const reviewed = computed(() => reviewTitles(paragraphs.value, labels.value, isTrusted.value, imprint.value))
   const candidates = computed(() => reviewed.value.candidates)
   const found = computed(() => [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)])
   const listed = computed(() => [...found.value, ...confirmed.value].sort((a, b) => a.index - b.index))

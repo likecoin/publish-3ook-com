@@ -112,7 +112,7 @@ export function useInddToEpub() {
         // Held from here on, so that whatever outdates this run closes it, which ends the reading.
         closePdf()
         pdfDocument = document
-        const { hasChapterSequence, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
+        const { hasChapterSequence, imprintOf, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
         if (!isCurrent()) { return }
         const total = document.numPages
         const read = await readIdml({
@@ -127,7 +127,7 @@ export function useInddToEpub() {
         warnings.value = groupInddWarnings(converted.warnings)
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
-        headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos))
+        headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))
         await pictures.reset(read, document)
         if (!isCurrent()) { return }
         book.value = read

@@ -596,7 +596,7 @@
   "indd_to_epub.judge_description": "這些頁的縮圖（包括同頁的文字）會傳送到我們的伺服器和 Google 的 AI 服務，用來判斷哪些是插圖。Google 可能暫存最多 24 小時；如內容被系統標示為可疑，可能記錄最多 90 日。INDD、PDF 和其他頁不會傳送。",
   "indd_to_epub.judge_done": "AI 已判斷 {n} 頁，共 {total} 頁",
   "indd_to_epub.judge_failed": "未能判斷圖片",
-  "indd_to_epub.judge_most": "每本書最多判斷 {n} 頁，其餘的圖不會放入。",
+  "indd_to_epub.judge_most": "每本書最多判斷 {n} 頁。PDF 第 {pages} 頁不會判斷，這些頁的圖不會放入。",
   "indd_to_epub.judge_report": "放入和沒有放入的圖片，會在下一步的報告按頁碼列出。",
   "indd_to_epub.judge_rest": "讓 AI 判斷餘下 {n} 頁",
   "indd_to_epub.judge_running": "AI 正在判斷圖片。可以隨時停止，已判斷的會保留，其餘略過。",

@@ -42,7 +42,7 @@ const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const { pictures, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, disabled?: boolean }>()
 const emit = defineEmits<{ judge: [] }>()
-const { pages, pending, unanswered, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
+const { pages, pending, beyond, unanswered, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
 
 const title = computed(() => {
   if (failure.value === 'quota') { return $t('docx_to_epub.ai_quota') }
@@ -53,7 +53,7 @@ const title = computed(() => {
 const description = computed(() => [
   !answered.value && !isSkipped.value && $t('indd_to_epub.judge_description'),
   unanswered.value.length && $t('indd_to_epub.judge_unanswered', { pages: unanswered.value.join($t('docx_to_epub.list_separator')) }),
-  pages.value.length > PICTURE_PAGES_MAX && $t('indd_to_epub.judge_most', { n: PICTURE_PAGES_MAX }),
+  beyond.value.length && $t('indd_to_epub.judge_most', { n: PICTURE_PAGES_MAX, pages: beyond.value.join($t('docx_to_epub.list_separator')) }),
   (answered.value || isSkipped.value) && $t('indd_to_epub.judge_report'),
 ].filter(Boolean).join('\n'))
 const actions = computed(() => {
