@@ -85,7 +85,13 @@ export function useInddToEpub() {
   }
 
   async function openPdf(file: File) {
-    try { return await getPdfDocument(await file.arrayBuffer(), { hasPrintColours: true }) }
+    try {
+      const data = await file.arrayBuffer()
+      const { pdfTrims } = await import('@likecoin/docx-to-epub/idml')
+      // First, as pdf.js takes the data away.
+      const trims = await pdfTrims(new Uint8Array(data))
+      return { document: await getPdfDocument(data, { hasPrintColours: true }), trims }
+    }
     catch (error) { throw new InddFileError('pdf', pdfFailure(error)) }
   }
 
@@ -98,13 +104,14 @@ export function useInddToEpub() {
       await withProgress($t('indd_to_epub.progress_convert'), async () => {
         const converted = await convertIndd(inddFile)
         if (!isCurrent()) { return }
-        opened = await openPdf(pdfFile)
+        const { document, trims } = await openPdf(pdfFile)
+        opened = document
         const { readIdml, joinedTitle } = await import('@likecoin/docx-to-epub/idml')
         if (!isCurrent()) { return }
         const total = opened.numPages
         const read = await readIdml({
           idml: new Uint8Array(await converted.idml.arrayBuffer()),
-          pdf: pdfSource([opened]),
+          pdf: pdfSource([opened], trims),
           onPage: (current) => {
             if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total }) }
           },
