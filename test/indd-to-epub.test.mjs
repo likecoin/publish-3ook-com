@@ -88,6 +88,12 @@ test('isCredit tells the names of authors from titles', async () => {
   assert.equal(isCredit('／德國', 'Germany'), false)
   const { ticked } = await review([['山谷'], ['文／牧人甲'], ['晨光照着山谷。']], false, [{ index: 0, role: 'h1' }, { index: 1, role: 'h2' }])
   assert.deepEqual(ticked, ['山谷'])
+  // Set as large as a title, the file itself seems to say it is one.
+  for (const isTrusted of [false, true]) {
+    const book = await review([['牧人甲 著', 3], ['第一章　山谷', 1], ['晨光照着山谷。']], isTrusted, [])
+    assert.deepEqual([book.ticked, book.outline(new Map())], [['第一章　山谷'], ['第一章　山谷']])
+    assert.deepEqual(book.outline(new Map([[0, 'h3']])), ['牧人甲 著', '第一章　山谷'])
+  }
 })
 
 test('keptEdits keeps what was turned down by hand for when AI names it again', () => {

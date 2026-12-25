@@ -55,8 +55,8 @@ export function isCredit(text: string, before = ''): boolean {
 }
 
 /**
- * What the numbering and AI make of a book's titles. Those of the file itself stand; what else reads as a
- * sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
+ * What the numbering and AI make of a book's titles. Those of the file itself stand, but for an author's name;
+ * what else reads as a sentence starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
 export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
@@ -72,7 +72,8 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isCredit(row.text, before.get(row.index)))),
+    // A title page may set its author as large as a title.
+    isHeading: row.isHeading && !doubtful.has(row.index) && !isCredit(row.text, before.get(row.index)) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
   }))
   return {
     candidates,
