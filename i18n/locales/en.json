@@ -396,7 +396,7 @@
   "docx_to_epub.requirement_images": "Place pictures “In line with text”, in a paragraph of their own where they belong, as JPEG or PNG.",
   "docx_to_epub.requirement_unsupported": "If the book has tables, save a PDF from the same document and have it ready: the tables are cut out of it as pictures. A table of a single cell becomes a quote box. Text boxes are not supported yet.",
   "docx_to_epub.requirements_title": "Word manuscript requirements",
-  "docx_to_epub.review_consent": "I agree to hand over the files below and what I have filled in to the 3ook.com team, only for checking this conversion and improving this tool. The files are seen by team members, deleted automatically after 90 days, and never made public.",
+  "docx_to_epub.review_consent": "I agree to hand over the files below and what I have filled in to the 3ook.com team, only for checking this conversion and improving this tool. The files are seen by team members, kept for about 90 days and then deleted automatically, and never made public.",
   "docx_to_epub.review_description": "If you are not satisfied with the result, you can hand your files over to the 3ook.com team for a check.",
   "docx_to_epub.review_description_broken": "The conversion could not be completed. You can hand your files over to the 3ook.com team for a check.",
   "docx_to_epub.review_details_name": "conversion-details.json",
