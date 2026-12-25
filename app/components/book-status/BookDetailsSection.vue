@@ -347,11 +347,7 @@ const savedFileUrls = computed<string[]>(() => {
 })
 
 const isChainDirty = computed(() => !!iscnFormRef.value?.hasUnsavedChanges)
-// One category entry in the ledger: a changed primary always moves the list too.
-const changedFields = computed<string[]>(() => {
-  const fields = iscnFormRef.value?.changedFields ?? []
-  return fields.includes('genre') ? fields.filter(field => field !== 'genres') : fields
-})
+const changedFields = computed<string[]>(() => iscnFormRef.value?.changedFields ?? [])
 
 // The chain half of a save: validates, signs the class update tx, and keeps
 // hideDownload in sync with the saved fingerprints (which can re-dirty the
