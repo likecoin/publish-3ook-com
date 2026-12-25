@@ -1,6 +1,7 @@
 import type { AnalyzeResult, BookMeta, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
+import { FetchError } from 'ofetch'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -167,7 +168,8 @@ export function aiFailureOf(error: unknown): AiFailure {
   switch (getApiErrorCode(error)) {
     case 'DAILY_QUOTA_EXCEEDED': return 'quota'
     case 'INSUFFICIENT_PERMISSION': return 'permission'
-    default: return 'failed'
+    // Signing in again mends a login too old, as it does one without the permission.
+    default: return error instanceof FetchError && error.statusCode === 401 ? 'permission' : 'failed'
   }
 }
 

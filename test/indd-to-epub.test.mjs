@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
+import { confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -78,6 +78,16 @@ test('a number before a name tells a title, and not a sentence that happens to o
 test('isSpoken tells sentences and quotations from titles', () => {
   for (const text of [SAID, '殺人是一門藝術。', '「走吧！」', '真的嗎?', '「山谷」', '“The valley”', '‘Come in’', '「走吧」「好」', '「他說「好」」', 'He never came back.']) { assert.equal(isSpoken(text), true, text) }
   for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '如果⋯⋯', '一', 'Martin Luther King Jr.', 'The End.', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
+})
+
+test('isCredit tells the names of authors from titles', async () => {
+  for (const text of ['文／牧人甲（某刊總編）', '牧人甲 著', '牧人甲　著　牧人乙　譯', '作者：牧人甲、牧人乙', 'John Shepherd／著', '譯者：約翰．牧人']) { assert.equal(isCredit(text), true, text) }
+  for (const text of ['牧人甲', '山谷名著', '文學與山谷', '原著', '作者的話', '山谷／鐘聲', '攝影：光與影的藝術', '文字：漢字的起源', '香港 攝影', `文／${'山谷'.repeat(20)}`]) { assert.equal(isCredit(text), false, text) }
+  assert.equal(isCredit('／牧人甲', '山谷的早晨'), true)
+  // The name of a chapter in two languages.
+  assert.equal(isCredit('／德國', 'Germany'), false)
+  const { ticked } = await review([['山谷'], ['文／牧人甲'], ['晨光照着山谷。']], false, [{ index: 0, role: 'h1' }, { index: 1, role: 'h2' }])
+  assert.deepEqual(ticked, ['山谷'])
 })
 
 test('keptEdits keeps what was turned down by hand for when AI names it again', () => {

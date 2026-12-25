@@ -33,9 +33,30 @@ export function isSpoken(text: string): boolean {
   return SENTENCE_END.test(line) || QUOTED.test(line) || LATIN_SENTENCE.test(line)
 }
 
+// Two to four Chinese characters, or a name in Latin letters or with dots in it, with a remark after it.
+const NAME = '(?:\\p{Script=Han}+(?:[·．・]\\p{Script=Han}+)+|\\p{Script=Han}{2,4}|\\p{Script=Latin}[\\p{Script=Latin}\\p{M}.\'’-]*(?: \\p{Script=Latin}[\\p{Script=Latin}\\p{M}.\'’-]*)*)(?:\\s*[（(][^）)]*[）)])?'
+const NAMES = `${NAME}(?:\\s*[、,，&／/\\s]\\s*${NAME})*`
+const CREDITS = [
+  // 文／某某, 作者：某某
+  new RegExp(`^(?:撰?文|文字|作者|編者|譯者|攝影|繪圖|插畫|採訪|整理|口述|[編翻]?譯)\\s*[／/｜|:：]\\s*${NAMES}$`, 'u'),
+  // 某某 著, 某某 著 某某 譯
+  new RegExp(`^(?:${NAMES}(?:\\s+|\\s*[／/]\\s*)(?:合?著|編著|[主合]?編|撰文?|[編翻合]?譯|繪)\\s*)+$`, 'u'),
+]
+const SLASH_CREDIT = new RegExp(`^[／/｜|]\\s*${NAMES}$`, 'u')
+const CREDIT_MAX_CHARS = 30
+const isChinese = (text: string) => /\p{Script=Han}/u.test(text)
+
+/** Whether a line says who wrote or translated something, and nothing else; `before` is the line it follows. */
+export function isCredit(text: string, before = ''): boolean {
+  const line = text.trim()
+  if (Array.from(line).length > CREDIT_MAX_CHARS) { return false }
+  // After a title in one language, a slash begins the same in another.
+  return CREDITS.some(pattern => pattern.test(line)) || (SLASH_CREDIT.test(line) && isChinese(line) === isChinese(before))
+}
+
 /**
  * What the numbering and AI make of a book's titles. Those of the file itself stand; what else reads as a
- * sentence starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
+ * sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
 export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
@@ -46,10 +67,12 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   ])
   // The last words of a book may be set apart as a title is.
   const lastText = paragraphs.findLast(({ index, text, hasImage }) => !imprint.has(index) && (hasImage || text.trim()))?.index
+  const said = paragraphs.filter(({ text }) => text.trim())
+  const before = new Map(said.map(({ index }, i) => [index, said[i - 1]?.text]))
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
+    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isCredit(row.text, before.get(row.index)))),
   }))
   return {
     candidates,
@@ -105,8 +128,6 @@ function judgeFailureOf(error: unknown): JudgeFailure | null {
   const reason = aiFailureOf(error)
   if (reason !== 'failed') { return reason }
   if (!(error instanceof FetchError)) { return null }
-  // Signing in again mends a login too old, as it does one without the permission.
-  if (error.statusCode === 401) { return 'permission' }
   return WALLET_CODES.includes(getApiErrorCode(error) ?? '') ? 'wallet' : null
 }
 
