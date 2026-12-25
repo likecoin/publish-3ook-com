@@ -120,6 +120,12 @@ test('judgePages does not ask again for a page that is refused as it is', async 
     throw refused(400)
   })
   assert.deepEqual([asked, answers], [1, [[1, null]]])
+  // As by a proxy, for what is on the page.
+  const { answers: others, failure } = await judge([1, 2], async ({ page }) => {
+    if (page === 1) { throw refused(403, '<html>') }
+    return 'ok'
+  })
+  assert.deepEqual([others, failure], [[[1, null], [2, 'ok']], null])
 })
 
 test('judgePages does not send a page with nothing in question', async () => {

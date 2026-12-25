@@ -2,6 +2,7 @@ import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
+import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
 
@@ -95,6 +96,7 @@ const PICTURE_TIMEOUT_MS = 65 * 1000
 const PICTURE_RETRY_DELAY_MS = 2000
 
 export type JudgeFailure = AiFailure | 'wallet'
+const WALLET_CODES = ['WALLET_NOT_SET', 'LIKE_WALLET_NOT_SUPPORTED']
 
 /** Why no page of the book would be judged, null when only this one was not. */
 function judgeFailureOf(error: unknown): JudgeFailure | null {
@@ -103,7 +105,7 @@ function judgeFailureOf(error: unknown): JudgeFailure | null {
   if (!(error instanceof FetchError)) { return null }
   // Signing in again mends a login too old, as it does one without the permission.
   if (error.statusCode === 401) { return 'permission' }
-  return error.statusCode === 403 ? 'wallet' : null
+  return WALLET_CODES.includes(getApiErrorCode(error) ?? '') ? 'wallet' : null
 }
 
 interface PageShown<Page, Item> {
