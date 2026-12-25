@@ -1,58 +1,54 @@
 <template>
   <!-- One list for everyone credited: an author is a contributor whose role
   is「作者」, so a second author and a translator are added the same way. -->
-  <div class="flex w-full flex-col gap-3">
-    <div
-      v-for="(row, index) of rows"
-      :key="index"
-      class="grid w-full grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2"
-    >
-      <UFormField
-        :name="index === 0 ? 'author.name' : undefined"
-        :label="index === 0 ? $t('iscn_form.contributors') : undefined"
-        :help="index === 0 ? prefilledHint('author.name') : undefined"
-        :required="index === 0"
-        class="text-left"
+  <UFormField
+    name="author.name"
+    :label="$t('iscn_form.contributors')"
+    :help="prefilledHint('author.name')"
+    class="w-full text-left"
+    required
+  >
+    <div class="flex flex-col items-start gap-3">
+      <!-- Role first and remove last on every width;
+           on a phone the bio drops to its own line under the name. -->
+      <div
+        v-for="(row, index) of rows"
+        :key="index"
+        class="grid w-full grid-cols-[auto_1fr_auto] items-start gap-2 sm:grid-cols-[auto_1fr_1fr_auto]"
       >
-        <div class="flex items-center gap-2">
-          <UInput
-            :model-value="row.name"
-            class="min-w-0 flex-1"
-            :placeholder="row.role === BOOK_AUTHOR_ROLE
-              ? $t('iscn_form.enter_author_name')
-              : $t('iscn_form.contributor_name_placeholder')"
-            @update:model-value="updateRow(index, { name: $event })"
-          />
-          <USelect
-            :model-value="row.role"
-            :items="roleItems"
-            class="w-24 shrink-0 sm:w-28"
-            :aria-label="$t('iscn_form.contributor_role')"
-            @update:model-value="updateRow(index, { role: $event })"
-          />
-          <UButton
-            icon="i-heroicons-x-mark"
-            color="neutral"
-            variant="ghost"
-            :aria-label="$t('iscn_form.remove_contributor')"
-            :disabled="rows.length === 1 && !row.name && !row.description"
-            @click="removeRow(index)"
-          />
-        </div>
-      </UFormField>
-
-      <UFormField :label="index === 0 ? $t('iscn_form.contributor_description') : undefined">
+        <USelect
+          :model-value="row.role"
+          :items="roleItems"
+          class="w-24 sm:w-28"
+          :aria-label="$t('iscn_form.contributor_role')"
+          @update:model-value="updateRow(index, { role: $event })"
+        />
+        <UInput
+          :model-value="row.name"
+          class="min-w-0"
+          :placeholder="row.role === BOOK_AUTHOR_ROLE
+            ? $t('iscn_form.enter_author_name')
+            : $t('iscn_form.contributor_name_placeholder')"
+          @update:model-value="updateRow(index, { name: $event })"
+        />
         <UTextarea
           :model-value="row.description"
-          class="w-full"
+          class="order-last col-span-full sm:order-none sm:col-span-1"
+          :rows="1"
           :placeholder="$t('iscn_form.enter_contributor_description')"
           :aria-label="$t('iscn_form.contributor_description')"
           autoresize
           @update:model-value="updateRow(index, { description: $event })"
         />
-      </UFormField>
-    </div>
-    <div>
+        <UButton
+          icon="i-heroicons-x-mark"
+          color="neutral"
+          variant="ghost"
+          :aria-label="$t('iscn_form.remove_contributor')"
+          :disabled="rows.length === 1 && !row.name && !row.description"
+          @click="removeRow(index)"
+        />
+      </div>
       <UButton
         icon="i-heroicons-plus"
         variant="soft"
@@ -61,7 +57,7 @@
         @click="addRow"
       />
     </div>
-  </div>
+  </UFormField>
 
   <!-- Publisher Info -->
   <div class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
