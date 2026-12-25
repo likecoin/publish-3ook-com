@@ -407,7 +407,7 @@
   "docx_to_epub.requirement_images": "圖片請設為「與文字排列」並單獨成段，嵌在正文的正確位置，格式用 JPEG 或 PNG。",
   "docx_to_epub.requirement_unsupported": "書內有表格時，請用同一份稿另存一個 PDF，稍後一併提供，表格會擷取成圖片。只有一格的表格會轉成引文框；文字方塊暫不支援。",
   "docx_to_epub.requirements_title": "Word 來稿要求",
-  "docx_to_epub.review_consent": "我同意把以下檔案和我填寫的資料交給 3ook.com 團隊，只用作檢查這次轉換和改善這個工具。檔案由團隊成員查看，保存 90 日後自動刪除，不會公開。",
+  "docx_to_epub.review_consent": "我同意把以下檔案和我填寫的資料交給 3ook.com 團隊，只用作檢查這次轉換和改善這個工具。檔案由團隊成員查看，保存約 90 日，之後自動刪除，不會公開。",
   "docx_to_epub.review_description": "如果你不滿意轉換結果，可以把檔案交給 3ook.com 團隊檢查。",
   "docx_to_epub.review_description_broken": "轉換未能完成。你可以把檔案交給 3ook.com 團隊檢查。",
   "docx_to_epub.review_details_name": "轉換記錄.json",
