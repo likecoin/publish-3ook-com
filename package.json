@@ -21,7 +21,7 @@
     "@account-kit/infra": "^4.86.0",
     "@account-kit/wallet-client": "^4.86.0",
     "@coinbase/wallet-sdk": "~4.3.7",
-    "@likecoin/docx-to-epub": "https://raw.githubusercontent.com/edmondyu/docx-to-epub/b15abf7060a90ab0dc1a14c8764b304a19856e26/docx-to-epub-0.7.0-idml.22-22697e0.tgz",
+    "@likecoin/docx-to-epub": "https://raw.githubusercontent.com/edmondyu/docx-to-epub/a6e73f5d9713d91d9083c13a3bb78c7975e96582/docx-to-epub-0.7.0-idml.23-90c76e4.tgz",
     "@likecoin/epub-ts": "^0.7.2",
     "@likecoin/epubcheck-ts": "^0.7.1",
     "@likecoin/qr-code-styling": "^1.6.6",
