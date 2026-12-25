@@ -14,7 +14,7 @@
       <div
         v-for="(row, index) of rows"
         :key="index"
-        class="grid w-full grid-cols-[auto_1fr_auto] items-start gap-2 sm:grid-cols-[auto_1fr_1fr_auto]"
+        class="grid w-full grid-cols-[auto_1fr_auto] items-center gap-2 sm:grid-cols-[auto_1fr_1fr_auto]"
       >
         <USelect
           :model-value="row.role"
@@ -31,13 +31,11 @@
             : $t('iscn_form.contributor_name_placeholder')"
           @update:model-value="updateRow(index, { name: $event })"
         />
-        <UTextarea
+        <IscnDescriptionField
           :model-value="row.description"
           class="order-last col-span-full sm:order-none sm:col-span-1"
-          :rows="1"
+          :title="$t('iscn_form.contributor_description')"
           :placeholder="$t('iscn_form.enter_contributor_description')"
-          :aria-label="$t('iscn_form.contributor_description')"
-          autoresize
           @update:model-value="updateRow(index, { description: $event })"
         />
         <UButton
@@ -72,10 +70,10 @@
     </UFormField>
 
     <UFormField :label="$t('iscn_form.publisher_description')">
-      <UTextarea
+      <IscnDescriptionField
         v-model="formData.publisher.description"
+        :title="$t('iscn_form.publisher_description')"
         :placeholder="$t('iscn_form.enter_publisher_description')"
-        autoresize
       />
     </UFormField>
   </div>
