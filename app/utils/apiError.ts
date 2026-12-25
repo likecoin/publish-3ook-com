@@ -1,5 +1,14 @@
 import { FetchError } from 'ofetch'
 
+// The browser reports these only as "Failed to fetch" or a NotReadableError,
+// which tells the author nothing; this lets the UI say what to try instead.
+export class UploadInterruptedError extends Error {
+  constructor(cause: unknown) {
+    super('File upload was interrupted', { cause })
+    this.name = 'UploadInterruptedError'
+  }
+}
+
 /**
  * The API's error handler sets `Content-Type: text/plain` before responding, so
  * ofetch never parses the body and `FetchError.message` is only ever the generic
@@ -62,6 +71,9 @@ export function getApiErrorMessage(
   error: unknown,
   t: (key: string) => string,
 ): string {
+  if (error instanceof UploadInterruptedError) {
+    return t('errors.upload_interrupted')
+  }
   const code = getApiErrorCode(error)
   if (code) {
     const key = API_ERROR_I18N_KEYS[code]

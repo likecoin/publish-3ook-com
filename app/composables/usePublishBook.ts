@@ -12,6 +12,7 @@ import { resolveShortDescription } from '~/utils/description'
 import type { NFTTokenMetadata } from '~/composables/useNFTMinter'
 import { buildIscnLinksFromFileRecords } from '~/utils/iscnLinks'
 import { isRecordUploaded, clearStaleOpenTierResults } from '~/utils/arweave'
+import { getApiErrorMessage } from '~/utils/apiError'
 import { mapPriceFormItemsToPayload, shouldEnableCustomMessagePage } from '~/utils/listing'
 import { shouldHideDownload, validateISCNForm, createBookTokenMetadataBuilder } from '~/utils/iscn'
 
@@ -290,8 +291,8 @@ export function usePublishBook() {
       onStatusChange?.(BookUploadStatus.COMPLETED)
       return { classId }
     }
-    catch (error: any) {
-      const errorMessage = error?.message || error?.toString() || 'Unknown error'
+    catch (error) {
+      const errorMessage = getApiErrorMessage(error, $t)
       onError?.(errorMessage)
       onStatusChange?.(BookUploadStatus.FAILED, errorMessage)
       return false
