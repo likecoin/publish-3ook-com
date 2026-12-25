@@ -23,13 +23,15 @@
           :aria-label="$t('iscn_form.contributor_role')"
           @update:model-value="updateRow(index, { role: $event })"
         />
-        <UInput
+        <IscnPeopleNameInput
           :model-value="row.name"
+          type="author"
           class="min-w-0"
           :placeholder="row.role === BOOK_AUTHOR_ROLE
             ? $t('iscn_form.enter_author_name')
             : $t('iscn_form.contributor_name_placeholder')"
           @update:model-value="updateRow(index, { name: $event })"
+          @pick="fillRowDescription(index, $event.description)"
         />
         <IscnDescriptionField
           :model-value="row.description"
@@ -63,9 +65,12 @@
       :label="$t('form.publisher')"
       class="text-left"
     >
-      <UInput
+      <IscnPeopleNameInput
         v-model="formData.publisher.name"
+        type="publisher"
+        class="w-full"
         :placeholder="$t('form.enter_publisher_name')"
+        @pick="fillPublisherDescription($event.description)"
       />
     </UFormField>
 
@@ -121,6 +126,17 @@ function setContributors(next: BookContributor[]) {
 
 function updateRow(index: number, patch: Partial<BookContributor>) {
   setContributors(rows.value.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+}
+
+// A picked suggestion fills an empty description only: what was already written stays.
+function fillRowDescription(index: number, description: string) {
+  if (description && !rows.value[index]?.description) { updateRow(index, { description }) }
+}
+
+function fillPublisherDescription(description: string) {
+  if (description && !formData.value.publisher.description) {
+    formData.value.publisher.description = description
+  }
 }
 
 function addRow() {
