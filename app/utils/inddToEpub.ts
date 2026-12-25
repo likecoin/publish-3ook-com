@@ -44,19 +44,21 @@ const CREDITS = [
 ]
 const SLASH_CREDIT = new RegExp(`^[／/｜|]\\s*${NAMES}$`, 'u')
 const CREDIT_MAX_CHARS = 30
+// 第一章 翻譯, 第一 編
+const NUMBERED = /^第\s*[\d０-９〇零一二三四五六七八九十百]/u
 const isChinese = (text: string) => /\p{Script=Han}/u.test(text)
 
 /** Whether a line says who wrote or translated something, and nothing else; `before` is the line it follows. */
 export function isCredit(text: string, before = ''): boolean {
   const line = text.trim()
-  if (Array.from(line).length > CREDIT_MAX_CHARS) { return false }
+  if (Array.from(line).length > CREDIT_MAX_CHARS || NUMBERED.test(line)) { return false }
   // After a title in one language, a slash begins the same in another.
   return CREDITS.some(pattern => pattern.test(line)) || (SLASH_CREDIT.test(line) && isChinese(line) === isChinese(before))
 }
 
 /**
- * What the numbering and AI make of a book's titles. Those of the file itself stand; what else reads as a
- * sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
+ * What the numbering and AI make of a book's titles. Those of the file itself stand, but for an author's name on
+ * the title page; what else reads as a sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
 export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
@@ -69,10 +71,15 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   const lastText = paragraphs.findLast(({ index, text, hasImage }) => !imprint.has(index) && (hasImage || text.trim()))?.index
   const said = paragraphs.filter(({ text }) => text.trim())
   const before = new Map(said.map(({ index }, i) => [index, said[i - 1]?.text]))
+  // The title page ends where the text begins.
+  const textStart = said.find(({ text }) => Array.from(text.trim()).length > TITLE_MAX_CHARS)?.index ?? Infinity
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isCredit(row.text, before.get(row.index)))),
+    isHeading: row.isHeading && !doubtful.has(row.index)
+      // A title page may set its author as large as a title.
+      && !((!known.has(row.index) || row.index < textStart) && isCredit(row.text, before.get(row.index)))
+      && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
   }))
   return {
     candidates,
