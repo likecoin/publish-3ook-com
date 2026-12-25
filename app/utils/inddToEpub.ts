@@ -1,5 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
-import { chapterNumber } from '@likecoin/docx-to-epub/rules'
+import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { applyUserEdits, headingCandidates, labelChapterNumbers } from './docxToEpub.ts'
 import type { HeadingCandidate, HeadingRow } from './docxToEpub.ts'
 
@@ -18,12 +18,14 @@ const TITLE_MAX_CHARS = 60
 const LARGER = 1.15
 
 const SENTENCE_END = /[。．！？!?][」』”’"'）)\]】]*$/u
-const QUOTED = /^(?:「[^「」]*」|『[^『』]*』|“[^“”]*”|"[^"]*")$/u
+const QUOTED = /^(?:\s*(?:「(?:[^「」]|「[^「」]*」)*」|『[^『』]*』|“[^“”]*”|‘[^‘’]*’|"[^"]*"))+$/u
+// A full stop in Latin text may be of an abbreviation, so it takes a few words.
+const LATIN_SENTENCE = /^(?:\S+\s+){2,}\S*[a-z]{2,}(?<!\b(?:etc|jr|sr|dr|mr|mrs|ms|st|inc|ltd|co|vol|no))\.["'”’)]*$/iu
 
 /** Whether a line reads as something said, and not as a title. */
 export function isSpoken(text: string): boolean {
   const line = text.trim()
-  return SENTENCE_END.test(line) || QUOTED.test(line)
+  return SENTENCE_END.test(line) || QUOTED.test(line) || LATIN_SENTENCE.test(line)
 }
 
 /**
@@ -35,7 +37,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   // A chapter's number, or the file itself, tells a title however it reads.
   const known = new Set([
     ...labelChapterNumbers(paragraphs, [], isTrusted).numbered,
-    ...paragraphs.filter(({ headingLevel, text }) => headingLevel || chapterNumber(text)).map(({ index }) => index),
+    ...paragraphs.filter(({ headingLevel, text }) => headingLevel || isNumberedTitle(text)).map(({ index }) => index),
   ])
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,

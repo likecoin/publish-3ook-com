@@ -57,9 +57,14 @@ test('a numbered chapter starts ticked however its name reads, whether the numbe
   }
 })
 
+test('a number before a name tells a title, and not a sentence that happens to open with one', async () => {
+  const lines = [['一、山谷'], ['二、誰在敲鐘？'], ['四、細雨'], ['第一回見面是甚麼時候？']]
+  assert.deepEqual((await review(lines, false, lines.map((_, index) => ({ index, role: 'h1' })))).ticked, ['一、山谷', '二、誰在敲鐘？', '四、細雨'])
+})
+
 test('isSpoken tells sentences and quotations from titles', () => {
-  for (const text of [SAID, '殺人是一門藝術。', '「走吧！」', '真的嗎?', '「山谷」', '“The valley”']) { assert.equal(isSpoken(text), true, text) }
-  for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '一', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
+  for (const text of [SAID, '殺人是一門藝術。', '「走吧！」', '真的嗎?', '「山谷」', '“The valley”', '‘Come in’', '「走吧」「好」', '「他說「好」」', 'He never came back.']) { assert.equal(isSpoken(text), true, text) }
+  for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '如果⋯⋯', '一', 'Martin Luther King Jr.', 'The End.', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
 })
 
 test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {
