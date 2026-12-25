@@ -33,20 +33,25 @@ export function isSpoken(text: string): boolean {
   return SENTENCE_END.test(line) || QUOTED.test(line) || LATIN_SENTENCE.test(line)
 }
 
-const ROLES = '(?:合?著|編著|[主合]編|編|撰文?|[編翻合]?譯|譯者|繪|繪圖|插畫|攝影|採訪|口述|整理)'
+// Two to four Chinese characters, or a name in Latin letters or with dots in it, with a remark after it.
+const NAME = '(?:\\p{Script=Han}+(?:[·．・]\\p{Script=Han}+)+|\\p{Script=Han}{2,4}|\\p{Script=Latin}[\\p{Script=Latin}\\p{M}.\'’-]*(?: \\p{Script=Latin}[\\p{Script=Latin}\\p{M}.\'’-]*)*)(?:\\s*[（(][^）)]*[）)])?'
+const NAMES = `${NAME}(?:\\s*[、,，&／/\\s]\\s*${NAME})*`
 const CREDITS = [
   // 文／某某, 作者：某某
-  /^(?:撰?文|文字|作者|編者|譯者|攝影|繪圖|插畫|採訪|整理|口述|[編翻]?譯)\s*[／/｜|:：]\s*\S.*$/u,
-  /^[／/｜|]\s*\S.*$/u,
+  new RegExp(`^(?:撰?文|文字|作者|編者|譯者|攝影|繪圖|插畫|採訪|整理|口述|[編翻]?譯)\\s*[／/｜|:：]\\s*${NAMES}$`, 'u'),
   // 某某 著, 某某 著 某某 譯
-  new RegExp(`^(?:\\S{1,12}(?:\\s+|\\s*[／/])${ROLES}\\s*)+$`, 'u'),
+  new RegExp(`^(?:${NAMES}(?:\\s+|\\s*[／/]\\s*)(?:合?著|編著|[主合]?編|撰文?|[編翻合]?譯|繪)\\s*)+$`, 'u'),
 ]
+const SLASH_CREDIT = new RegExp(`^[／/｜|]\\s*${NAMES}$`, 'u')
 const CREDIT_MAX_CHARS = 30
+const isChinese = (text: string) => /\p{Script=Han}/u.test(text)
 
-/** Whether a line says who wrote or translated something, and nothing else. */
-export function isCredit(text: string): boolean {
+/** Whether a line says who wrote or translated something, and nothing else; `before` is the line it follows. */
+export function isCredit(text: string, before = ''): boolean {
   const line = text.trim()
-  return Array.from(line).length <= CREDIT_MAX_CHARS && CREDITS.some(pattern => pattern.test(line))
+  if (Array.from(line).length > CREDIT_MAX_CHARS) { return false }
+  // After a title in one language, a slash begins the same in another.
+  return CREDITS.some(pattern => pattern.test(line)) || (SLASH_CREDIT.test(line) && isChinese(line) === isChinese(before))
 }
 
 /**
@@ -62,10 +67,12 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   ])
   // The last words of a book may be set apart as a title is.
   const lastText = paragraphs.findLast(({ index, text, hasImage }) => !imprint.has(index) && (hasImage || text.trim()))?.index
+  const said = paragraphs.filter(({ text }) => text.trim())
+  const before = new Map(said.map(({ index }, i) => [index, said[i - 1]?.text]))
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isCredit(row.text))),
+    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isCredit(row.text, before.get(row.index)))),
   }))
   return {
     candidates,

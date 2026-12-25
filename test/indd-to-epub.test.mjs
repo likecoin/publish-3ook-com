@@ -81,8 +81,11 @@ test('isSpoken tells sentences and quotations from titles', () => {
 })
 
 test('isCredit tells the names of authors from titles', async () => {
-  for (const text of ['文／牧人甲（某刊總編）', '／牧人甲', '牧人甲 著', '牧人甲　著　牧人乙　譯', '作者：牧人甲', '牧人甲／整理']) { assert.equal(isCredit(text), true, text) }
-  for (const text of ['牧人甲', '山谷名著', '文學與山谷', '原著', '作者的話', '山谷／鐘聲', '翻譯 是甚麼', `文／${'山谷'.repeat(20)}`]) { assert.equal(isCredit(text), false, text) }
+  for (const text of ['文／牧人甲（某刊總編）', '牧人甲 著', '牧人甲　著　牧人乙　譯', '作者：牧人甲、牧人乙', 'John Shepherd／著', '譯者：約翰．牧人']) { assert.equal(isCredit(text), true, text) }
+  for (const text of ['牧人甲', '山谷名著', '文學與山谷', '原著', '作者的話', '山谷／鐘聲', '攝影：光與影的藝術', '文字：漢字的起源', '香港 攝影', `文／${'山谷'.repeat(20)}`]) { assert.equal(isCredit(text), false, text) }
+  assert.equal(isCredit('／牧人甲', '山谷的早晨'), true)
+  // The name of a chapter in two languages.
+  assert.equal(isCredit('／德國', 'Germany'), false)
   const { ticked } = await review([['山谷'], ['文／牧人甲'], ['晨光照着山谷。']], false, [{ index: 0, role: 'h1' }, { index: 1, role: 'h2' }])
   assert.deepEqual(ticked, ['山谷'])
 })
