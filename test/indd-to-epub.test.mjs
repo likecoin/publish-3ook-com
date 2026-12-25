@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isPdfFileName, isSpoken, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
+import { confirmedTitles, isPdfFileName, isSpoken, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -65,6 +65,11 @@ test('a number before a name tells a title, and not a sentence that happens to o
 test('isSpoken tells sentences and quotations from titles', () => {
   for (const text of [SAID, '殺人是一門藝術。', '「走吧！」', '真的嗎?', '「山谷」', '“The valley”', '‘Come in’', '「走吧」「好」', '「他說「好」」', 'He never came back.']) { assert.equal(isSpoken(text), true, text) }
   for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '如果⋯⋯', '一', 'Martin Luther King Jr.', 'The End.', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
+})
+
+test('keptEdits keeps what was turned down by hand for when AI names it again', () => {
+  const edits = new Map([[0, 'h1'], [1, 'h1'], [2, 'body'], [3, 'body']])
+  assert.deepEqual([...keptEdits(edits, new Set([0, 1, 2]), [{ index: 0 }])], [[0, 'h1'], [2, 'body']])
 })
 
 test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {

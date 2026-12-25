@@ -13,7 +13,7 @@ import {
   roleOfLevel,
   suggestSplitLevel,
 } from '~/utils/docxToEpub'
-import { confirmedTitles, possibleTitles, reviewTitles } from '~/utils/inddToEpub'
+import { confirmedTitles, keptEdits, possibleTitles, reviewTitles } from '~/utils/inddToEpub'
 
 type Role = StructureLabel['role']
 
@@ -101,9 +101,7 @@ export function useHeadingReview(progress: Ref<string>) {
       const before = rows.value
       labels.value = outcome.labels
       confirmed.value = confirmedTitles(before, settled, found.value)
-      // An edit on a row that is gone would outlive it as a stray title.
-      const shown = new Set(listed.value.map(({ index }) => index))
-      edits.value = new Map([...edits.value].filter(([index]) => settled.has(index) && shown.has(index)))
+      edits.value = keptEdits(edits.value, settled, listed.value)
     }
     finally { progress.value = '' }
   }
