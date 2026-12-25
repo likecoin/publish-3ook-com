@@ -46,7 +46,7 @@ export function usePictureJudging(progress: Ref<string>) {
   /** The pages that may still be sent, those past the most for a book being left out. */
   const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter(number => !isSettled(number)))
   const answered = computed(() => pages.value.filter(isSettled).length)
-  const unanswered = computed(() => pages.value.filter(number => answers.value.get(number)?.reply === null))
+  const unanswered = computed(() => pages.value.filter(number => answers.value.get(number)?.reply === null).sort((a, b) => a - b))
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
 
   async function run() {

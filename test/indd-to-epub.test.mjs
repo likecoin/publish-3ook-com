@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FetchError } from 'ofetch'
+import { createServer } from 'node:http'
+import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
 import { confirmedTitles, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
@@ -111,6 +112,29 @@ test('judgePages asks once more for a page that fails, then goes on without it',
   assert.deepEqual(answers, [[1, '第1頁'], [2, null], [3, '第3頁'], [4, '第4頁']])
   assert.equal(asked.filter(one => one === 2).length, 2)
   assert.equal(failure, null)
+})
+
+test('judgePages gives up on a reply that never comes, asks once more, then goes on without the page', async (t) => {
+  const limits = []
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    limits.push(ms)
+    return timeout(200)
+  })
+  const asked = []
+  const server = createServer((request, response) => {
+    asked.push(request.url)
+    if (request.url === '/2') { response.end('ok') }
+  })
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const { answers, waits, failure } = await judge([1, 2], ({ page }, signal) => ofetch(`http://127.0.0.1:${server.address().port}/${page}`, { method: 'POST', signal }))
+  assert.deepEqual([answers, failure], [[[1, null], [2, 'ok']], null])
+  assert.deepEqual(asked.sort(), ['/1', '/1', '/2'])
+  assert.deepEqual([limits, waits], [[65000, 65000, 65000], [2000]])
 })
 
 test('judgePages does not ask again for a page that is refused as it is', async () => {
