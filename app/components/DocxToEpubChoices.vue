@@ -61,7 +61,7 @@
       />
       <p
         class="text-xs text-muted"
-        v-text="$t(isTitleOnly ? 'docx_to_epub.contents_title_left_hint' : 'docx_to_epub.contents_pages_hint')"
+        v-text="contentsHint"
       />
       <ul class="px-3 py-2 border border-default rounded-lg max-h-40 overflow-y-auto bg-default text-xs text-muted">
         <li
@@ -270,6 +270,12 @@ const isTitleOnly = computed(() => contentsPages.every(page => page.isTitleOnly)
 const contentsTitle = computed(() => isTitleOnly.value
   ? $t('docx_to_epub.contents_title_left')
   : $t('docx_to_epub.contents_pages_title', { n: contentsLines.value.length }))
+const contentsHint = computed(() => {
+  if (isTitleOnly.value) return $t('docx_to_epub.contents_title_left_hint')
+  return contentsPages.every(({ isTitleOnly, hasLinks }) => isTitleOnly || hasLinks)
+    ? $t('docx_to_epub.contents_pages_hint_linked')
+    : $t('docx_to_epub.contents_pages_hint')
+})
 const contentsPagesItems = computed(() => (['keep', 'drop'] as const).map(value => ({
   value, label: $t(`docx_to_epub.contents_pages_${value}`),
 })))

@@ -322,6 +322,7 @@
   "docx_to_epub.confirmed": "Confirmed",
   "docx_to_epub.contents_pages_drop": "Remove it",
   "docx_to_epub.contents_pages_hint": "E-readers have their own table of contents. The one in the manuscript has no links, and its page numbers do not apply.",
+  "docx_to_epub.contents_pages_hint_linked": "E-readers have their own table of contents. The one in the manuscript has working links, but its page numbers do not apply.",
   "docx_to_epub.contents_pages_keep": "Keep it",
   "docx_to_epub.contents_pages_no_page": "No page number",
   "docx_to_epub.contents_pages_odd_hint": "Lines marked “No page number” may not belong to the list. Check them before removing it.",
