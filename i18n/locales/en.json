@@ -286,7 +286,7 @@
   "docx_to_epub.ai_failed": "AI did not finish. What is done is kept, and you can continue",
   "docx_to_epub.ai_judged_description": "The Word heading styles are incomplete. Headings marked “AI” were judged from how paragraphs begin, and “By pattern” ones follow the chapter numbering or a repeated wording. Untick any that are not headings, or change their level. Items that read like sentences start unticked.",
   "docx_to_epub.ai_judged_title": "{n} heading(s) were worked out for you to confirm",
-  "docx_to_epub.ai_note": "To find chapter headings, the opening text of each paragraph is sent to AI for analysis and is not kept.",
+  "docx_to_epub.ai_note": "To find chapter headings, the opening text of each paragraph is sent through our server to Google's AI service for analysis. We do not keep it; Google may cache it for up to 24 hours, and may log it for up to 90 days if it is flagged as suspicious.",
   "docx_to_epub.ai_permission": "Please sign in again to use tools",
   "docx_to_epub.ai_permission_action": "Sign in again",
   "docx_to_epub.ai_quota": "Today's AI quota is used up. It resets at 8 a.m. Hong Kong time",
