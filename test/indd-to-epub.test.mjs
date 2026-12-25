@@ -84,7 +84,7 @@ test('cleanMeta drops the fields left empty', () => {
 })
 
 // Shows each page to a made-up AI, which answers or throws as `ask` says.
-async function judge(numbers, ask, { prepare, signal = new AbortController().signal, onAnswer } = {}) {
+async function judge(numbers, ask, { prepare, signal = new AbortController().signal, onAnswer, wait } = {}) {
   const answers = []
   const waits = []
   const failure = await judgePages(numbers, {
@@ -95,7 +95,7 @@ async function judge(numbers, ask, { prepare, signal = new AbortController().sig
       answers.push([number, answer?.reply])
       onAnswer?.(number)
     },
-    wait: async (ms) => { waits.push(ms) },
+    wait: wait ?? (async (ms) => { waits.push(ms) }),
   })
   return { answers: answers.sort((a, b) => a[0] - b[0]), waits, failure }
 }
@@ -165,6 +165,16 @@ test('judgePages goes on past pages that cannot be drawn, more than are judged a
   }
   await assert.rejects(judge([1, 2, 3, 4, 5, 6], async () => 'ok', { prepare, onAnswer: number => answers.push(number) }), /no memory/)
   assert.deepEqual(answers.sort(), [5, 6])
+})
+
+test('judgePages does not ask again for a page once another has ended the run', async () => {
+  const asked = []
+  const { failure } = await judge([1, 2], async ({ page }) => {
+    asked.push(page)
+    if (page === 1) { throw refused(502) }
+    throw refused(403, 'DAILY_QUOTA_EXCEEDED')
+  }, { wait: () => new Promise((resolve) => { setTimeout(resolve, 10) }) })
+  assert.deepEqual([asked, failure], [[1, 2], 'quota'])
 })
 
 test('judgePages stops when told to, keeping the answers there are', async () => {

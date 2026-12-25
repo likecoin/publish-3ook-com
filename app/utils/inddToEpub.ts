@@ -149,6 +149,8 @@ export async function judgePages<Page, Item>(
     let rateLimitRetries = 0
     for (;;) {
       signal.throwIfAborted()
+      // Another page may have ended the run while this one was drawn or waited.
+      if (failure) { return undefined }
       try { return await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)])) }
       catch (error) {
         signal.throwIfAborted()
