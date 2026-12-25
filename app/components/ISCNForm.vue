@@ -200,7 +200,7 @@ function onFormValidate(): FormError[] {
   if (!resolveBookGenres(data).length) {
     errors.push({ name: 'genre', message: $t('iscn_form.genre_required') })
   }
-  if (!data.author.name) {
+  if (!resolveBookAuthorSummary(data).name) {
     errors.push({ name: 'author.name', message: $t('iscn_form.author_name_required') })
   }
   if ((descriptionFull.value || '').length > MAX_DESCRIPTION_FULL_LENGTH) {

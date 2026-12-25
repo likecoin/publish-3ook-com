@@ -1,3 +1,5 @@
+import type { BookContributor } from '~/utils/bookContributor'
+
 export interface ClassMetadataHasPart {
   '@type'?: string
   'isAccessibleForFree'?: boolean
@@ -53,6 +55,8 @@ export interface ClassMetadata {
   'genre'?: string
   // Every category, primary first; `genre` stays the primary for older readers.
   'genres'?: string[]
+  // Everyone credited, authors included; `author` stays the authors' names for older readers.
+  'contributors'?: Array<{ name: string, role: string, description?: string }>
   'contentFingerprints'?: string[]
   'sameAs'?: string[]
   'potentialAction'?: PotentialAction
@@ -116,6 +120,9 @@ export interface ISCNFormData {
   // The primary category, kept equal to `genres[0]` by whoever writes either.
   genre: string
   genres: string[]
+  // Everyone credited, authors included.
+  // `author` is kept as their summary by whoever writes this.
+  contributors: BookContributor[]
 }
 
 /**
@@ -150,6 +157,8 @@ export interface ISCNValidationData {
   title?: string
   description?: string
   author?: { name: string }
+  contributors?: BookContributor[]
+  language?: string
   genre?: string
   genres?: string[]
   contentFingerprints?: Array<{ url: string }>

@@ -58,10 +58,10 @@ export function useISCN({
 
   const getAttributes = (data: ISCNFormData) => {
     const attributes = []
-    if (data.author) {
+    if (authorSummary.value.name) {
       attributes.push({
         trait_type: 'Author',
-        value: data.author.name || data.author,
+        value: authorSummary.value.name,
       })
     }
     if (data.publisher.name) {
@@ -83,14 +83,20 @@ export function useISCN({
 
   const genres = computed(() => resolveBookGenres(iscnFormData.value))
 
+  const contributors = computed(() => resolveBookContributors(iscnFormData.value))
+  const authorSummary = computed(() => resolveBookAuthorSummary(iscnFormData.value))
+
   const payload = computed(() => ({
     ...existingIscnData.value,
     '@type': iscnFormData.value.type,
     'name': iscnFormData.value.title,
     'description': iscnFormData.value.description,
     'alternativeHeadline': iscnFormData.value.alternativeHeadline || undefined,
-    'author': iscnFormData.value.author.name,
-    'authorDescription': iscnFormData.value.author.description,
+    'author': authorSummary.value.name,
+    'authorDescription': authorSummary.value.description,
+    'contributors': contributors.value.length
+      ? contributors.value.map(({ description, ...entry }) => (description ? { ...entry, description } : entry))
+      : undefined,
     'license':
       iscnFormData.value.license === 'Other'
         ? iscnFormData.value.customLicense

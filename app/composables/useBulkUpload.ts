@@ -228,6 +228,7 @@ export function useBulkUpload() {
         name: book.authorName,
         description: book.authorDescription || '',
       },
+      contributors: [],
       license: 'All Rights Reserved',
       customLicense: '',
       contentFingerprints,
