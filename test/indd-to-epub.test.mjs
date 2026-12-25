@@ -139,6 +139,28 @@ test('judgePages ends at a quota used up, keeping the answers there are', async 
   assert.ok(asked.length < 8)
 })
 
+test('judgePages ends at a login too old or a wallet that is refused, which no page would get past', async () => {
+  for (const [status, data, expected] of [[401, 'TOKEN_EXPIRED', 'permission'], [403, 'LIKE_WALLET_NOT_SUPPORTED', 'wallet']]) {
+    let asked = 0
+    const { answers, failure } = await judge([1, 2, 3, 4, 5, 6, 7, 8], async () => {
+      asked += 1
+      throw refused(status, data)
+    })
+    assert.deepEqual([answers, failure], [[], expected])
+    assert.ok(asked <= 3)
+  }
+})
+
+test('judgePages goes on past pages that cannot be drawn, more than are judged at once', async () => {
+  const answers = []
+  const prepare = async (number) => {
+    if (number <= 4) { throw new Error('no memory') }
+    return { page: number, items: [], image: new Uint8Array() }
+  }
+  await assert.rejects(judge([1, 2, 3, 4, 5, 6], async () => 'ok', { prepare, onAnswer: number => answers.push(number) }), /no memory/)
+  assert.deepEqual(answers.sort(), [5, 6])
+})
+
 test('judgePages stops when told to, keeping the answers there are', async () => {
   const controller = new AbortController()
   const { answers, failure } = await judge([1, 2, 3, 4, 5, 6], (shown, signal) => (shown.page === 1

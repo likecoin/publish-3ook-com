@@ -1,7 +1,7 @@
 import type { IdmlBook, JudgedPage, PageCandidates, PictureItem, PictureJudgement } from '@likecoin/docx-to-epub/idml'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { AiFailure } from '~/utils/docxToEpub'
 import { createGeneration } from '~/utils/docxToEpub'
+import type { JudgeFailure } from '~/utils/inddToEpub'
 import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
 import { pdfSource } from '~/utils/pdf'
 
@@ -14,7 +14,7 @@ export function usePictureJudging(progress: Ref<string>) {
   // By page: what AI made of it, or null where nothing on it was in question after all.
   const answers = shallowRef(new Map<number, JudgedPage | null>())
   const isSkipped = ref(false)
-  const failure = ref<AiFailure | null>(null)
+  const failure = ref<JudgeFailure | null>(null)
   let read: { book: IdmlBook, document: PDFDocumentProxy } | null = null
   let controller: AbortController | null = null
   const isStoppable = ref(false)

@@ -16,6 +16,13 @@
     :actions="[{ label: $t('docx_to_epub.ai_permission_action'), color: 'neutral', variant: 'solid', loading: isAuthenticating, disabled, onClick: upgradeAndRetry }]"
   />
   <UAlert
+    v-else-if="failure === 'wallet'"
+    color="warning"
+    variant="subtle"
+    icon="i-heroicons-lock-closed"
+    :title="$t('docx_to_epub.review_failed_wallet')"
+  />
+  <UAlert
     v-else-if="pages.length"
     :color="isSkipped || !pending.length ? 'neutral' : 'primary'"
     variant="subtle"

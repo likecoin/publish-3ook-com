@@ -1,4 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
@@ -93,6 +94,18 @@ const PICTURES_AT_ONCE = 3
 const PICTURE_TIMEOUT_MS = 65 * 1000
 const PICTURE_RETRY_DELAY_MS = 2000
 
+export type JudgeFailure = AiFailure | 'wallet'
+
+/** Why no page of the book would be judged, null when only this one was not. */
+function judgeFailureOf(error: unknown): JudgeFailure | null {
+  const reason = aiFailureOf(error)
+  if (reason !== 'failed') { return reason }
+  if (!(error instanceof FetchError)) { return null }
+  // Signing in again mends a login too old, as it does one without the permission.
+  if (error.statusCode === 401) { return 'permission' }
+  return error.statusCode === 403 ? 'wallet' : null
+}
+
 interface PageShown<Page, Item> {
   page: Page
   items: Item[]
@@ -110,16 +123,18 @@ interface JudgePagesOptions<Page, Item> {
 }
 
 /**
- * Shows pages to AI, a few at a time. One that fails twice has a null reply and the others go on; only a quota
- * used up or a login too old ends the run, and is returned. Stopping it keeps the answers there are.
+ * Shows pages to AI, a few at a time. One that fails twice has a null reply and the others go on; only what would
+ * fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
+ * drawn has no answer, and is told of by an error once the others are done.
  */
 export async function judgePages<Page, Item>(
   numbers: number[],
   { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
-): Promise<AiFailure | null> {
+): Promise<JudgeFailure | null> {
   const queue = [...numbers]
   let done = 0
-  let failure: AiFailure | null = null
+  let failure: JudgeFailure | null = null
+  let undrawn: { error: unknown } | null = null
   // Pages are drawn one after another, as each takes much memory.
   let drawing: Promise<unknown> = Promise.resolve()
   const draw = (number: number) => {
@@ -142,11 +157,8 @@ export async function judgePages<Page, Item>(
           await wait(delay, signal)
           continue
         }
-        const reason = aiFailureOf(error)
-        if (reason !== 'failed') {
-          failure = reason
-          return undefined
-        }
+        failure ??= judgeFailureOf(error)
+        if (failure) { return undefined }
         if (hasRetried || !isTransientError(error)) { return null }
         hasRetried = true
         await wait(PICTURE_RETRY_DELAY_MS, signal)
@@ -156,7 +168,12 @@ export async function judgePages<Page, Item>(
   const work = async () => {
     while (queue.length && !failure && !signal.aborted) {
       const number = queue.shift()!
-      const shown = await draw(number)
+      let shown
+      try { shown = await draw(number) }
+      catch (error) {
+        undrawn ??= { error }
+        continue
+      }
       if (shown === undefined) { return }
       const reply = shown && await replyTo(shown)
       if (reply === undefined) { return }
@@ -166,6 +183,10 @@ export async function judgePages<Page, Item>(
   }
   const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
   const broken = ends.find(end => end.status === 'rejected')
-  if (broken && !signal.aborted) { throw broken.reason }
+  if (signal.aborted) { return failure }
+  if (broken) { throw broken.reason }
+  // TypeScript does not see what the workers set.
+  const lost = undrawn as { error: unknown } | null
+  if (lost && !failure) { throw lost.error }
   return failure
 }
