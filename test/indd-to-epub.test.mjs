@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { cleanMeta, isPdfRefused } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isPdfFileName, possibleTitles } from '../app/utils/inddToEpub.ts'
+import { applyEditsToRows, applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
+import { confirmedTitles, isPdfFileName, isSpoken, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -19,6 +19,40 @@ test('confirmedTitles keeps what was ticked by hand and AI names no longer', () 
   const row = (index, checked) => ({ index, text: `第${index}行`, level: 2, source: 'ai', isHeading: true, checked })
   const rows = [row(0, true), row(1, true), row(2, false), row(3, true)]
   assert.deepEqual(confirmedTitles(rows, new Set([0, 1, 2]), [{ index: 0 }]), [{ index: 1, text: '第1行', level: 2, source: 'ai', isHeading: true }])
+})
+
+// A reply as AI has been seen to give it, taking a line of dialogue for a title.
+const SAID = '「殺人是一門藝術。」'
+const review = async (lines, isTrusted, reply) => {
+  const paragraphs = lines.map(([text, headingLevel = 0], index) => ({ index, text, headingLevel, inTable: false, fontSizePt: 10, bold: false, centered: false, pageBreakBefore: headingLevel > 0, styleName: '' }))
+  const { labels } = await detectStructure([paragraphs], async () => ({ labels: reply }))
+  const { candidates, labels: settled } = reviewTitles(paragraphs, labels, isTrusted)
+  const outline = edits => outlineFromLabels(paragraphs, applyUserEdits(settled, edits)).map(({ text }) => text)
+  return { ticked: candidates.filter(row => row.isHeading).map(({ text }) => text), listed: candidates.map(({ text }) => text), outline, rows: edits => applyEditsToRows(candidates, edits) }
+}
+
+test('what AI adds to a full run of chapters is only suggested, a line of dialogue among it', async () => {
+  const lines = [['一', 1], ['正文。'], ['二', 1], [SAID], ['木橋'], ['三', 1]]
+  const got = await review(lines, true, [{ index: 0, role: 'h1' }, { index: 2, role: 'body' }, { index: 3, role: 'h2' }, { index: 4, role: 'h2' }])
+  assert.deepEqual(got.ticked, ['一', '二', '三'])
+  assert.deepEqual(got.outline(new Map()), ['一', '二', '三'])
+  assert.deepEqual(got.listed, ['一', '二', SAID, '木橋', '三'])
+  // Whoever makes the book may still have it.
+  assert.deepEqual(got.outline(new Map([[4, 'h2']])), ['一', '二', '木橋', '三'])
+})
+
+test('in a book without numbered chapters AI titles start ticked, but never a sentence', async () => {
+  const lines = [['山谷'], ['正文。'], [SAID], ['誰在敲鐘？'], ['第一章　誰在敲鐘？'], ['鐘聲'], ['為甚麼？', 1]]
+  const got = await review(lines, false, [0, 2, 3, 4, 5].map(index => ({ index, role: 'h1' })))
+  assert.deepEqual(got.ticked, ['山谷', '第一章　誰在敲鐘？', '鐘聲', '為甚麼？'])
+  assert.deepEqual(got.outline(new Map()), got.ticked)
+  assert.equal(got.listed.length, 6)
+  assert.ok(got.outline(new Map([[3, 'h1']])).includes('誰在敲鐘？'))
+})
+
+test('isSpoken tells sentences and quotations from titles', () => {
+  for (const text of [SAID, '殺人是一門藝術。', '「走吧！」', '真的嗎?', '「山谷」', '“The valley”']) { assert.equal(isSpoken(text), true, text) }
+  for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '第三章　為甚麼？', '一', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
 })
 
 test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {

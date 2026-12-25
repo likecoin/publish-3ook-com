@@ -8,14 +8,12 @@ import {
   countAiHeadings,
   createGeneration,
   detectStructure,
-  headingCandidates,
-  labelChapterNumbers,
   outlineFromLabels,
   paragraphsForAi,
   roleOfLevel,
   suggestSplitLevel,
 } from '~/utils/docxToEpub'
-import { confirmedTitles, possibleTitles } from '~/utils/inddToEpub'
+import { confirmedTitles, possibleTitles, reviewTitles } from '~/utils/inddToEpub'
 
 type Role = StructureLabel['role']
 
@@ -110,12 +108,8 @@ export function useHeadingReview(progress: Ref<string>) {
     finally { progress.value = '' }
   }
 
-  const reviewed = computed(() => labelChapterNumbers(paragraphs.value, labels.value, isTrusted.value))
-  const candidates = computed(() => headingCandidates(paragraphs.value, reviewed.value.labels, isTrusted.value).map(row => ({
-    ...row,
-    ...(row.source === 'ai' && reviewed.value.numbered.has(row.index) && { source: 'number' as const }),
-    isHeading: row.isHeading && !reviewed.value.doubtful.has(row.index),
-  })))
+  const reviewed = computed(() => reviewTitles(paragraphs.value, labels.value, isTrusted.value))
+  const candidates = computed(() => reviewed.value.candidates)
   const found = computed(() => [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)])
   const listed = computed(() => [...found.value, ...confirmed.value].sort((a, b) => a.index - b.index))
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
@@ -129,11 +123,7 @@ export function useHeadingReview(progress: Ref<string>) {
     set: (level: 1 | 2) => { splitChoice.value = level },
   })
   // Suggestions reach the book only through the author's own ticks.
-  const structure = computed(() => applyUserEdits(
-    // A doubtful title is shown unticked, so the book must not keep it either, even where the file's own titles stand.
-    applyUserEdits(isTrusted.value ? [] : reviewed.value.labels, new Map([...reviewed.value.doubtful].map(index => [index, 'body']))),
-    edits.value,
-  ))
+  const structure = computed(() => applyUserEdits(reviewed.value.labels, edits.value))
 
   function setRole(index: number, role: Role) {
     generation.bump()

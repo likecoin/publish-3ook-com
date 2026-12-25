@@ -1,5 +1,7 @@
-import type { ParaInfo } from '@likecoin/docx-to-epub'
-import type { HeadingCandidate, HeadingRow } from './docxToEpub'
+import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import { chapterNumber } from '@likecoin/docx-to-epub/rules'
+import { applyUserEdits, headingCandidates, labelChapterNumbers } from './docxToEpub.ts'
+import type { HeadingCandidate, HeadingRow } from './docxToEpub.ts'
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
@@ -14,6 +16,34 @@ export function isPdfFileName(name: string): boolean {
 
 const TITLE_MAX_CHARS = 60
 const LARGER = 1.15
+
+const SENTENCE_END = /[。．！？!?][」』”’"'）)\]】]*$/u
+const QUOTED = /^(?:「[^「」]*」|『[^『』]*』|“[^“”]*”|"[^"]*")$/u
+
+/** Whether a line reads as something said, and not as a title. */
+export function isSpoken(text: string): boolean {
+  const line = text.trim()
+  return !chapterNumber(line) && (SENTENCE_END.test(line) || QUOTED.test(line))
+}
+
+/**
+ * What the numbering and AI make of a book's titles. Those of the file itself stand; what else reads as a
+ * sentence starts unticked, and so does all that AI adds where `isTrusted`.
+ */
+export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean) {
+  const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
+  const spoken = paragraphs.filter(({ headingLevel, text }) => !headingLevel && isSpoken(text)).map(({ index }) => index)
+  const unsure = new Set([...doubtful, ...spoken])
+  return {
+    candidates: headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
+      ...row,
+      ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
+      isHeading: row.isHeading && !unsure.has(row.index),
+    })),
+    // What starts unticked must stay out of the book too, even where the file's own titles stand.
+    labels: applyUserEdits(isTrusted ? [] : reviewed, new Map([...unsure].map(index => [index, 'body']))),
+  }
+}
 
 /** The titles someone ticked one by one that another look by AI no longer lists. */
 export function confirmedTitles(rows: HeadingRow[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate[] {
