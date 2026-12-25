@@ -1,5 +1,5 @@
 import type { ParaInfo } from '@likecoin/docx-to-epub'
-import type { HeadingCandidate } from './docxToEpub'
+import type { HeadingCandidate, HeadingRow } from './docxToEpub'
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
@@ -14,6 +14,14 @@ export function isPdfFileName(name: string): boolean {
 
 const TITLE_MAX_CHARS = 60
 const LARGER = 1.15
+
+/** The titles someone ticked one by one that another look by AI no longer lists. */
+export function confirmedTitles(rows: HeadingRow[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate[] {
+  const shown = new Set(listed.map(({ index }) => index))
+  return rows
+    .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
+    .map(({ checked: _checked, ...row }) => row)
+}
 
 /** Short lines in larger print that nothing took for a title, listed unticked so that whoever makes the book can. */
 export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate[] {

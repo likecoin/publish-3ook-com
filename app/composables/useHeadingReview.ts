@@ -1,6 +1,6 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
-import type { AiFailure } from '~/utils/docxToEpub'
+import type { AiFailure, HeadingCandidate } from '~/utils/docxToEpub'
 import {
   applyEditsToRows,
   applyUserEdits,
@@ -15,7 +15,7 @@ import {
   roleOfLevel,
   suggestSplitLevel,
 } from '~/utils/docxToEpub'
-import { possibleTitles } from '~/utils/inddToEpub'
+import { confirmedTitles, possibleTitles } from '~/utils/inddToEpub'
 
 type Role = StructureLabel['role']
 
@@ -34,6 +34,8 @@ export function useHeadingReview(progress: Ref<string>) {
   const edits = shallowRef(new Map<number, Role>())
   // The rows settled one by one, which outlast another look by AI; ticking all does not.
   let settled = new Set<number>()
+  // Of these, the titles that AI no longer names, which stay in the list and the book.
+  const confirmed = shallowRef<HeadingCandidate[]>([])
   const splitChoice = ref<1 | 2 | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -52,6 +54,7 @@ export function useHeadingReview(progress: Ref<string>) {
     labels.value = []
     edits.value = new Map()
     settled = new Set()
+    confirmed.value = []
     splitChoice.value = null
     aiFailure.value = null
     aiResume.value = null
@@ -97,7 +100,9 @@ export function useHeadingReview(progress: Ref<string>) {
         aiResume.value = { current: next(), total }
         return
       }
+      const before = rows.value
       labels.value = outcome.labels
+      confirmed.value = confirmedTitles(before, settled, found.value)
       // An edit on a row that is gone would outlive it as a stray title.
       const shown = new Set(listed.value.map(({ index }) => index))
       edits.value = new Map([...edits.value].filter(([index]) => settled.has(index) && shown.has(index)))
@@ -111,7 +116,8 @@ export function useHeadingReview(progress: Ref<string>) {
     ...(row.source === 'ai' && reviewed.value.numbered.has(row.index) && { source: 'number' as const }),
     isHeading: row.isHeading && !reviewed.value.doubtful.has(row.index),
   })))
-  const listed = computed(() => [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)].sort((a, b) => a.index - b.index))
+  const found = computed(() => [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)])
+  const listed = computed(() => [...found.value, ...confirmed.value].sort((a, b) => a.index - b.index))
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
   const rows = computed(() => applyEditsToRows(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
