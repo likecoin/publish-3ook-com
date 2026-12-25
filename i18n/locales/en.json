@@ -627,6 +627,8 @@
   "indd_to_epub.requirement_pictures": "Pictures that stand on their own are put in. AI can judge those over a full page or spread, under text or made of several; the report lists the pages of any left out.",
   "indd_to_epub.requirement_tables": "Tables become lines of text; the report lists their pages.",
   "indd_to_epub.requirements_title": "Before you start",
+  "indd_to_epub.scene_breaks_drop": "Leave as space, as printed",
+  "indd_to_epub.scene_breaks_hint": "Those kept as scene breaks become a centred “＊　＊　＊”, and you can then untick any one. The rest stay as space, as printed.",
   "indd_to_epub.size_notice": "These files are large and the browser may run out of memory. If it stops, close other tabs and try again.",
   "indd_to_epub.source_file": "Contents/style",
   "indd_to_epub.summary": "{chapters} titles and {notes} notes; {pictures} pictures put in and {skipped} left out.",

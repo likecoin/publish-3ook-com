@@ -223,6 +223,7 @@
             v-model="choices"
             :blank-lines="result.blankLines"
             :paragraphs="book?.infos"
+            keeps-blank-space
             :is-changed="hasUnappliedChoices"
             :disabled="isBusy"
             @apply="applyChoices"

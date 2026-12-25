@@ -180,7 +180,7 @@
       />
       <p
         class="text-xs text-muted"
-        v-text="$t('docx_to_epub.scene_breaks_hint')"
+        v-text="$t(keepsBlankSpace ? 'indd_to_epub.scene_breaks_hint' : 'docx_to_epub.scene_breaks_hint')"
       />
       <URadioGroup
         :model-value="choices.sceneBreaks === undefined ? undefined : choices.sceneBreaks.length ? 'keep' : 'drop'"
@@ -245,7 +245,7 @@ const { t: $t } = useI18n()
 
 const choices = defineModel<BuildChoices>({ required: true })
 // Only a Word manuscript has the optional ones.
-const { blankLines, markedTitles = [], possibleCaptions = [], contentsPages = [], tabName = null, pageBreaks = [], typedNotes = [], paragraphs = [] } = defineProps<{
+const { blankLines, markedTitles = [], possibleCaptions = [], contentsPages = [], tabName = null, pageBreaks = [], typedNotes = [], paragraphs = [], keepsBlankSpace = false } = defineProps<{
   blankLines: BlankLines[]
   markedTitles?: string[]
   possibleCaptions?: PossibleCaption[]
@@ -254,6 +254,8 @@ const { blankLines, markedTitles = [], possibleCaptions = [], contentsPages = []
   pageBreaks?: PageBreak[]
   typedNotes?: TypedNotes[]
   paragraphs?: ParaInfo[]
+  /** Whether blank lines that are no scene breaks stay as space, as they do in a book from InDesign. */
+  keepsBlankSpace?: boolean
   /** Whether the EPUB on show was made with other choices. */
   isChanged?: boolean
   disabled?: boolean
@@ -286,7 +288,7 @@ const pageBreakItems = computed(() => (['keep', 'star', 'drop'] as const).map(va
 // The report says what is wrong with the rest, which are never converted.
 const pairedNotes = computed(() => typedNotes.filter(({ problems }) => !problems.length))
 const sceneBreakItems = computed(() => (['drop', 'keep'] as const).map(value => ({
-  value, label: $t(`docx_to_epub.scene_breaks_${value}`),
+  value, label: $t(keepsBlankSpace && value === 'drop' ? 'indd_to_epub.scene_breaks_drop' : `docx_to_epub.scene_breaks_${value}`),
 })))
 
 // Text beside its picture is a caption unless the author says no, a line under one only if they say so.
