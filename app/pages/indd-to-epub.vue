@@ -195,7 +195,7 @@
           <HeadingReview
             :headings="headings"
             :disabled="isBusy"
-            @ai="headings.runAi"
+            @ai="askAi"
           />
         </template>
 
@@ -456,6 +456,11 @@ async function goNext() {
   // Recheck after the await: a run whose inputs changed discards its result, and a required field may now be empty.
   const isStepDone = canGoNext.value && (step.value !== 1 || !!book.value) && (step.value !== 2 || !!result.value)
   if (isStepDone && step.value < 4) { step.value = (step.value + 1) as Step }
+}
+
+// Signing for permission can outlast the start of a build, which new titles would throw away.
+async function askAi(options: Parameters<typeof headings.runAi>[0]) {
+  if (!isBusy.value) { await headings.runAi(options) }
 }
 
 async function applyChoices() {

@@ -51,6 +51,7 @@
         color: 'neutral',
         variant: 'solid',
         loading: isAuthenticating,
+        disabled,
         onClick: upgradeAndRetry,
       }]"
     />
@@ -216,6 +217,7 @@ const resumeActions = computed(() => (aiResume.value
       label: $t('docx_to_epub.ai_resume', aiResume.value),
       color: 'neutral' as const,
       variant: 'outline' as const,
+      disabled,
       onClick: () => { emit('ai', { isResuming: true }) },
     }]
   : []))
