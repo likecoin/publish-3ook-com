@@ -1,6 +1,6 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
-import { aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
+import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
 
@@ -92,7 +92,6 @@ const PICTURES_AT_ONCE = 3
 // The server gives up on AI after 45 seconds, and the proxy before it at about 60.
 const PICTURE_TIMEOUT_MS = 65 * 1000
 const PICTURE_RETRY_DELAY_MS = 2000
-const RATE_LIMIT_RETRIES = 2
 
 interface PageShown<Page, Item> {
   page: Page
@@ -125,7 +124,7 @@ export async function judgePages<Page, Item>(
   let drawing: Promise<unknown> = Promise.resolve()
   const draw = (number: number) => {
     const next = drawing.then(() => (signal.aborted || failure ? undefined : prepare(number)))
-    drawing = next.catch(() => {})
+    drawing = next.then(() => {}, () => {})
     return next
   }
   const replyTo = async (shown: PageShown<Page, Item>) => {
@@ -136,7 +135,7 @@ export async function judgePages<Page, Item>(
       try { return await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)])) }
       catch (error) {
         signal.throwIfAborted()
-        if (isRateLimitError(error) && rateLimitRetries < RATE_LIMIT_RETRIES) {
+        if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
           rateLimitRetries += 1
           const delay = rateLimitDelayMs(error)
           onRateLimit?.(Math.ceil(delay / 1000))
@@ -169,11 +168,4 @@ export async function judgePages<Page, Item>(
   const broken = ends.find(end => end.status === 'rejected')
   if (broken && !signal.aborted) { throw broken.reason }
   return failure
-}
-
-export function toBase64(bytes: Uint8Array): string {
-  let binary = ''
-  // In pieces, as a call takes only so many arguments.
-  for (let i = 0; i < bytes.length; i += 0x8000) { binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)) }
-  return btoa(binary)
 }

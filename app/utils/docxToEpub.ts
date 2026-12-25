@@ -176,7 +176,7 @@ type StructureRequest = ReturnType<typeof toStructureRequest>
 // The endpoint allows 10 calls per wallet per minute; without a readable header, wait out a whole window.
 const RATE_LIMIT_WINDOW_MS = 60 * 1000
 const RATE_LIMIT_MARGIN_MS = 1000
-const MAX_RATE_LIMIT_RETRIES = 2
+export const MAX_RATE_LIMIT_RETRIES = 2
 
 export function rateLimitDelayMs(error: unknown): number {
   const headers = (error as { response?: { headers?: Headers } } | undefined)?.response?.headers

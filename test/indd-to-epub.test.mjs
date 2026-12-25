@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { FetchError } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles, toBase64 } from '../app/utils/inddToEpub.ts'
+import { confirmedTitles, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -160,9 +160,4 @@ test('judgePages draws one page at a time and tells of one that cannot be drawn'
   }
   await judge([1, 2, 3, 4], async () => 'ok', { prepare })
   await assert.rejects(judge([4, 5], async () => 'ok', { prepare }), /no memory/)
-})
-
-test('toBase64 takes a long picture', () => {
-  const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => i % 251)
-  assert.equal(toBase64(bytes), Buffer.from(bytes).toString('base64'))
 })

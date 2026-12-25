@@ -52,15 +52,15 @@ const description = computed(() => [
 const actions = computed(() => {
   if (!pending.value.length) { return [] }
   const isStarted = !!answered.value || !!unanswered.value.length
+  const isSecondary = isStarted || isSkipped.value
+  const outline = { color: 'neutral' as const, variant: 'outline' as const, disabled }
   return [
     {
+      ...(isSecondary ? outline : { color: 'primary' as const, variant: 'solid' as const, disabled }),
       label: isStarted ? $t('indd_to_epub.judge_rest', { n: pending.value.length }) : $t('indd_to_epub.judge_start'),
-      color: isStarted || isSkipped.value ? 'neutral' as const : 'primary' as const,
-      variant: isStarted || isSkipped.value ? 'outline' as const : 'solid' as const,
-      disabled,
       onClick: () => { emit('judge') },
     },
-    ...(isStarted || isSkipped.value ? [] : [{ label: $t('indd_to_epub.judge_skip'), color: 'neutral' as const, variant: 'outline' as const, disabled, onClick: skip }]),
+    ...(isSecondary ? [] : [{ ...outline, label: $t('indd_to_epub.judge_skip'), onClick: skip }]),
   ]
 })
 

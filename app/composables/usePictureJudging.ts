@@ -2,7 +2,7 @@ import type { IdmlBook, JudgedPage, PageCandidates, PictureItem, PictureJudgemen
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { AiFailure } from '~/utils/docxToEpub'
 import { createGeneration } from '~/utils/docxToEpub'
-import { PICTURE_PAGES_MAX, judgePages, toBase64 } from '~/utils/inddToEpub'
+import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
 import { pdfSource } from '~/utils/pdf'
 
 /** The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so. */
@@ -21,8 +21,12 @@ export function usePictureJudging(progress: Ref<string>) {
   const generation = createGeneration()
 
   async function reset(book?: IdmlBook, document?: PDFDocumentProxy) {
-    const isCurrent = generation.start()
+    // A run under way is of another book from here on, so it no longer clears up after itself.
+    generation.bump()
     controller?.abort()
+    if (isStoppable.value) { progress.value = '' }
+    isStoppable.value = false
+    const isCurrent = generation.start()
     read = book && document ? { book, document } : null
     pages.value = []
     answers.value = new Map()
@@ -34,17 +38,15 @@ export function usePictureJudging(progress: Ref<string>) {
   }
   onScopeDispose(reset)
 
-  /** The pages that may still be sent, those past the most for a book being left out. */
-  const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter((number) => {
-    const answer = answers.value.get(number)
-    return answer === undefined || answer?.reply === null
-  }))
-  const unanswered = computed(() => pages.value.filter(number => answers.value.get(number)?.reply === null))
-  /** How many pages are settled, by AI or for want of a question. */
-  const answered = computed(() => pages.value.filter((number) => {
+  /** By AI, or for want of a question. */
+  const isSettled = (number: number) => {
     const answer = answers.value.get(number)
     return answer !== undefined && answer?.reply !== null
-  }).length)
+  }
+  /** The pages that may still be sent, those past the most for a book being left out. */
+  const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter(number => !isSettled(number)))
+  const answered = computed(() => pages.value.filter(isSettled).length)
+  const unanswered = computed(() => pages.value.filter(number => answers.value.get(number)?.reply === null))
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
 
   async function run() {
@@ -66,7 +68,7 @@ export function usePictureJudging(progress: Ref<string>) {
       const stopped = await judgePages<PageCandidates, PictureItem>(numbers, {
         prepare: number => pageToJudge({ book, pdf, number }),
         ask: ({ image, items }, askSignal) => apiFetch<PictureJudgement>('/likernft/book/indd/pictures', {
-          method: 'POST', body: { image: toBase64(image), items }, signal: askSignal,
+          method: 'POST', body: { image: Buffer.from(image).toString('base64'), items }, signal: askSignal,
         }),
         signal,
         onAnswer: (number, answer, done) => {

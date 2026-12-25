@@ -13,10 +13,13 @@ function quiet(context: CanvasRenderingContext2D, without: Without) {
   for (const method of QUIETED[without]) { context[method] = () => {} }
 }
 
-/** Draws the pages of a document one at a time, as pdf.js makes its canvases without telling for which page. */
-class Drawer {
+/**
+ * The canvases pdf.js draws groups and masks on, which leave out what the page does. It is not told for which page
+ * one is made, so the pages of a document are drawn one at a time.
+ */
+class LayeredCanvasFactory {
   private without: Without | undefined
-  private last: Promise<unknown> = Promise.resolve()
+  private last: Promise<void> = Promise.resolve()
 
   draw<T>(without: Without | undefined, task: () => Promise<T>): Promise<T> {
     const next = this.last.then(async () => {
@@ -24,41 +27,34 @@ class Drawer {
       try { return await task() }
       finally { this.without = undefined }
     })
-    this.last = next.catch(() => {})
+    // Without the page drawn, which would stay in memory.
+    this.last = next.then(() => {}, () => {})
     return next
   }
 
-  /** The canvases pdf.js draws groups and masks on, which leave out the same. */
-  get factory() {
-    const isWithout = () => this.without
-    return class {
-      create(width: number, height: number) {
-        const canvas = document.createElement('canvas')
-        canvas.width = width
-        canvas.height = height
-        const context = canvas.getContext('2d', { willReadFrequently: true })!
-        const without = isWithout()
-        if (without) { quiet(context, without) }
-        return { canvas, context }
-      }
+  create(width: number, height: number) {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d', { willReadFrequently: true })!
+    if (this.without) { quiet(context, this.without) }
+    return { canvas, context }
+  }
 
-      reset({ canvas }: { canvas: HTMLCanvasElement }, width: number, height: number) {
-        canvas.width = width
-        canvas.height = height
-      }
+  reset({ canvas }: { canvas: HTMLCanvasElement }, width: number, height: number) {
+    canvas.width = width
+    canvas.height = height
+  }
 
-      destroy(own: { canvas: HTMLCanvasElement | null, context: CanvasRenderingContext2D | null }) {
-        if (own.canvas) {
-          own.canvas.width = 0
-          own.canvas.height = 0
-        }
-        own.canvas = null
-        own.context = null
-      }
+  destroy(own: { canvas: HTMLCanvasElement | null, context: CanvasRenderingContext2D | null }) {
+    if (own.canvas) {
+      own.canvas.width = 0
+      own.canvas.height = 0
     }
+    own.canvas = null
+    own.context = null
   }
 }
-const drawers = new WeakMap<PDFDocumentProxy, Drawer>()
 
 let pdfjsLib: typeof import('pdfjs-dist') | null = null
 
@@ -83,17 +79,14 @@ async function loadPdfJs() {
 export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = false, isLayered = false } = {}) {
   const pdfjs = await loadPdfJs()
   const files = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}`
-  const drawer = isLayered ? new Drawer() : null
-  const document = await pdfjs.getDocument({
+  return pdfjs.getDocument({
     data,
     wasmUrl: `${files}/wasm/`,
     cMapUrl: `${files}/cmaps/`,
     cMapPacked: true,
     ...(hasPrintColours && { iccUrl: `${files}/iccs/`, standardFontDataUrl: `${files}/standard_fonts/` }),
-    ...(drawer && { CanvasFactory: drawer.factory }),
+    ...(isLayered && { CanvasFactory: LayeredCanvasFactory }),
   }).promise
-  if (drawer) { drawers.set(document, drawer) }
-  return document
 }
 
 /**
@@ -106,13 +99,13 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     const page = pages[number - 1]!
     return page.document.getPage(page.number)
   }
-  const draw = async (number: number, scale: number, without?: Without) => {
+  const drawPage = async (number: number, scale: number, without?: Without) => {
     const page = await open(number)
     const viewport = page.getViewport({ scale })
     const canvas = document.createElement('canvas')
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
-    if (without) { quiet(canvas.getContext('2d')!, without) }
+    if (without) { quiet(canvas.getContext('2d', { alpha: false, willReadFrequently: true })!, without) }
     // As for print, since the other way waits for frames that a background tab never gets; 0 leaves out comments.
     await page.render({ canvas, viewport, intent: 'print', annotationMode: 0 }).promise
     const image = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
@@ -122,7 +115,11 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     page.cleanup()
     return image
   }
-  const drawerOf = (number: number) => drawers.get(pages[number - 1]!.document)
+  const factoryOf = (document: PDFDocumentProxy) => (document.canvasFactory instanceof LayeredCanvasFactory ? document.canvasFactory : null)
+  const draw = (number: number, scale: number, without?: Without) => {
+    const task = () => drawPage(number, scale, without)
+    return factoryOf(pages[number - 1]!.document)?.draw(without, task) ?? task()
+  }
   return {
     numPages: pages.length,
     async page(number) {
@@ -137,9 +134,7 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
       page.cleanup()
       return found
     },
-    render: (number, scale) => drawerOf(number)?.draw(undefined, () => draw(number, scale)) ?? draw(number, scale),
-    ...(documents.every(document => drawers.has(document)) && {
-      renderWithout: (number: number, scale: number, without: Without) => drawerOf(number)!.draw(without, () => draw(number, scale, without)),
-    }),
+    render: (number, scale) => draw(number, scale),
+    ...(documents.every(factoryOf) && { renderWithout: draw }),
   }
 }
