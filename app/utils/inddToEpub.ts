@@ -23,7 +23,7 @@ const QUOTED = /^(?:「[^「」]*」|『[^『』]*』|“[^“”]*”|"[^"]*")$
 /** Whether a line reads as something said, and not as a title. */
 export function isSpoken(text: string): boolean {
   const line = text.trim()
-  return !chapterNumber(line) && (SENTENCE_END.test(line) || QUOTED.test(line))
+  return SENTENCE_END.test(line) || QUOTED.test(line)
 }
 
 /**
@@ -32,16 +32,20 @@ export function isSpoken(text: string): boolean {
  */
 export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
-  const spoken = paragraphs.filter(({ headingLevel, text }) => !headingLevel && isSpoken(text)).map(({ index }) => index)
-  const unsure = new Set([...doubtful, ...spoken])
+  // A chapter's number, or the file itself, tells a title however it reads.
+  const known = new Set([
+    ...labelChapterNumbers(paragraphs, [], isTrusted).numbered,
+    ...paragraphs.filter(({ headingLevel, text }) => headingLevel || chapterNumber(text)).map(({ index }) => index),
+  ])
+  const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
+    ...row,
+    ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
+    isHeading: row.isHeading && !doubtful.has(row.index) && (known.has(row.index) || !isSpoken(row.text)),
+  }))
   return {
-    candidates: headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
-      ...row,
-      ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
-      isHeading: row.isHeading && !unsure.has(row.index),
-    })),
+    candidates,
     // What starts unticked must stay out of the book too, even where the file's own titles stand.
-    labels: applyUserEdits(isTrusted ? [] : reviewed, new Map([...unsure].map(index => [index, 'body']))),
+    labels: applyUserEdits(isTrusted ? [] : reviewed, new Map(candidates.filter(row => !row.isHeading).map(({ index }) => [index, 'body']))),
   }
 }
 

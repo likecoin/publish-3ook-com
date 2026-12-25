@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { applyEditsToRows, applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
+import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
 import { confirmedTitles, isPdfFileName, isSpoken, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
@@ -28,7 +28,7 @@ const review = async (lines, isTrusted, reply) => {
   const { labels } = await detectStructure([paragraphs], async () => ({ labels: reply }))
   const { candidates, labels: settled } = reviewTitles(paragraphs, labels, isTrusted)
   const outline = edits => outlineFromLabels(paragraphs, applyUserEdits(settled, edits)).map(({ text }) => text)
-  return { ticked: candidates.filter(row => row.isHeading).map(({ text }) => text), listed: candidates.map(({ text }) => text), outline, rows: edits => applyEditsToRows(candidates, edits) }
+  return { ticked: candidates.filter(row => row.isHeading).map(({ text }) => text), listed: candidates.map(({ text }) => text), outline }
 }
 
 test('what AI adds to a full run of chapters is only suggested, a line of dialogue among it', async () => {
@@ -50,9 +50,16 @@ test('in a book without numbered chapters AI titles start ticked, but never a se
   assert.ok(got.outline(new Map([[3, 'h1']])).includes('誰在敲鐘？'))
 })
 
+test('a numbered chapter starts ticked however its name reads, whether the numbers or AI told of it', async () => {
+  const lines = [['山谷：第一章：晨霧'], ['正文。'], ['山谷：第二章：誰在敲鐘？'], ['正文。'], ['山谷：第三章：細雨']]
+  for (const reply of [[], [0, 2, 4].map(index => ({ index, role: 'h1' }))]) {
+    assert.deepEqual((await review(lines, false, reply)).ticked, [0, 2, 4].map(index => lines[index][0]))
+  }
+})
+
 test('isSpoken tells sentences and quotations from titles', () => {
   for (const text of [SAID, '殺人是一門藝術。', '「走吧！」', '真的嗎?', '「山谷」', '“The valley”']) { assert.equal(isSpoken(text), true, text) }
-  for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '第三章　為甚麼？', '一', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
+  for (const text of ['山谷', '「山谷」與「鐘聲」', '《山谷》', '一', 'Chapter 1']) { assert.equal(isSpoken(text), false, text) }
 })
 
 test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {
