@@ -1,7 +1,8 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
-import { applyUserEdits, headingCandidates, labelChapterNumbers } from './docxToEpub.ts'
-import type { HeadingCandidate, HeadingRow } from './docxToEpub.ts'
+import { aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
+import { isRateLimitError } from './genreSuggestQueue.ts'
+import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
@@ -83,4 +84,96 @@ export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[
       !listed.has(index) && !inTable && (fontSizePt ?? 0) >= usual * LARGER && text.trim() && Array.from(text.trim()).length <= TITLE_MAX_CHARS
     ))
     .map(({ index, text }) => ({ index, text, level: 1, source: 'number', isHeading: false }))
+}
+
+/** The most pages of one book that are shown to AI; the rest are left out and listed. */
+export const PICTURE_PAGES_MAX = 40
+const PICTURES_AT_ONCE = 3
+// The server gives up on AI after 45 seconds, and the proxy before it at about 60.
+const PICTURE_TIMEOUT_MS = 65 * 1000
+const PICTURE_RETRY_DELAY_MS = 2000
+const RATE_LIMIT_RETRIES = 2
+
+interface PageShown<Page, Item> {
+  page: Page
+  items: Item[]
+  image: Uint8Array
+}
+
+interface JudgePagesOptions<Page, Item> {
+  /** Draws a page, null when nothing on it is in question. */
+  prepare: (number: number) => Promise<PageShown<Page, Item> | null>
+  ask: (shown: PageShown<Page, Item>, signal: AbortSignal) => Promise<unknown>
+  onAnswer: (number: number, answer: { page: Page, reply: unknown } | null, done: number) => void
+  onRateLimit?: (seconds: number) => void
+  signal: AbortSignal
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>
+}
+
+/**
+ * Shows pages to AI, a few at a time. One that fails twice has a null reply and the others go on; only a quota
+ * used up or a login too old ends the run, and is returned. Stopping it keeps the answers there are.
+ */
+export async function judgePages<Page, Item>(
+  numbers: number[],
+  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
+): Promise<AiFailure | null> {
+  const queue = [...numbers]
+  let done = 0
+  let failure: AiFailure | null = null
+  // Pages are drawn one after another, as each takes much memory.
+  let drawing: Promise<unknown> = Promise.resolve()
+  const draw = (number: number) => {
+    const next = drawing.then(() => (signal.aborted || failure ? undefined : prepare(number)))
+    drawing = next.catch(() => {})
+    return next
+  }
+  const replyTo = async (shown: PageShown<Page, Item>) => {
+    let hasRetried = false
+    let rateLimitRetries = 0
+    for (;;) {
+      signal.throwIfAborted()
+      try { return await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)])) }
+      catch (error) {
+        signal.throwIfAborted()
+        if (isRateLimitError(error) && rateLimitRetries < RATE_LIMIT_RETRIES) {
+          rateLimitRetries += 1
+          const delay = rateLimitDelayMs(error)
+          onRateLimit?.(Math.ceil(delay / 1000))
+          await wait(delay, signal)
+          continue
+        }
+        const reason = aiFailureOf(error)
+        if (reason !== 'failed') {
+          failure = reason
+          return undefined
+        }
+        if (hasRetried || !isTransientError(error)) { return null }
+        hasRetried = true
+        await wait(PICTURE_RETRY_DELAY_MS, signal)
+      }
+    }
+  }
+  const work = async () => {
+    while (queue.length && !failure && !signal.aborted) {
+      const number = queue.shift()!
+      const shown = await draw(number)
+      if (shown === undefined) { return }
+      const reply = shown && await replyTo(shown)
+      if (reply === undefined) { return }
+      done += 1
+      onAnswer(number, shown && { page: shown.page, reply }, done)
+    }
+  }
+  const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
+  const broken = ends.find(end => end.status === 'rejected')
+  if (broken && !signal.aborted) { throw broken.reason }
+  return failure
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let binary = ''
+  // In pieces, as a call takes only so many arguments.
+  for (let i = 0; i < bytes.length; i += 0x8000) { binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)) }
+  return btoa(binary)
 }

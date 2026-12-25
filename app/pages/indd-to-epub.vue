@@ -192,6 +192,11 @@
 
         <!-- ② 確認章名 -->
         <template v-else-if="step === 2">
+          <PictureJudging
+            :pictures="pictures"
+            :disabled="isBusy"
+            @judge="judgePictures"
+          />
           <HeadingReview
             :headings="headings"
             :disabled="isBusy"
@@ -366,7 +371,7 @@ const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
 
 const {
-  step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings,
+  step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings, pictures,
   runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
@@ -461,6 +466,12 @@ async function goNext() {
 // Signing for permission can outlast the start of a build, which new titles would throw away.
 async function askAi(options: Parameters<typeof headings.runAi>[0]) {
   if (!isBusy.value) { await headings.runAi(options) }
+}
+
+async function judgePictures() {
+  if (isBusy.value) { return }
+  try { await pictures.run() }
+  catch (error) { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
 }
 
 async function applyChoices() {

@@ -1,0 +1,70 @@
+<template>
+  <UAlert
+    v-if="isStoppable"
+    color="neutral"
+    variant="subtle"
+    icon="i-heroicons-photo"
+    :title="$t('indd_to_epub.judge_running')"
+    :actions="[{ label: $t('indd_to_epub.judge_stop'), color: 'neutral', variant: 'outline', icon: 'i-heroicons-stop', onClick: stop }]"
+  />
+  <UAlert
+    v-else-if="failure === 'permission'"
+    color="warning"
+    variant="subtle"
+    icon="i-heroicons-lock-closed"
+    :title="$t('docx_to_epub.ai_permission')"
+    :actions="[{ label: $t('docx_to_epub.ai_permission_action'), color: 'neutral', variant: 'solid', loading: isAuthenticating, disabled, onClick: upgradeAndRetry }]"
+  />
+  <UAlert
+    v-else-if="pages.length"
+    :color="isSkipped || !pending.length ? 'neutral' : 'primary'"
+    variant="subtle"
+    icon="i-heroicons-photo"
+    :title="title"
+    :description="description"
+    :actions="actions"
+    :ui="{ description: 'whitespace-pre-line' }"
+  />
+</template>
+
+<script setup lang="ts">
+import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
+
+const { t: $t } = useI18n()
+const { upgradeSessionPermissions, isAuthenticating } = useAuth()
+
+const { pictures, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, disabled?: boolean }>()
+const emit = defineEmits<{ judge: [] }>()
+const { pages, pending, unanswered, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
+
+const title = computed(() => {
+  if (failure.value === 'quota') { return $t('docx_to_epub.ai_quota') }
+  if (isSkipped.value && !answered.value) { return $t('indd_to_epub.judge_skipped', { n: pages.value.length }) }
+  if (answered.value) { return $t('indd_to_epub.judge_done', { n: answered.value, total: pages.value.length }) }
+  return $t('indd_to_epub.judge_title', { n: pages.value.length })
+})
+const description = computed(() => [
+  !answered.value && !isSkipped.value && $t('indd_to_epub.judge_description'),
+  unanswered.value.length && $t('indd_to_epub.judge_unanswered', { pages: unanswered.value.join($t('docx_to_epub.list_separator')) }),
+  pages.value.length > PICTURE_PAGES_MAX && $t('indd_to_epub.judge_most', { n: PICTURE_PAGES_MAX }),
+  (answered.value || isSkipped.value) && $t('indd_to_epub.judge_report'),
+].filter(Boolean).join('\n'))
+const actions = computed(() => {
+  if (!pending.value.length) { return [] }
+  const isStarted = !!answered.value || !!unanswered.value.length
+  return [
+    {
+      label: isStarted ? $t('indd_to_epub.judge_rest', { n: pending.value.length }) : $t('indd_to_epub.judge_start'),
+      color: isStarted || isSkipped.value ? 'neutral' as const : 'primary' as const,
+      variant: isStarted || isSkipped.value ? 'outline' as const : 'solid' as const,
+      disabled,
+      onClick: () => { emit('judge') },
+    },
+    ...(isStarted || isSkipped.value ? [] : [{ label: $t('indd_to_epub.judge_skip'), color: 'neutral' as const, variant: 'outline' as const, disabled, onClick: skip }]),
+  ]
+})
+
+async function upgradeAndRetry() {
+  if (await upgradeSessionPermissions()) { emit('judge') }
+}
+</script>
