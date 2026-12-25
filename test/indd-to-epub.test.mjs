@@ -1,16 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { joinedTitle } from '@likecoin/docx-to-epub/idml'
-
-import { isPdfFileName, labelsForHalves, possibleTitles, titleParagraphs } from '../app/utils/inddToEpub.ts'
-
-const infos = ['目錄', '一 7', '一', '山谷', '正文'].map((text, index) => ({ index, text }))
-
-test('titleParagraphs leaves out the printed contents and joins a title set in two', () => {
-  const found = titleParagraphs({ infos, contents: new Set([0, 1]), joined: new Map([[2, 3]]) }, joinedTitle)
-  assert.deepEqual(found.map(({ index, text }) => [index, text]), [[2, '一\u3000山谷'], [4, '正文']])
-})
+import { cleanMeta, isPdfRefused } from '../app/utils/docxToEpub.ts'
+import { isPdfFileName, possibleTitles } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -23,9 +15,12 @@ test('possibleTitles lists short lines in larger print that are no titles yet, u
   assert.deepEqual(possibleTitles(paragraphs, [{ index: 0 }]).map(({ index, isHeading }) => [index, isHeading]), [[2, false]])
 })
 
-test('labelsForHalves settles both halves of a title set in two', () => {
-  assert.deepEqual(
-    labelsForHalves([{ index: 2, role: 'body' }, { index: 5, role: 'h2' }], new Map([[2, 3]])),
-    [{ index: 2, role: 'body' }, { index: 3, role: 'body' }, { index: 5, role: 'h2' }],
-  )
+test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {
+  const named = name => Object.assign(new Error('x'), { name })
+  assert.deepEqual(['PasswordException', 'InvalidPDFException', 'UnknownErrorException'].map(name => isPdfRefused(named(name))), [true, true, true])
+  assert.deepEqual([new TypeError('Failed to fetch'), new RangeError('allocation failed'), undefined].map(isPdfRefused), [false, false, false])
+})
+
+test('cleanMeta drops the fields left empty', () => {
+  assert.deepEqual(cleanMeta({ title: ' 書 ', author: '甲', publisher: ' ', tags: ['a'] }), { title: '書', author: '甲', tags: ['a'] })
 })

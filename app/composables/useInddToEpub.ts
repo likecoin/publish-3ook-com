@@ -5,8 +5,7 @@ import type { InddErrorReason, InddWarningGroup } from '~/utils/indd-convert'
 import { groupInddWarnings } from '~/utils/indd-convert'
 import { runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
-import { canDownload, canDownloadPreview, coverMediaType, createGeneration, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
-import { labelsForHalves, titleParagraphs } from '~/utils/inddToEpub'
+import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
 /** Why a file could not be read, for the page to say beside it. */
@@ -92,43 +91,51 @@ export function useInddToEpub() {
       const trims = await pdfTrims(new Uint8Array(data))
       return { document: await getPdfDocument(data, { hasPrintColours: true }), trims }
     }
-    catch (error) { throw new InddFileError('pdf', pdfFailure(error)) }
+    catch (error) { throw isPdfRefused(error) ? new InddFileError('pdf', pdfFailure(error)) : error }
   }
 
   async function runRead() {
     const [inddFile, pdfFile] = [indd.value, pdf.value]
     if (!inddFile || !pdfFile) { return }
     const isCurrent = readGeneration.start()
-    let opened: PDFDocumentProxy | null = null
     try {
       await withProgress($t('indd_to_epub.progress_convert'), async () => {
         const converted = await convertIndd(inddFile)
         if (!isCurrent()) { return }
         const { document, trims } = await openPdf(pdfFile)
-        opened = document
-        const { readIdml, joinedTitle } = await import('@likecoin/docx-to-epub/idml')
+        if (!isCurrent()) {
+          document.destroy()
+          return
+        }
+        // Held from here on, so that whatever outdates this run closes it, which ends the reading.
+        closePdf()
+        pdfDocument = document
+        const { readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
         if (!isCurrent()) { return }
-        const total = opened.numPages
+        const total = document.numPages
         const read = await readIdml({
           idml: new Uint8Array(await converted.idml.arrayBuffer()),
-          pdf: pdfSource([opened], trims),
+          pdf: pdfSource([document], trims),
           onPage: (current) => {
             if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total }) }
           },
         })
         if (!isCurrent()) { return }
         if (read.print.every(({ letters }) => !letters)) { throw new InddFileError('pdf', 'scan') }
-        closePdf()
-        pdfDocument = opened
-        opened = null
         warnings.value = groupInddWarnings(converted.warnings)
-        // The printed list of contents names the titles, so AI has little to add there.
-        headings.reset(titleParagraphs(read, joinedTitle), read.contents.size > 0)
+        const titles = titleInfos(read)
+        // Where the printed list of contents told the titles, AI has little to add.
+        headings.reset(titles, read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel))
         book.value = read
       })
     }
-    finally { (opened as PDFDocumentProxy | null)?.destroy() }
-    if (isCurrent() && book.value && !headings.isTrusted.value) { await headings.runAi() }
+    catch (error) {
+      if (!isCurrent()) { return }
+      closePdf()
+      throw error
+    }
+    // Where the list of contents told no title, the text goes to AI only when asked for, as the page promises.
+    if (isCurrent() && book.value && !book.value.contents.size) { await headings.runAi() }
   }
 
   async function runBuild() {
@@ -141,19 +148,26 @@ export function useInddToEpub() {
     const chosen = { ...choices.value }
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
+      const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
+      // The PDF may have been closed meanwhile.
+      if (!isCurrent()) { return null }
       return buildIdml({
         book: read,
         pdf: pdfSource([source]),
-        cover: coverFile && mediaType ? { data: new Uint8Array(await coverFile.arrayBuffer()), mediaType } : undefined,
+        cover: coverData && mediaType ? { data: coverData, mediaType } : undefined,
         meta: cleanMeta(meta.value),
-        structure: labelsForHalves(headings.structure.value, read.joined),
+        structure: headings.structure.value,
         options: { splitLevel: headings.splitLevel.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing },
-        onPicture: (current) => {
-          if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total: read.pictures.size }) }
+        onPicture: (current, total) => {
+          if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
         },
       })
+    }).catch((error) => {
+      // One outdated fails as its PDF is closed, which is nobody's concern.
+      if (isCurrent()) { throw error }
+      return null
     })
-    if (!isCurrent()) { return }
+    if (!built || !isCurrent()) { return }
     // Only other choices build over a result, and an item they leave as it was needs no second look.
     if (!result.value) { confirmed.value = new Set() }
     result.value = built
@@ -192,11 +206,4 @@ export function useInddToEpub() {
     step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings,
     runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
-}
-
-function cleanMeta(meta: BookMeta): BookMeta {
-  return Object.fromEntries(Object.entries(meta).flatMap(([key, value]) => {
-    const cleaned = typeof value === 'string' ? value.trim() : value
-    return cleaned === '' || cleaned === undefined ? [] : [[key, cleaned]]
-  })) as unknown as BookMeta
 }
