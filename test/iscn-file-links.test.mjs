@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { mergeIscnFileLinks } from '../app/utils/iscnFileLinks.ts'
+import { getSavedFileReaderUrl, mergeIscnFileLinks } from '../app/utils/iscnFileLinks.ts'
 
 // Synthetic ids throughout: shape-preserving, from no real book.
 const EPUB_URL = 'ar://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1'
@@ -108,4 +108,32 @@ test('re-uploading the same file does not duplicate its rows', () => {
   })
   // Nothing lost, nothing doubled, nothing reordered.
   assert.deepEqual(merged, publishedBook())
+})
+
+function getReaderUrl(url, savedDownloadableUrls) {
+  return getSavedFileReaderUrl({
+    url,
+    savedDownloadableUrls,
+    classId: '0xABC',
+    book3Url: 'https://reader.example.test',
+  })
+}
+
+test('each saved file opens in the reader by its own format and index', () => {
+  const { downloadableUrls } = publishedBook()
+  assert.equal(getReaderUrl(EPUB_URL, downloadableUrls), 'https://reader.example.test/reader/epub?nft_class_id=0xabc&index=0')
+  assert.equal(getReaderUrl(PDF_URL, downloadableUrls), 'https://reader.example.test/reader/pdf?nft_class_id=0xabc&index=1')
+})
+
+test('an empty saved row still counts towards the index', () => {
+  const rows = [{ url: '', type: '', fileName: '' }, { url: PDF_URL, type: 'PDF', fileName: 'book' }]
+  assert.match(getReaderUrl(PDF_URL, rows), /\/reader\/pdf\?.*index=1$/)
+})
+
+test('a file the reader cannot open has no reader URL', () => {
+  const { downloadableUrls } = publishedBook()
+  assert.equal(getReaderUrl(NEW_EPUB_URL, downloadableUrls), '')
+  assert.equal(getReaderUrl('', [{ url: '', type: 'epub', fileName: '' }]), '')
+  assert.equal(getReaderUrl(EPUB_URL, [{ url: EPUB_URL, type: 'image', fileName: 'cover.png' }]), '')
+  assert.equal(getReaderUrl(EPUB_URL, [{ url: EPUB_URL, type: '', fileName: 'book' }]), '')
 })
