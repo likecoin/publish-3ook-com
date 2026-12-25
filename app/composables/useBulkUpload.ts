@@ -237,6 +237,7 @@ export function useBulkUpload() {
       tags: book.tags,
       coverUrl,
       genre: book.genre || '',
+      genres: resolveBookGenres(book),
     })
 
     const { classId } = await createNFTClass({ iscnFormData })

@@ -197,6 +197,9 @@ function onFormValidate(): FormError[] {
   if ((data.alternativeHeadline || '').length > MAX_ALTERNATIVE_HEADLINE_LENGTH) {
     errors.push({ name: 'alternativeHeadline', message: $t('validation.text_cannot_exceed', { max: MAX_ALTERNATIVE_HEADLINE_LENGTH }) })
   }
+  if (!resolveBookGenres(data).length) {
+    errors.push({ name: 'genre', message: $t('iscn_form.genre_required') })
+  }
   if (!data.author.name) {
     errors.push({ name: 'author.name', message: $t('iscn_form.author_name_required') })
   }

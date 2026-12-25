@@ -51,6 +51,8 @@ export interface ClassMetadata {
   'isbn'?: string
   'publisher'?: string | { name?: string, description?: string, url?: string }
   'genre'?: string
+  // Every category, primary first; `genre` stays the primary for older readers.
+  'genres'?: string[]
   'contentFingerprints'?: string[]
   'sameAs'?: string[]
   'potentialAction'?: PotentialAction
@@ -111,7 +113,9 @@ export interface ISCNFormData {
   bookInfoUrl: string
   tags: string[]
   coverUrl: string
+  // The primary category, kept equal to `genres[0]` by whoever writes either.
   genre: string
+  genres: string[]
 }
 
 /**
@@ -146,6 +150,8 @@ export interface ISCNValidationData {
   title?: string
   description?: string
   author?: { name: string }
+  genre?: string
+  genres?: string[]
   contentFingerprints?: Array<{ url: string }>
   coverUrl?: string
 }

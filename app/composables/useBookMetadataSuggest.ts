@@ -1,5 +1,7 @@
 export interface BookMetadataSuggestion {
   genre: string
+  // Best first. Absent from an API that predates multiple categories.
+  genres?: string[]
   keywords: string[]
 }
 

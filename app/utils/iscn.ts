@@ -2,6 +2,7 @@ import type { ISCNRegisterPayload, ISCNTxPayload, ISCNValidationData, ISCNFormDa
 import type { NFTTokenMetadata } from '~/composables/useNFTMinter'
 import { MAX_DESCRIPTION_LENGTH } from '~/constant'
 import { getApiEndpoints } from '~/constant/api'
+import { resolveBookGenres } from '~/utils/bookCategory'
 
 // Per-copy token metadata; shared by the single-publish and bulk-upload
 // mint pipelines, which differ only in where the fields come from.
@@ -60,6 +61,7 @@ export function createEmptyISCNFormData(overrides: Partial<ISCNFormData> = {}): 
     tags: [],
     coverUrl: '',
     genre: '',
+    genres: [],
     ...overrides,
   }
 }
@@ -187,6 +189,10 @@ export function validateISCNForm(
   }
   else if (desc.length > maxDescriptionLength) {
     errors.push(`Description cannot exceed ${maxDescriptionLength} characters`)
+  }
+
+  if (!resolveBookGenres(data).length) {
+    errors.push('Please choose a category')
   }
 
   if (!data.author?.name) {

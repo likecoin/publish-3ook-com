@@ -42,6 +42,7 @@ const CHAIN_FIELD_LABEL_KEYS: Record<string, string> = {
   publicationDate: 'form.publication_date',
   language: 'form.language',
   genre: 'form.genre',
+  genres: 'form.genre',
   license: 'iscn_form.license',
   customLicense: 'iscn_form.license',
   coverUrl: 'form.cover_image',
