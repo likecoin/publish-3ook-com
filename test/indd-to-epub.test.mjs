@@ -96,6 +96,10 @@ test('isCredit tells the names of authors from titles', async () => {
     // Past the title page, what the file says is a title stands.
     const later = await review([['山谷', 1], ['晨光照着山谷。'.repeat(10)], ['攝影：光與影', 1], ['晨光照着山谷。']], isTrusted, [])
     assert.deepEqual(later.ticked, ['山谷', '攝影：光與影'])
+    const short = await review([['山谷', 1], ['晨光照着山谷，牧人趕着羊群走過了村口的木橋。'], ['攝影：光與影', 1], ['晨光照着山谷。']], isTrusted, [])
+    assert.deepEqual(short.ticked, ['山谷', '攝影：光與影'])
+    const praised = await review([['山谷', 1], ['一本好書。'], ['攝影：光與影', 1], ['晨光照着山谷。']], isTrusted, [])
+    assert.deepEqual(praised.ticked, ['山谷'])
   }
 })
 

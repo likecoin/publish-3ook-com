@@ -20,6 +20,8 @@ export function isPdfFileName(name: string): boolean {
 }
 
 const TITLE_MAX_CHARS = 60
+// Words that praise a book on its title page are shorter.
+const SENTENCE_MIN_CHARS = 20
 const LARGER = 1.15
 
 const SENTENCE_END = /[。．！？!?][」』”’"'）)\]】]*$/u
@@ -72,7 +74,10 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
   const said = paragraphs.filter(({ text }) => text.trim())
   const before = new Map(said.map(({ index }, i) => [index, said[i - 1]?.text]))
   // The title page ends where the text begins.
-  const textStart = said.find(({ text }) => Array.from(text.trim()).length > TITLE_MAX_CHARS)?.index ?? Infinity
+  const textStart = said.find(({ text, headingLevel }) => {
+    const { length } = Array.from(text.trim())
+    return length > TITLE_MAX_CHARS || (!headingLevel && length >= SENTENCE_MIN_CHARS && SENTENCE_END.test(text.trim()))
+  })?.index ?? Infinity
   const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
