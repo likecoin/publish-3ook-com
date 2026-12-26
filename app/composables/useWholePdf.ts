@@ -152,7 +152,7 @@ export function useWholePdf() {
       return [...new Set(own.map(({ name }) => name))].flatMap((name) => {
         const all = own.filter(one => one.name === name).map(({ page }) => page)
         const pages = all.filter(page => !blank.value.has(page))
-        return pages.length ? [{ key: `${kind}:${pages}`, kind, pages, name, blanks: all.length - pages.length }] : []
+        return pages.length ? [{ key: `${kind}:${name ?? ''}:${pages}`, kind, pages, name, blanks: all.length - pages.length }] : []
       })
     })
     const missing = files.filter(({ isLeftOut }) => !isLeftOut).flatMap(({ file, pages, range }): PageQuestion[] => {
