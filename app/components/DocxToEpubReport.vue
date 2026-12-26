@@ -51,7 +51,7 @@
           <div>
             <p
               class="font-medium"
-              v-text="item.message"
+              v-text="said(item).message"
             />
             <p
               v-if="positionOf(item)"
@@ -62,7 +62,7 @@
               v-if="item.detail"
               class="mt-1 text-xs break-words whitespace-pre-line"
               :class="FLAGGED_STYLES[level].detail"
-              v-text="item.detail"
+              v-text="said(item).detail"
             />
           </div>
           <UCheckbox
@@ -101,16 +101,16 @@
           >
             <summary
               class="cursor-pointer"
-              v-text="item.message"
+              v-text="said(item).message"
             />
             <p
               class="mt-1 text-xs text-muted break-words whitespace-pre-line"
-              v-text="item.detail"
+              v-text="said(item).detail"
             />
           </details>
           <span
             v-else
-            v-text="item.message"
+            v-text="said(item).message"
           />
         </li>
       </ul>
@@ -124,7 +124,12 @@ import { confirmItems, flaggedLevels, groupByCode, groupReport, itemKey, paragra
 
 const { t: $t } = useI18n()
 
-const { report, paragraphs = [] } = defineProps<{ report: ReportItem[], paragraphs?: ParaInfo[] }>()
+const { report, paragraphs = [], wording } = defineProps<{
+  report: ReportItem[]
+  paragraphs?: ParaInfo[]
+  /** Puts an item in the language of the page. Ticks go by the item as the converter gave it. */
+  wording?: (item: ReportItem) => ReportItem
+}>()
 const confirmed = defineModel<Set<string>>('confirmed', { required: true })
 
 const LEVELS = ['red', 'yellow', 'green'] as const
@@ -149,6 +154,9 @@ const byCode = computed(() => ({
   red: groupByCode(groups.value.red),
   yellow: groupByCode(groups.value.yellow),
 }))
+
+const worded = computed(() => new Map(report.map(item => [item, wording?.(item) ?? item])))
+const said = (item: ReportItem) => worded.value.get(item) ?? item
 
 function positionOf(item: ReportItem) {
   const opening = item.paragraph === undefined ? '' : paragraphOpening(paragraphs, item.paragraph)
