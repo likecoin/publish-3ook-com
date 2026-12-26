@@ -70,6 +70,7 @@
               :key="field.key"
               :label="$t(field.label)"
               :error="errors[field.key] || undefined"
+              :help="field.help"
               :ui="{ error: 'whitespace-pre-line break-words' }"
               required
             >
@@ -408,10 +409,11 @@ import type { ReportItem } from '@likecoin/docx-to-epub'
 import { InddPdfError } from '~/composables/useInddToEpub'
 import type { InddFailure as Failure } from '~/composables/useInddFailure'
 import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
-import { INDD_ACCEPT_ATTRIBUTE, PDF_FILE_MISSING, isInddFileName } from '~/utils/indd-convert'
+import { PDF_FILE_MISSING } from '~/utils/indd-convert'
+import { withoutDoubles } from '~/utils/idmlFile'
 import { nameItemPages } from '~/utils/inddFiles'
 import { inEnglish } from '~/utils/inddReportEnglish'
-import { INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isPdfFileName } from '~/utils/inddToEpub'
+import { BOOK_ACCEPT, INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isBookFileName, isPdfFileName } from '~/utils/inddToEpub'
 
 type Step = 1 | 2 | 3 | 4
 type UploadKey = 'indd' | 'pdf' | 'cover'
@@ -461,17 +463,19 @@ function goToStep(index: string | number | undefined) {
 }
 
 const errors = reactive<Record<UploadKey, string>>({ indd: '', pdf: '', cover: '' })
+/** Which of an INDD and an IDML of the same name is used. */
+const insteadNotice = ref('')
 const uploads = computed(() => [
-  { key: 'indd' as const, file: indds.value, accept: INDD_ACCEPT_ATTRIBUTE, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.indd_label', drop: 'indd_to_epub.indd_drop', hint: 'indd_to_epub.indd_hint' },
+  { key: 'indd' as const, file: indds.value, accept: BOOK_ACCEPT, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.indd_label', drop: 'indd_to_epub.indd_drop', hint: 'indd_to_epub.indd_hint', help: insteadNotice.value || $t('indd_to_epub.idml_hint') },
   { key: 'pdf' as const, file: pdfs.value, accept: PDF_ACCEPT, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.pdf_label', drop: 'indd_to_epub.pdf_drop', hint: 'indd_to_epub.pdf_hint' },
   { key: 'cover' as const, file: cover.value, accept: COVER_ACCEPT, icon: 'i-heroicons-photo', label: 'docx_to_epub.cover_label', drop: 'docx_to_epub.cover_drop', hint: 'docx_to_epub.cover_hint' },
 ])
 const isAccepted = {
-  indd: (file: File) => isInddFileName(file.name),
+  indd: (file: File) => isBookFileName(file.name),
   pdf: (file: File) => isPdfFileName(file.name),
   cover: (file: File) => !!coverMediaType(file),
 }
-const REJECTED_KEYS = { indd: 'indd_to_idml.error_not_indd', pdf: 'indd_to_epub.pdf_rejected', cover: 'docx_to_epub.cover_rejected' } as const
+const REJECTED_KEYS = { indd: 'indd_to_epub.indd_rejected', pdf: 'indd_to_epub.pdf_rejected', cover: 'docx_to_epub.cover_rejected' } as const
 
 // The dropzone ignores `accept`, so other files dropped on it are refused here.
 function selectFile(key: UploadKey, value: File | File[] | null | undefined) {
@@ -485,13 +489,16 @@ function selectFile(key: UploadKey, value: File | File[] | null | undefined) {
   const chosen = (value ?? []) as File[]
   const accepted = chosen.filter(isAccepted[key])
   // Files are told of by their names alone.
-  const kept = accepted.filter((file, i) => accepted.findIndex(({ name }) => name === file.name) === i)
-  const twice = accepted.filter(file => !kept.includes(file)).map(({ name }) => name)
+  const named = accepted.filter((file, i) => accepted.findIndex(({ name }) => name === file.name) === i)
+  const twice = accepted.filter(file => !named.includes(file)).map(({ name }) => name)
+  const model = key === 'indd' ? indds : pdfs
+  const { files: kept, instead } = key === 'indd' ? withoutDoubles(named, indds.value) : { files: named, instead: [] }
+  const separator = $t('docx_to_epub.list_separator')
   errors[key] = [
     accepted.length < chosen.length && $t(REJECTED_KEYS[key]),
-    twice.length && $t('indd_to_epub.files_twice', { names: [...new Set(twice)].join($t('docx_to_epub.list_separator')) }),
+    twice.length && $t('indd_to_epub.files_twice', { names: [...new Set(twice)].join(separator) }),
   ].filter(Boolean).join('\n')
-  const model = key === 'indd' ? indds : pdfs
+  if (key === 'indd') { insteadNotice.value = instead.length ? $t('indd_to_epub.files_instead', { names: instead.join(separator) }) : '' }
   // A file refused changes nothing of those already there.
   if (kept.length !== model.value.length || kept.some((file, i) => file !== model.value[i])) { model.value = kept }
 }

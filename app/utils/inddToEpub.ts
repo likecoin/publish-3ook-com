@@ -3,8 +3,14 @@ import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
 import { getApiErrorCode } from './apiError.ts'
+import { isIdmlFileName } from './idmlFile.ts'
+import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from './indd-convert.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
+
+/** What a book is taken from: an INDD, or an IDML where that cannot be read. */
+export const BOOK_ACCEPT = `${INDD_ACCEPT_ATTRIBUTE},.idml`
+export const isBookFileName = (name: string) => isInddFileName(name) || isIdmlFileName(name)
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
