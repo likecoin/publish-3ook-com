@@ -1,10 +1,10 @@
 export type EbookType = 'pdf' | 'epub'
 
 const PDF_MAGIC = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D])
-const ZIP_LOCAL_HEADER = new Uint8Array([0x50, 0x4B, 0x03, 0x04])
+export const ZIP_LOCAL_HEADER = new Uint8Array([0x50, 0x4B, 0x03, 0x04])
 const EPUB_MIMETYPE = 'application/epub+zip'
 
-function startsWith(bytes: Uint8Array, prefix: Uint8Array): boolean {
+export function startsWith(bytes: Uint8Array, prefix: Uint8Array): boolean {
   if (bytes.length < prefix.length) { return false }
   for (let i = 0; i < prefix.length; i++) {
     if (bytes[i] !== prefix[i]) { return false }
