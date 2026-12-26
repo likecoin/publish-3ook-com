@@ -131,6 +131,12 @@ export function useSiteMenuItems() {
             to: localeRoute({ name: 'docx-to-epub' }),
             exact: true,
           },
+          {
+            label: $t('menu.indd_to_epub'),
+            icon: 'i-heroicons-book-open',
+            to: localeRoute({ name: 'indd-to-epub' }),
+            exact: true,
+          },
         ],
       },
       {

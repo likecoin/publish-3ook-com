@@ -109,10 +109,10 @@
                 @click="removeItem(item.id)"
               />
             </div>
-            <p
-              v-if="item.errorReason"
-              class="text-sm text-error"
-              v-text="$t(`indd_to_idml.error_${item.errorReason}`)"
+            <InddFailure
+              v-if="item.failure"
+              :failure="item.failure"
+              can-use-idml
             />
             <ul
               v-if="item.warningGroups.length"
