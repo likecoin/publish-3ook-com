@@ -35,6 +35,17 @@ test('failures are told apart by what the user can do', () => {
   indesign1.set(new TextEncoder().encode('DOCUMENT'), 0x5C)
   assert.equal(failureReason(indesign1), 'unsupported')
   assert.equal(failureReason(new Uint8Array()), 'incomplete')
+  // A new format fails like damage, so what saved the file tells them apart.
+  const savedBy = (version, isLittleEndian = true) => {
+    const bytes = new Uint8Array(40)
+    bytes.set(signature)
+    bytes[24] = isLittleEndian ? 1 : 2
+    new DataView(bytes.buffer).setUint32(29, version, isLittleEndian)
+    return failureReason(bytes)
+  }
+  assert.equal(savedBy(21), 'incomplete')
+  assert.equal(savedBy(22), 'newer')
+  assert.equal(savedBy(22, false), 'newer')
   assert.equal(getInddErrorReason('unreachable', new Uint8Array(signature)), 'other')
   assert.equal(getInddErrorReason('The file could not be read'), 'other')
 })

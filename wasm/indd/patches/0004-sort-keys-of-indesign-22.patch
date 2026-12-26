@@ -1,0 +1,123 @@
+diff --git a/src/object.rs b/src/object.rs
+index ffb5e3e..93c9630 100644
+--- a/src/object.rs
++++ b/src/object.rs
+@@ -14,6 +14,8 @@ use crate::{ByteOrder, Error, Header, Version};
+ pub struct Encoding {
+     big_endian: bool,
+     string_tag: u8,
++    /// Whether a list may have sort keys after it ([`Cursor::u32_list`]).
++    has_sort_keys: bool,
+ }
+ 
+ impl Default for Encoding {
+@@ -22,6 +24,7 @@ impl Default for Encoding {
+         Encoding {
+             big_endian: false,
+             string_tag: 2,
++            has_sort_keys: false,
+         }
+     }
+ }
+@@ -52,6 +55,7 @@ impl Encoding {
+         Encoding {
+             big_endian: order == ByteOrder::Big,
+             string_tag: if version.major <= 2 { 1 } else { 2 },
++            has_sort_keys: version.major >= 22,
+         }
+     }
+ 
+@@ -249,7 +253,8 @@ impl<'a> Cursor<'a> {
+         Ok(self.enc.f64_from(self.array()?))
+     }
+ 
+-    /// A u32 count followed by that many u32 values.
++    /// A u32 count followed by that many u32 values, and in some documents
++    /// of InDesign 22 by a sort key for each, which is skipped.
+     pub fn u32_list(&mut self) -> Result<Vec<u32>, Error> {
+         let n = self.u32()? as usize;
+         if n > self.remaining() / 4 {
+@@ -258,7 +263,29 @@ impl<'a> Cursor<'a> {
+                 self.pos
+             )));
+         }
+-        (0..n).map(|_| self.u32()).collect()
++        let list = (0..n).map(|_| self.u32()).collect();
++        if self.enc.has_sort_keys {
++            self.skip_sort_keys(n);
++        }
++        list
++    }
++
++    /// Skips `n` sort keys, such as `V/` and `W/`, if that is what comes
++    /// next: each a u16 length and as many printable ASCII characters. In
++    /// little-endian files a count or UID that reads as one would be over
++    /// 2 million.
++    fn skip_sort_keys(&mut self, n: usize) {
++        let mut ahead = self.clone();
++        let are_keys = (0..n).all(|_| {
++            let Ok(len) = ahead.u16() else { return false };
++            len > 0
++                && ahead
++                    .bytes(len as usize)
++                    .is_ok_and(|key| key.iter().all(u8::is_ascii_graphic))
++        });
++        if are_keys {
++            *self = ahead;
++        }
+     }
+ 
+     /// Text made of `chars` UTF-16 code units, stored as segments. Each
+@@ -413,6 +440,52 @@ mod tests {
+         assert_eq!(le.cursor(&data).string().unwrap(), "Regular");
+     }
+ 
++    #[test]
++    fn skips_the_sort_keys_after_a_list() {
++        for order in [ByteOrder::Little, ByteOrder::Big] {
++            let enc = Encoding::new(
++                order,
++                Version {
++                    major: 22,
++                    minor: 0,
++                },
++            );
++            let list = |uids: &[u32], keys: &[&str]| -> Vec<u8> {
++                let mut d = enc.u32_bytes(uids.len() as u32).to_vec();
++                d.extend(uids.iter().flat_map(|&u| enc.u32_bytes(u)));
++                for key in keys {
++                    d.extend(enc.u16_bytes(key.len() as u16));
++                    d.extend(key.bytes());
++                }
++                d
++            };
++            // Keys may differ in length, and an empty list has none.
++            let mut d = list(&[7, 8, 9], &["V/", "W", "W+b-"]);
++            d.extend(list(&[], &[]));
++            d.extend(list(&[4], &["V/"]));
++            d.extend(list(&[5, 6], &[]));
++            d.extend(list(&[3], &[]));
++            let mut c = enc.cursor(&d);
++            let lists: Vec<_> = (0..5).map(|_| c.u32_list().unwrap()).collect();
++            let want: [&[u32]; 5] = [&[7, 8, 9], &[], &[4], &[5, 6], &[3]];
++            assert_eq!(lists, want);
++            assert_eq!(c.remaining(), 0);
++
++            // Files of earlier versions have no such keys.
++            let earlier = Encoding::new(
++                order,
++                Version {
++                    major: 21,
++                    minor: 0,
++                },
++            );
++            let mut c = earlier.cursor(&d);
++            c.u32_list().unwrap();
++            // All but the first list, of a count and three UIDs.
++            assert_eq!(c.remaining(), d.len() - 4 * (1 + 3));
++        }
++    }
++
+     #[test]
+     fn decodes_version_2_string() {
+         let le = Encoding::new(ByteOrder::Little, Version { major: 2, minor: 0 });
