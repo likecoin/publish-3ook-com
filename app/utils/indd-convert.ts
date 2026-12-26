@@ -26,7 +26,10 @@ export function dedupeFileNames(names: string[]): string[] {
   })
 }
 
-export type InddErrorReason = 'not_indd' | 'unsupported' | 'newer' | 'incomplete' | 'memory' | 'other'
+export type InddErrorReason = 'not_indd' | 'unsupported' | 'newer' | 'incomplete' | 'memory' | 'unloaded' | 'other'
+
+/** What reading the PDF fails with where a file that pdf.js needs could not be loaded. */
+export const PDF_FILE_MISSING = 'a file needed to read the PDF could not be loaded'
 
 const INDD_SIGNATURE = [
   0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5,
@@ -76,6 +79,7 @@ export function getInddErrorReason(message: string, bytes?: Uint8Array): InddErr
   // InDesign 1.x files have no signature, but the converter knows them.
   if (message.startsWith('not supported yet')) return 'unsupported'
   if (isMemoryError(message)) return 'memory'
+  if (message === PDF_FILE_MISSING) return 'unloaded'
   if (bytes && !isIndd(bytes)) return 'not_indd'
   // A format we cannot read yet looks the same to the converter as damage, or makes it stop.
   const version = bytes ? getInddVersion(bytes) : null

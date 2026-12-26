@@ -7,7 +7,7 @@ import type { InddStep } from '~/utils/inddFailure'
 import { InddConversionError, runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
-import { getPdfDocument, pdfSource } from '~/utils/pdf'
+import { getPdfDocument, isPdfIncomplete, pdfSource } from '~/utils/pdf'
 
 /** Why the PDF could not be read, for the page to say beside it. */
 export class InddPdfError extends Error {
@@ -36,7 +36,7 @@ export function useInddToEpub() {
   let inddStep: InddStep = 'convert'
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
-  const pictures = usePictureJudging(progress)
+  const pictures = usePictureJudging(progress, wholePdf)
 
   let pdfDocument: PDFDocumentProxy | null = null
   const controller = new AbortController()
@@ -95,9 +95,24 @@ export function useInddToEpub() {
       const { pdfTrims } = await import('@likecoin/docx-to-epub/idml')
       // First, as pdf.js takes the data away.
       const trims = await pdfTrims(new Uint8Array(data))
-      return { document: await getPdfDocument(data, { hasPrintColours: true, isLayered: true }), trims }
+      return { document: await getPdfDocument(data, { hasPrintColours: true, isLayered: true, isWatched: true }), trims }
     }
     catch (error) { throw isPdfRefused(error) ? new InddPdfError(pdfFailure(error)) : error }
+  }
+
+  /** The PDF, opened anew where a file for it was missing, as pdf.js does not ask for one twice. */
+  async function wholePdf() {
+    const [source, file] = [pdfDocument, pdf.value]
+    if (!source || !file || !isPdfIncomplete(source)) { return source }
+    const { document } = await openPdf(file)
+    // Closed or replaced meanwhile.
+    if (pdfDocument !== source) {
+      document.destroy()
+      return null
+    }
+    closePdf()
+    pdfDocument = document
+    return document
   }
 
   async function runRead() {
@@ -136,7 +151,7 @@ export function useInddToEpub() {
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))
-        await pictures.reset(read, document)
+        await pictures.reset(read)
         if (!isCurrent()) { return }
         book.value = read
       })
@@ -152,8 +167,7 @@ export function useInddToEpub() {
 
   async function runBuild() {
     const read = book.value
-    const source = pdfDocument
-    if (!read || !source) { return }
+    if (!read || !pdfDocument) { return }
     const isCurrent = buildGeneration.start()
     inddStep = 'build'
     const coverFile = cover.value
@@ -162,8 +176,9 @@ export function useInddToEpub() {
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
       const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
+      const source = await wholePdf()
       // The PDF may have been closed meanwhile.
-      if (!isCurrent()) { return null }
+      if (!source || !isCurrent()) { return null }
       return buildIdml({
         book: read,
         pdf: pdfSource([source]),

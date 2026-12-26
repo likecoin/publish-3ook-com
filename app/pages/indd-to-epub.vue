@@ -383,7 +383,7 @@
 import { InddPdfError } from '~/composables/useInddToEpub'
 import type { InddFailure as Failure } from '~/composables/useInddFailure'
 import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
-import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from '~/utils/indd-convert'
+import { INDD_ACCEPT_ATTRIBUTE, PDF_FILE_MISSING, isInddFileName } from '~/utils/indd-convert'
 import { inEnglish } from '~/utils/inddReportEnglish'
 import { INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isPdfFileName } from '~/utils/inddToEpub'
 
@@ -505,8 +505,12 @@ async function askAi(options: Parameters<typeof headings.runAi>[0]) {
 
 async function judgePictures() {
   if (isBusy.value) { return }
+  failure.value = null
   try { await pictures.run() }
-  catch (error) { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
+  catch (error) {
+    if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
+    else { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
+  }
 }
 
 async function applyChoices() {

@@ -603,6 +603,8 @@
   "indd_failure.recorded": "我們已收到錯誤記錄，當中沒有書名、檔名或書的內容。",
   "indd_failure.recording": "正在傳送錯誤記錄…",
   "indd_failure.support_message": "你好，我在轉換 InDesign 檔時遇到問題，錯誤編號：{id}",
+  "indd_failure.unloaded": "請檢查網絡後再試。如仍失敗，請重新整理頁面，或聯絡我們。",
+  "indd_failure.unloaded_title": "讀取 PDF 所需的資料載入不到",
   "indd_failure.unsupported": "請用較新的 InDesign 開啟，另存新檔後再試。",
   "indd_failure.unsupported_title": "這個 InDesign 檔的版本太舊",
   "indd_to_epub.ai_fallback": "現時沿用程式按目次和格式找到的章名。",
