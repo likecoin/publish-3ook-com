@@ -1,12 +1,14 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
-import type { IdmlBook, IdmlBuildResult } from '@likecoin/docx-to-epub/idml'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { BookFile, IdmlBook, IdmlBuildResult } from '@likecoin/docx-to-epub/idml'
+import type { OpenedPdf, ReadIndd } from '~/composables/useInddFiles'
 import type { InddWarningGroup } from '~/utils/indd-convert'
 import { groupInddWarnings } from '~/utils/indd-convert'
 import type { InddStep } from '~/utils/inddFailure'
 import { InddConversionError, runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
+import type { PagesOfFiles } from '~/utils/inddFiles'
+import { nameItemPages, stemOf } from '~/utils/inddFiles'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
 /** Why the PDF could not be read, for the page to say beside it. */
@@ -20,8 +22,8 @@ export function useInddToEpub() {
   const { t: $t } = useI18n()
 
   const step = ref<1 | 2 | 3 | 4>(1)
-  const indd = shallowRef<File | null>(null)
-  const pdf = shallowRef<File | null>(null)
+  const indds = shallowRef<File[]>([])
+  const pdfs = shallowRef<File[]>([])
   const cover = shallowRef<File | null>(null)
   const meta = ref<BookMeta>({ title: '', author: '', lang: 'zh-TW' })
   const book = shallowRef<IdmlBook | null>(null)
@@ -34,34 +36,43 @@ export function useInddToEpub() {
   const progress = ref('')
   /** What the last run was at, to tell where it failed. */
   let inddStep: InddStep = 'convert'
+  /** The file it was at, for a book in several. */
+  const fileInHand = shallowRef<File | null>(null)
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
   const pictures = usePictureJudging(progress)
 
-  let pdfDocument: PDFDocumentProxy | null = null
+  const files = useInddFiles({ readIndd, openPdf })
+  /** One of each is read as it is; more are looked over first. */
+  const isInFiles = computed(() => indds.value.length > 1 || pdfs.value.length > 1)
+  /** The PDFs that the book was read with. */
+  let opened: OpenedPdf[] = []
+  /** Where each page of the PDFs is printed, empty for a book in one file. */
+  const places = shallowRef<PagesOfFiles>(new Map())
   const controller = new AbortController()
   const readGeneration = createGeneration()
   const buildGeneration = createGeneration()
 
-  function closePdf() {
-    pdfDocument?.destroy()
-    pdfDocument = null
-  }
   onScopeDispose(() => {
     readGeneration.bump()
     buildGeneration.bump()
     controller.abort()
-    closePdf()
   })
 
-  watch([indd, pdf], () => {
+  function dropBook() {
     readGeneration.bump()
-    closePdf()
+    opened = []
+    places.value = new Map()
     book.value = null
     warnings.value = []
     headings.reset()
     pictures.reset()
+  }
+  watch([indds, pdfs], () => {
+    files.keep([...indds.value, ...pdfs.value])
+    dropBook()
   }, { flush: 'sync' })
+  watch(files.plan, dropBook, { flush: 'sync' })
   // Anything the build reads makes the last EPUB stale; entering step ③ builds it again.
   const dropResult = () => {
     buildGeneration.bump()
@@ -82,14 +93,19 @@ export function useInddToEpub() {
     finally { progress.value = '' }
   }
 
-  async function convertIndd(file: File) {
+  async function readIndd(file: File): Promise<ReadIndd> {
+    inddStep = 'convert'
+    fileInHand.value = file
     const createWorker = () => new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
     const response = await runInddConversion(createWorker, file, controller.signal)
     if (!response.ok) { throw new InddConversionError(response) }
-    return response
+    noteUntested(file)
+    return { idml: new Uint8Array(await response.idml.arrayBuffer()), warnings: response.warnings }
   }
 
-  async function openPdf(file: File) {
+  async function openPdf(file: File): Promise<OpenedPdf> {
+    inddStep = 'pdf'
+    fileInHand.value = file
     try {
       const data = await file.arrayBuffer()
       const { pdfTrims } = await import('@likecoin/docx-to-epub/idml')
@@ -100,50 +116,65 @@ export function useInddToEpub() {
     catch (error) { throw isPdfRefused(error) ? new InddPdfError(pdfFailure(error)) : error }
   }
 
-  async function runRead() {
-    const [inddFile, pdfFile] = [indd.value, pdf.value]
-    if (!inddFile || !pdfFile) { return }
+  /** Looks over the files of a book in several, for whoever makes it to see their order and pairs. */
+  async function runCheck() {
     const isCurrent = readGeneration.start()
-    inddStep = 'convert'
+    try {
+      await withProgress($t('indd_to_epub.progress_convert'), () => files.check(indds.value, pdfs.value, {
+        isCurrent,
+        onStep: (kind, { name }, current, total) => { progress.value = $t(`indd_to_epub.files_progress_${kind}`, { name, current, total }) },
+      }))
+    }
+    catch (error) { if (isCurrent()) { throw error } }
+  }
+
+  async function runRead() {
+    const entries = isInFiles.value ? files.rows.value.filter(({ isLeftOut }) => !isLeftOut) : []
+    const pairs = isInFiles.value ? entries.map(({ indd, pdfFile }) => ({ indd, pdf: pdfFile })) : [{ indd: indds.value[0], pdf: pdfs.value[0] }]
+    if (!pairs.length || pairs.some(({ indd, pdf }) => !indd || !pdf)) { return }
+    const isCurrent = readGeneration.start()
     try {
       await withProgress($t('indd_to_epub.progress_convert'), async () => {
-        const converted = await convertIndd(inddFile)
-        noteUntested(inddFile)
-        if (!isCurrent()) { return }
-        inddStep = 'pdf'
-        const { document, trims } = await openPdf(pdfFile)
-        if (!isCurrent()) {
-          document.destroy()
-          return
+        const converted: ReadIndd[] = []
+        const sources: OpenedPdf[] = []
+        for (const { indd } of pairs) {
+          converted.push(await files.indd(indd!))
+          if (!isCurrent()) { return }
         }
-        // Held from here on, so that whatever outdates this run closes it, which ends the reading.
-        closePdf()
-        pdfDocument = document
+        for (const { pdf } of pairs) {
+          sources.push(await files.pdf(pdf!))
+          if (!isCurrent()) { return }
+        }
         inddStep = 'read'
-        const { hasChapterSequence, imprintOf, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
+        fileInHand.value = null
+        opened = sources
+        const { hasChapterSequence, imprintOf, joinIdml, pagesOfFiles, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
+        const own = entries.length > 1 ? entries.map(({ name, pdfPages, likeness }): BookFile => ({ name: stemOf(name), pages: pdfPages, likeness })) : []
+        const idml = await joinIdml(converted.map(one => one.idml))
         if (!isCurrent()) { return }
-        const total = document.numPages
+        const total = sources.reduce((sum, { document }) => sum + document.numPages, 0)
         const read = await readIdml({
-          idml: new Uint8Array(await converted.idml.arrayBuffer()),
-          pdf: pdfSource([document], trims),
+          idml,
+          files: own,
+          pdf: pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims)),
           onPage: (current) => {
             if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total }) }
           },
         })
         if (!isCurrent()) { return }
         if (read.print.every(({ letters }) => !letters)) { throw new InddPdfError('scan') }
-        warnings.value = groupInddWarnings(converted.warnings)
+        warnings.value = groupInddWarnings(converted.flatMap(one => one.warnings))
+        places.value = own.length ? pagesOfFiles(read) : new Map()
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))
-        await pictures.reset(read, document)
+        await pictures.reset(read, pdfSource(sources.map(({ document }) => document)))
         if (!isCurrent()) { return }
         book.value = read
       })
     }
     catch (error) {
       if (!isCurrent()) { return }
-      closePdf()
       throw error
     }
     // Where the list of contents told no title, the text goes to AI only when asked for, as the page promises.
@@ -152,10 +183,11 @@ export function useInddToEpub() {
 
   async function runBuild() {
     const read = book.value
-    const source = pdfDocument
-    if (!read || !source) { return }
+    const documents = opened.map(({ document }) => document)
+    if (!read || !documents.length) { return }
     const isCurrent = buildGeneration.start()
     inddStep = 'build'
+    fileInHand.value = null
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
@@ -166,7 +198,7 @@ export function useInddToEpub() {
       if (!isCurrent()) { return null }
       return buildIdml({
         book: read,
-        pdf: pdfSource([source]),
+        pdf: pdfSource(documents),
         cover: coverData && mediaType ? { data: coverData, mediaType } : undefined,
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
@@ -189,7 +221,8 @@ export function useInddToEpub() {
   }
 
   function reportFailure(error: unknown) {
-    return report(error, { step: inddStep, indd: indd.value, pdf: pdf.value })
+    const known = [indds.value, pdfs.value].map(all => all.find(file => file === fileInHand.value) ?? (all.length === 1 ? all[0]! : null))
+    return report(error, { step: inddStep, indd: known[0], pdf: known[1] })
   }
 
   const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))
@@ -217,13 +250,13 @@ export function useInddToEpub() {
   async function downloadReport() {
     if (!result.value) { return }
     const { report, counts } = result.value
-    const blob = new Blob([JSON.stringify({ counts, report }, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify({ counts, report: report.map(item => nameItemPages(item, places.value)) }, null, 2)], { type: 'application/json' })
     const { saveAs } = await import('file-saver')
     saveAs(blob, `${baseName.value}-report.json`)
   }
 
   return {
-    step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
-    runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
+    runCheck, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }
