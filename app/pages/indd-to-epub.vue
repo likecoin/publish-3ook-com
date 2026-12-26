@@ -105,6 +105,27 @@
                 class="w-full"
               />
             </UFormField>
+            <UFormField
+              :label="$t('indd_to_epub.isbn_label')"
+              :help="$t('indd_to_epub.isbn_hint')"
+            >
+              <UInput
+                v-model="meta.isbn"
+                :disabled="isBusy"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              :label="$t('indd_to_epub.date_label')"
+              :help="$t('indd_to_epub.date_hint')"
+            >
+              <UInput
+                v-model="meta.date"
+                type="date"
+                :disabled="isBusy"
+                class="w-full"
+              />
+            </UFormField>
           </div>
 
           <UCollapsible>
@@ -117,7 +138,7 @@
               {{ $t('docx_to_epub.optional_meta') }}
               <span
                 class="text-xs text-muted font-normal"
-                v-text="$t('docx_to_epub.optional_meta_hint')"
+                v-text="$t('indd_to_epub.optional_meta_hint')"
               />
             </UButton>
             <template #content>
@@ -134,13 +155,6 @@
                     v-model="meta.lang"
                     :disabled="isBusy"
                     :items="LANGUAGE_ITEMS"
-                    class="w-full"
-                  />
-                </UFormField>
-                <UFormField label="ISBN">
-                  <UInput
-                    v-model="meta.isbn"
-                    :disabled="isBusy"
                     class="w-full"
                   />
                 </UFormField>
@@ -234,6 +248,7 @@
               v-model:confirmed="confirmed"
               :report="result.report"
               :paragraphs="book?.infos"
+              :wording="locale === 'en' ? inEnglish : undefined"
             />
             <DocxToEpubOutline :entries="result.contents" />
           </div>
@@ -362,12 +377,13 @@
 import { InddFileError } from '~/composables/useInddToEpub'
 import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
 import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from '~/utils/indd-convert'
+import { inEnglish } from '~/utils/inddReportEnglish'
 import { INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isPdfFileName } from '~/utils/inddToEpub'
 
 type Step = 1 | 2 | 3 | 4
 type UploadKey = 'indd' | 'pdf' | 'cover'
 
-const { t: $t } = useI18n()
+const { t: $t, locale } = useI18n()
 const localeRoute = useLocaleRoute()
 const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
