@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { getInddErrorReason } from '../app/utils/indd-convert.ts'
+import { knownMessage } from '../app/utils/inddMessages.ts'
 import { initSync, convert } from '../app/wasm/indd/indd_wasm.js'
 
 const WASM_FILE = path.join(fileURLToPath(import.meta.url), '../../app/wasm/indd/indd_wasm_bg.wasm')
@@ -20,6 +21,8 @@ function failureReason(bytes) {
     convert(bytes, 'x.indd')
   }
   catch (error) {
+    // A sentence that is not known would be left out of the records.
+    assert.ok(knownMessage(error.message), error.message)
     return getInddErrorReason(error.message, bytes)
   }
   return 'converted'

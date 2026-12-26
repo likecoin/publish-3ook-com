@@ -1,3 +1,4 @@
+import { knownMessage } from './inddMessages.ts'
 import type { InddErrorReason } from './indd-convert'
 
 export type InddStep = 'convert' | 'pdf' | 'read' | 'build'
@@ -19,8 +20,7 @@ export interface InddReportInput {
   epubPackage: string
   site: string
   userAgent: string
-  /** What went wrong, without what may come from the book. */
-  problem?: { name: string, message: string }
+  problem?: ReturnType<typeof describeProblem>
 }
 
 // Without letters and digits that look alike, as people read these out.
@@ -30,22 +30,20 @@ export function createErrorId(random: Uint8Array = crypto.getRandomValues(new Ui
   return `INDD-${Array.from(random, byte => ID_CHARS[byte % ID_CHARS.length]).join('')}`
 }
 
-const MESSAGE_MAX_CHARS = 300
+export interface InddProblem { name: string, message: string, stack?: string }
 
-/**
- * An error's message without what may come from the book: the `names` given, all that is quoted,
- * and all that is not ASCII.
- */
-export function scrubMessage(message: string, names: string[] = []): string {
-  let text = message
-  for (const name of names.map(one => one.trim()).filter(({ length }) => length > 2).sort((a, b) => b.length - a.length)) {
-    text = text.replaceAll(name, '…')
+const MESSAGE_LEFT_OUT = '(message left out, as its sentence is not a known one)'
+
+/** What is told of an error: its message only where the sentence is known, as another may quote the book. */
+export function describeProblem({ name, message, stack = '' }: InddProblem) {
+  const known = knownMessage(message)
+  return {
+    name: /^\w{1,40}$/.test(name) ? name : 'Error',
+    message: known?.text ?? MESSAGE_LEFT_OUT,
+    sentence: known?.sentence,
+    // A stack begins with the message.
+    stack: stack.replace(message, () => ''),
   }
-  return text
-    // Up to the last quote mark, as what is quoted may hold others.
-    .replace(/(["'`]).*\1/gs, '…')
-    .replace(/[^\x20-\x7E]+/g, '…')
-    .slice(0, MESSAGE_MAX_CHARS)
 }
 
 function levelOf(reason?: InddErrorReason): 'info' | 'warning' | 'error' {
@@ -59,8 +57,8 @@ export function describeInddRun(id: string, input: InddReportInput) {
   const inddVersion = version ? `${version.major}.${version.minor}` : 'unknown'
   return {
     level: levelOf(reason),
-    // What has no reason of its own is told apart by its message, whose numbers differ from book to book.
-    fingerprint: ['indd', step, reason ?? 'untested-version', inddVersion, ...(reason === 'other' && problem ? [problem.name, problem.message.replace(/\d+/g, '#')] : [])],
+    // What has no reason of its own is told apart by its sentence, or by where it happened, as Sentry does by default.
+    fingerprint: ['indd', step, reason ?? 'untested-version', inddVersion, ...(reason === 'other' && problem ? [problem.name, problem.sentence ?? '{{ default }}'] : [])],
     tags: {
       'error_id': id,
       'indd.page': page,

@@ -189,13 +189,7 @@ export function useInddToEpub() {
   }
 
   function reportFailure(error: unknown) {
-    const { title, author, publisher, isbn, description } = meta.value
-    return report(error, {
-      step: inddStep,
-      indd: indd.value,
-      pdf: pdf.value,
-      names: [title, author, publisher, isbn, description].filter(text => text !== undefined),
-    })
+    return report(error, { step: inddStep, indd: indd.value, pdf: pdf.value })
   }
 
   const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))

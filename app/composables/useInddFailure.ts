@@ -4,7 +4,7 @@ import type { InddErrorReason } from '~/utils/indd-convert'
 import { getInddErrorReason, isUntestedVersion, readInddVersion } from '~/utils/indd-convert'
 import { InddConversionError } from '~/utils/indd-worker-run'
 import type { InddReportInput, InddStep } from '~/utils/inddFailure'
-import { createErrorId, describeInddRun, isEventAlone, onlyListed, scrubMessage } from '~/utils/inddFailure'
+import { createErrorId, describeInddRun, describeProblem, isEventAlone, onlyListed } from '~/utils/inddFailure'
 
 export interface InddFailure {
   id: string
@@ -20,17 +20,6 @@ interface InddRun {
   step: InddStep
   indd?: File | null
   pdf?: File | null
-  /** What the user typed of the book, to be kept out of the record. */
-  names?: string[]
-}
-
-interface InddProblem { name: string, message: string, stack?: string }
-
-/** What is safe to send and to show of an error: what the user typed and the names of the files are taken out. */
-function safeProblem(error: unknown, { indd, pdf, names = [] }: InddRun): InddProblem {
-  const { name, message, stack } = error instanceof Error ? error : { name: 'Error', message: String(error), stack: undefined }
-  const fileNames = [indd, pdf].flatMap(file => file ? [file.name, file.name.replace(/\.[^.]+$/, '')] : [])
-  return { name, message: scrubMessage(message, [...fileNames, ...names]), stack }
 }
 
 const SEND_TIMEOUT_MS = 5000
@@ -66,7 +55,7 @@ async function send(own: ReturnType<typeof describeInddRun>, content: { message:
 export function useInddFailure(page: InddReportInput['page']) {
   const { app } = useRuntimeConfig()
 
-  async function record(id: string, run: InddRun, reason?: InddErrorReason, problem?: InddProblem) {
+  async function record(id: string, run: InddRun, reason?: InddErrorReason, problem?: ReturnType<typeof describeProblem>) {
     const { step, indd, pdf } = run
     const version = indd ? await readInddVersion(indd) : null
     const own = describeInddRun(id, {
@@ -82,7 +71,8 @@ export function useInddFailure(page: InddReportInput['page']) {
         values: [{
           type: problem.name,
           value: problem.message,
-          stacktrace: { frames: defaultStackParser(problem.stack ?? '') },
+          // Only what this site runs, so that no line of anything else is taken for a place in the code.
+          stacktrace: { frames: defaultStackParser(problem.stack).filter(({ filename }) => filename?.startsWith(window.location.origin)) },
         }],
       },
     })
@@ -90,8 +80,9 @@ export function useInddFailure(page: InddReportInput['page']) {
 
   /** Records a failure and tells what to show of it, at once; `isRecorded` follows. */
   function report(error: unknown, run: InddRun): InddFailure {
-    const problem = safeProblem(error, run)
-    const reason = error instanceof InddConversionError ? error.reason : getInddErrorReason(problem.message)
+    const thrown = error instanceof Error ? error : new Error(String(error))
+    const problem = describeProblem(thrown)
+    const reason = thrown instanceof InddConversionError ? thrown.reason : getInddErrorReason(thrown.message)
     const failure = reactive<InddFailure>({
       id: createErrorId(),
       step: run.step,

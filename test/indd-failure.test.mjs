@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-import { INDD_CONVERTER_VERSION, createErrorId, describeInddRun, isEventAlone, onlyListed, scrubMessage } from '../app/utils/inddFailure.ts'
+import { INDD_CONVERTER_VERSION, createErrorId, describeInddRun, isEventAlone, describeProblem, onlyListed } from '../app/utils/inddFailure.ts'
+import { knownMessage } from '../app/utils/inddMessages.ts'
 import { getInddErrorReason, getInddVersion, isMemoryError, isUntestedVersion } from '../app/utils/indd-convert.ts'
 
 const run = {
@@ -18,12 +19,37 @@ test('the version given is the one the module was built from', () => {
   assert.equal(INDD_CONVERTER_VERSION, `${revision}+${patch}`)
 })
 
-test('a message keeps nothing that may come from the book', () => {
-  assert.equal(scrubMessage('corrupt database: object 12 has no data'), 'corrupt database: object 12 has no data')
-  assert.equal(scrubMessage('Unexpected token \'a\', "a "word" here" is not JSON'), 'Unexpected token …, … is not JSON')
-  assert.equal(scrubMessage('書名 is missing in Some Book.indd', ['Some Book', 'Some Book.indd']), '… is missing in …')
-  assert.equal(scrubMessage('of a+b (1)', ['a+b (1)']), 'of …')
-  assert.equal(scrubMessage('x'.repeat(999)).length, 300)
+const LINE = 'It was a dark and stormy night'
+
+test('a message is told by its known sentence and numbers alone', () => {
+  const textOf = message => knownMessage(message)?.text
+  assert.equal(textOf('corrupt database: object 12 has no chunk 0x1f'), 'corrupt database: object 12 has no chunk 0x1f')
+  assert.equal(textOf('file truncated: need 9 bytes, got 8'), 'file truncated: need 9 bytes, got 8')
+  assert.equal(textOf('not supported yet: InDesign 1.x file layout'), 'not supported yet: InDesign 1.x file layout')
+  assert.equal(textOf('Uncaught RangeError: Array buffer allocation failed'), 'Array buffer allocation failed')
+  assert.equal(textOf(`Cannot read properties of undefined (reading '${LINE}')`), 'Cannot read properties of undefined (reading …)')
+  assert.equal(textOf(`${LINE} is not in the IDML`), '… is not in the IDML')
+  assert.equal(textOf('TypeError: Load failed'), 'Load failed')
+  assert.equal(textOf('corrupt database: XML node without chunk 0xBF0D'), 'corrupt database: XML node without chunk 0xBF0D')
+  assert.equal(textOf(`failed to fetch Wasm: 404 Not Found fetching '${LINE}'`), 'failed to fetch Wasm: 404 …')
+  assert.equal(textOf(`Opening and ending tag mismatch: "${LINE}" != "a"`), 'Opening and ending tag mismatch: …')
+  // The converter stopping, in the words of Chrome, Firefox and Safari.
+  for (const message of ['unreachable', 'unreachable executed', 'Unreachable code should not be executed (evaluating \'a\')']) {
+    assert.match(textOf(message), /^unreachable/i)
+  }
+  for (const message of [LINE, `Error: ${LINE}`, `file truncated: ${LINE}`, `corrupt database: ${LINE}`, `file truncated: need 9 bytes, got 8\n${LINE}`]) {
+    assert.equal(textOf(message), undefined)
+  }
+})
+
+test('an error with an unknown sentence tells its type and place alone', () => {
+  const error = new TypeError(`${LINE}\n  at http://a.b/c.js:1:2`)
+  const problem = describeProblem(error)
+  assert.equal(problem.name, 'TypeError')
+  assert.match(problem.message, /left out/)
+  assert.doesNotMatch(JSON.stringify(problem), /stormy|a\.b/)
+  assert.match(problem.stack, /indd-failure\.test\.mjs/)
+  assert.equal(describeProblem({ name: LINE, message: '' }).name, 'Error')
 })
 
 test('an error number is easy to read out', () => {
@@ -45,9 +71,10 @@ test('only what this page put in is sent', () => {
 })
 
 test('errors with no reason of their own are told apart, whatever the numbers in them', () => {
-  const of = message => describeInddRun('1', { ...run, reason: 'other', problem: { name: 'Error', message } }).fingerprint
-  assert.deepEqual(of('object 12 is missing'), of('object 345 is missing'))
-  assert.notDeepEqual(of('object 12 is missing'), of('chunk failed'))
+  const of = message => describeInddRun('1', { ...run, reason: 'other', problem: describeProblem(new Error(message)) }).fingerprint
+  assert.deepEqual(of('corrupt database: object 12 has no data'), of('corrupt database: object 345 has no data'))
+  assert.equal(of('anything').at(-1), '{{ default }}')
+  assert.notDeepEqual(of('corrupt database: object 12 has no data'), of('Failed to fetch'))
 })
 
 test('a version converted for the first time is no error', () => {
