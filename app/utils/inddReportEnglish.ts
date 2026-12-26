@@ -33,6 +33,7 @@ const MESSAGES: Record<string, string> = {
   'contents-unsure': '$1 pages may be a printed table of contents, but the page numbers do not match the titles of the book. The EPUB keeps this text. Please check',
   'contents-missed': '$1 entries of the printed table of contents have no matching title on their page. Please check the chapter titles',
   'picture-between-text': 'Pictures between paragraphs in $1 places are not in the EPUB. Please check the pages, and add the pictures if needed',
+  'drawn-arrows': 'Arrows among the words in $1 places are drawings in the InDesign file. They are written as signs. Please check',
   'picture-in-text': 'Small pictures within the text in $1 places may stand for a character or a sign. They are not in the EPUB. Please check',
   'underline-unsure': '$1 paragraphs have a rather thick underline. It is shown as a plain underline, not as a highlighter. Please check',
   'contents-unmatched': '$1 numbered chapters of the printed table of contents have no title in the EPUB, as their names may have been missed. Please go back to the headings and check',
