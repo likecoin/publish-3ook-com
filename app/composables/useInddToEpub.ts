@@ -147,7 +147,7 @@ export function useInddToEpub() {
         isCurrent,
         onStep: (kind, { name }, current, total) => { progress.value = $t(`indd_to_epub.files_progress_${kind}`, { name, current, total }) },
       }))
-      if (files.whole.value?.isScan && !files.whole.value.isInSpreads) { throw new InddPdfError('scan') }
+      if (files.whole.value?.refusal === 'scan') { throw new InddPdfError('scan') }
     }
     catch (error) { if (isCurrent()) { throw error } }
   }
@@ -182,13 +182,13 @@ export function useInddToEpub() {
         const own = entries.length > 1 ? entries.map(({ name, pdfPages, likeness }): BookFile => ({ name: stemOf(name), pages: pdfPages, likeness })) : []
         const idml = await joinIdml(converted.map(one => one.idml))
         if (!isCurrent()) { return }
-        const total = sources.reduce((sum, { document }, i) => sum + (ranges[i] ? pagesIn(ranges[i]).length : document.numPages), 0)
+        const pdf = pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims), ranges)
         const read = await readIdml({
           idml,
           files: own,
-          pdf: pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims), ranges),
+          pdf,
           onPage: (current) => {
-            if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total }) }
+            if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total: pdf.numPages }) }
           },
         })
         if (!isCurrent()) { return }

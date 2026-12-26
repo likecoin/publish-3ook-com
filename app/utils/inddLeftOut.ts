@@ -1,4 +1,6 @@
 import type { ReportItem } from '@likecoin/docx-to-epub'
+import type { PageRange } from './inddRanges'
+import { rangeSpan } from './inddRanges.ts'
 
 export interface LeftOutFile { name: string, pages: number, isCover: boolean, isNotFound: boolean }
 export interface LeftOut {
@@ -11,13 +13,13 @@ export interface LeftOut {
 
 /** Page numbers with those in a row as one: 1–3, 7. */
 export function pageList(pages: number[], separator = '、'): string {
-  const runs: [number, number][] = []
+  const runs: PageRange[] = []
   for (const page of pages) {
     const last = runs.at(-1)
-    if (last && page === last[1] + 1) { last[1] = page }
-    else { runs.push([page, page]) }
+    if (last && page === last.to + 1) { last.to = page }
+    else { runs.push({ from: page, to: page }) }
   }
-  return runs.map(([from, to]) => from === to ? from : `${from}–${to}`).join(separator)
+  return runs.map(rangeSpan).join(separator)
 }
 
 const isOne = (count: string) => count === '1'

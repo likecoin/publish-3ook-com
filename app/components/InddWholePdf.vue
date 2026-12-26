@@ -96,12 +96,20 @@ function wordsOf({ kind, pages, missing }: PageQuestion): string {
 }
 
 const drawn = new WeakMap<HTMLCanvasElement, number>()
-async function draw(canvas: HTMLCanvasElement | null, page: number) {
+/** Kept as the pages told of change with each range, and drawn one at a time so that those gone are passed over. */
+const images = new Map<number, ImageData>()
+let last = Promise.resolve()
+function draw(canvas: HTMLCanvasElement | null, page: number) {
   if (!canvas || drawn.get(canvas) === page) { return }
   drawn.set(canvas, page)
+  last = last.then(() => drawOn(canvas, page))
+}
+async function drawOn(canvas: HTMLCanvasElement, page: number) {
+  if (!canvas.isConnected) { return }
   try {
-    const image = await drawPage(page, HEIGHT)
-    if (!image || drawn.get(canvas) !== page) { return }
+    const image = images.get(page) ?? await drawPage(page, HEIGHT)
+    if (!image) { return }
+    images.set(page, image)
     canvas.width = image.width
     canvas.height = image.height
     canvas.getContext('2d')!.putImageData(image, 0, 0)

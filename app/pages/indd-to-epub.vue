@@ -513,7 +513,7 @@ const sizeNotice = computed(() => {
 /** What to do about files that cannot be made into one book yet. */
 const unsupportedNotice = computed(() => {
   const [n, m] = [indds.value.length, pdfs.value.length]
-  if (n > 1 && m === 1 && files.whole.value?.isInSpreads) { return $t('indd_to_epub.files_in_spreads') }
+  if (n > 1 && m === 1 && files.whole.value?.refusal === 'spreads') { return $t('indd_to_epub.files_in_spreads') }
   if (n === 1 && m > 1) { return $t('indd_to_epub.files_one_indd', { n: m }) }
   return ''
 })

@@ -4,7 +4,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRow } from '~/utils/inddFiles'
 import { BLOCKING_PROBLEMS, WRONG, byName, fileNotes, inOrder, isCounted, isCoverFile, suggestPairs } from '~/utils/inddFiles'
 import type { PageRange } from '~/utils/inddRanges'
-import { overlapping, pagesIn } from '~/utils/inddRanges'
+import { overlapping, pagesIn, rangeSpan } from '~/utils/inddRanges'
 import type { LeftOut } from '~/utils/inddLeftOut'
 import { moveItem } from '~/utils/docxToEpub'
 import { isPdfIncomplete, pdfSource } from '~/utils/pdf'
@@ -25,7 +25,6 @@ export interface FileEntry {
   foundAt?: PageRange[]
 }
 type CheckKind = 'convert' | 'pdf' | 'compare' | 'find'
-const spanOf = ({ from, to }: PageRange) => from === to ? `${from}` : `${from}–${to}`
 
 const NO_PAGES: PdfSource = { numPages: 0, page: () => Promise.reject(new Error('No page')), render: () => Promise.reject(new Error('No page')) }
 // Of two, the lower, as the jacket is the wider.
@@ -63,22 +62,22 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     pdfs.set(file, own)
     return own
   }
-  const sourceOf = ({ document, trims }: OpenedPdf, range: PageRange | null = null) => pdfSource([document], [trims], [range])
-  const knownPair = (inddFile: File, pdfFile: File | null, range?: PageRange | null) => pairs.get(inddFile)?.get(pdfFile)?.get(range ? spanOf(range) : '')
+  const sourceOf = ({ document, trims }: OpenedPdf) => pdfSource([document], [trims])
+  const knownPair = (inddFile: File, pdfFile: File | null, range?: PageRange | null) => pairs.get(inddFile)?.get(pdfFile)?.get(range ? rangeSpan(range) : '')
 
   async function compare(inddFile: File, pdfFile: File | null, range?: PageRange | null): Promise<FilePair> {
     const known = knownPair(inddFile, pdfFile, range)
     if (known) { return known }
     const { comparePair } = await import('@likecoin/docx-to-epub/idml')
     const { idml } = await indd(inddFile)
-    const source = pdfFile ? sourceOf(await pdf(pdfFile), range) : NO_PAGES
+    const source = range ? inWhole.textOf(range) : pdfFile ? sourceOf(await pdf(pdfFile)) : NO_PAGES
     // Both are open, so what fails from here on is the reading of the INDD.
     onCompare(inddFile)
     const found = await comparePair({ idml, pdf: source })
     const own = pairs.get(inddFile) ?? new Map<File | null, Map<string, FilePair>>()
-    pairs.set(inddFile, own.set(pdfFile, (own.get(pdfFile) ?? new Map<string, FilePair>()).set(range ? spanOf(range) : '', found)))
+    pairs.set(inddFile, own.set(pdfFile, (own.get(pdfFile) ?? new Map<string, FilePair>()).set(range ? rangeSpan(range) : '', found)))
     // The fonts and pages of every PDF would be kept until the book is made.
-    if (pdfFile) { await pdfs.get(pdfFile)?.document.cleanup() }
+    if (pdfFile && !range) { await pdfs.get(pdfFile)?.document.cleanup() }
     return found
   }
 
@@ -153,7 +152,7 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     for (const file of inddFiles) { idmls.set(file, (await indd(file)).idml) }
     if (!isCurrent()) { return }
     await inWhole.read(source, idmls, { isCurrent, onPage: (page, total) => onStep('find', pdfFile, page, total) })
-    if (!isCurrent() || inWhole.whole.value?.isInSpreads || inWhole.whole.value?.isScan) { return }
+    if (!isCurrent() || inWhole.whole.value?.refusal) { return }
     const own: { file: File, pages: string[] }[] = []
     for (const file of inddFiles) { own.push({ file, pages: (await compare(file, null)).pages }) }
     const { ranges, places } = await inWhole.find(source, own)
@@ -176,18 +175,18 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     return kind === 'name' ? sorted : sorted.sort((a, b) => (a.range?.from ?? Infinity) - (b.range?.from ?? Infinity) || 0)
   }
 
-  function rowOf({ indd: file, pdf: other, range, foundAt }: FileEntry): FileRow {
+  function rowOf({ indd: file, pdf: other, range, foundAt }: FileEntry, isOverlapping: boolean): FileRow {
     const own = { name: file.name, pages: knownPair(file, null)?.pages ?? [], pdf: other?.name ?? null, likeness: other && range !== null ? knownPair(file, other, range)?.likeness ?? null : null }
     if (range !== undefined) {
-      const isOverlapping = !!range && overlapping([range, ...plan.value!.filter(({ indd, isLeftOut }) => indd !== file && !isLeftOut).map(entry => entry.range ?? null)]).includes(0)
-      return { ...own, pdfPages: range ? range.to - range.from + 1 : 0, range: range && spanOf(range), places: foundAt?.map(spanOf), isUnreadable: inWhole.whole.value?.isUnreadable, isOverlapping }
+      return { ...own, pdfPages: range ? range.to - range.from + 1 : 0, range: range && rangeSpan(range), places: foundAt?.map(rangeSpan), isUnreadable: inWhole.whole.value?.isUnreadable, isOverlapping }
     }
     return { ...own, sizes: other ? `${file.size}/${other.size}` : undefined, pdfPages: other ? pdfs.get(other)?.document.numPages ?? 0 : 0 }
   }
   const rows = computed(() => {
-    return plan.value?.map((entry) => {
+    const clashes = overlapping(plan.value?.map(({ range, isLeftOut }) => isLeftOut ? null : range ?? null) ?? [])
+    return plan.value?.map((entry, at) => {
       const { indd, pdf, range, isCover, isLeftOut } = entry
-      return { ...rowOf(entry), indd, isCover, isLeftOut, file: indd, pdfFile: pdf, pageRange: range }
+      return { ...rowOf(entry, clashes.includes(at)), indd, isCover, isLeftOut, file: indd, pdfFile: pdf, pageRange: range }
     }) ?? []
   })
   const taken = computed(() => rows.value.filter(({ isLeftOut }) => !isLeftOut))
@@ -254,9 +253,8 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   async function drawPage(number: number, height: number): Promise<ImageData | null> {
     const file = plan.value?.[0]?.pdf
     if (!file) { return null }
-    const source = sourceOf(await pdf(file))
-    const { view } = await source.page(number)
-    return await source.render(number, height / (view[3]! - view[1]!)) as ImageData
+    const { view } = inWhole.whole.value!.boxes[number - 1]!
+    return await sourceOf(await pdf(file)).render(number, height / (view[3]! - view[1]!)) as ImageData
   }
 
   return {

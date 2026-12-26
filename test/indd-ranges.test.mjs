@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { findRanges, idmlText, isBlankImage, isInSpreads, isWithoutText, overlapping, pageGaps, pageLines, sparePages, withBlanks } from '../app/utils/inddRanges.ts'
+import { findRanges, idmlText, isBlankImage, isInSpreads, isWithoutText, overlapping, pageGaps, pageLines, pagesWithText, sparePages, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -51,7 +51,7 @@ test('a page missing within a file leaves it shorter and the rest where they are
   const printed = [...A.printed, ...without(B.printed, 3), ...C.printed]
   const { ranges } = findRanges(FILES, printed)
   assert.deepEqual(spans({ ranges }), [[1, 8], [9, 13], [14, 18]])
-  assert.deepEqual(pageGaps(ranges[1], FILES[1], printed), [{ by: -1, added: null, missing: ['12'] }])
+  assert.deepEqual(pageGaps(ranges[1], FILES[1], printed), [{ pages: ['12'], count: 1 }])
   assert.deepEqual(pageGaps(ranges[0], FILES[0], printed), [])
 })
 
@@ -60,7 +60,7 @@ test('colour plates put in within a file are told, and the files after are found
   const printed = [...A.printed.slice(0, 4), ...plates, ...A.printed.slice(4), ...B.printed, ...C.printed]
   const { ranges } = findRanges(FILES, printed)
   assert.deepEqual(spans({ ranges }), [[1, 10], [11, 16], [17, 21]])
-  assert.deepEqual(pageGaps(ranges[0], FILES[0], printed), [{ by: 2, added: { from: 5, to: 6 }, missing: [] }])
+  assert.deepEqual(pageGaps(ranges[0], FILES[0], printed), [])
 })
 
 test('a part title without a number goes to the file it opens', () => {
@@ -133,8 +133,8 @@ test('the lines of a page, and a PDF without text', () => {
   const item = (str, x, y) => ({ str, transform: [10, 0, 0, 10, x, y] })
   const lines = pageLines({ view: [0, 0, 400, 600], items: [item('正文', 100, 300), item('第二', 130, 300.4), item('48', 200, 20)] })
   assert.deepEqual(lines, [{ text: '正文第二', isEdge: false }, { text: '48', isEdge: true }])
-  assert.equal(isWithoutText(A.printed), false)
-  assert.equal(isWithoutText(A.printed.map(() => page('', '1'))), true)
+  assert.equal(isWithoutText(pagesWithText(A.printed).length, A.printed.length), false)
+  assert.equal(isWithoutText(pagesWithText(A.printed.map(() => page('', '1'))).length, A.printed.length), true)
 })
 
 test('the text of an IDML, story by story', async () => {

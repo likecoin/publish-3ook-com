@@ -607,7 +607,7 @@
   "indd_to_epub.files_confirm": "Confirm and go on",
   "indd_to_epub.files_cover": "This looks like the cover, so it is left out of the text; the cover is the image you upload. If it is part of the text, press “+” to put it back.",
   "indd_to_epub.files_description": "The ebook will have the files in this order. They are ordered by their printed page numbers, or by the numbers in their names where each chapter begins at page 1. PDFs are paired by name and text. Please check, change what is wrong, and press “Confirm and go on”.",
-  "indd_to_epub.files_description_whole": "Each file was found in the PDF of the whole book by its text and page numbers, and they are in the order of the PDF. Please check them, change the pages or the order if needed, then press “Confirm and continue”.",
+  "indd_to_epub.files_description_whole": "Each file was found in the PDF of the whole book by its text and page numbers, and they are in the order of the PDF. Please check them, change the pages or the order if needed, then press “Confirm and go on”.",
   "indd_to_epub.files_down": "Move {name} down",
   "indd_to_epub.files_failed": "“{name}” could not be handled, so the whole book was stopped.",
   "indd_to_epub.files_in_spreads": "This PDF is in spreads, with two pages of the book on each of its own, so it cannot be divided among the INDD files. Export it from InDesign in single pages, or export one PDF for each INDD.",

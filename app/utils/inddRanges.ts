@@ -82,7 +82,7 @@ const FEW = 40
 /** The least share of a page's letters for it to be of a file, which must have twice as many as any other. */
 const OWN = 0.15
 const CLEARLY = 2
-export const lettersOf = (text: string) => text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')
+const lettersOf = (text: string) => text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')
 
 /** The share of a page's height or width at its edges where numbers and running heads stand. */
 const EDGE = 0.16
@@ -241,15 +241,15 @@ export function withBlanks(ranges: (PageRange | null)[], count: number, blank: R
   })
 }
 
-/** Where the pages of a file and its range part: `added` are pages of the PDF that it may lack, `missing` its own that the PDF may. */
-export interface PageGap { added: PageRange | null, missing: string[], by: number }
+/** Where the PDF lacks pages of a file: `count` of those in `pages`. */
+export interface PageGap { pages: string[], count: number }
 export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, printed: PageText[]): PageGap[] {
-  const line = [{ page: range.from - 1, at: -1 }, ...numberLine(range, pages, printed.map(numbersOf)), { page: range.to + 1, at: pages.length }]
+  const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
+  const line = [{ page: range.from - 1, at: -1 }, ...numberLine(range, pages, numbers), { page: range.to + 1, at: pages.length }]
   return line.slice(1).flatMap(({ page, at }, i): PageGap[] => {
     const before = line[i]!
-    const by = (page - before.page) - (at - before.at)
-    if (!by) { return [] }
-    return [{ by, added: by > 0 ? { from: before.page + 1, to: page - 1 } : null, missing: by < 0 ? pages.slice(before.at + 1, at) : [] }]
+    const count = (at - before.at) - (page - before.page)
+    return count > 0 ? [{ pages: pages.slice(before.at + 1, at), count }] : []
   })
 }
 
@@ -268,12 +268,8 @@ export function pagesWithText(printed: PageText[]): number[] {
   return bodyLetters(printed).flatMap((letters, i) => letters.length >= FEW ? [i + 1] : [])
 }
 
-/** The pages that only a look can tell to be empty or not. */
-export function pagesToLookAt(pages: number[], printed: PageText[]): number[] {
-  const withText = new Set(pagesWithText(printed))
-  return pages.filter(page => !withText.has(page))
-}
-
+/** A range as it is shown: 3–7, or 3. */
+export const rangeSpan = ({ from, to }: PageRange) => from === to ? `${from}` : `${from}–${to}`
 export const pagesIn = ({ from, to }: PageRange) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
 
 /** Whether a page drawn is of one colour, but for the marks of the printer at its edges. */
@@ -291,6 +287,4 @@ export function isBlankImage({ data, width, height }: { data: ArrayLike<number>,
 }
 
 /** Whether a PDF has too little text to tell anything by, as where all of it is outlines. */
-export function isWithoutText(printed: PageText[]): boolean {
-  return pagesWithText(printed).length < printed.length * 0.1
-}
+export const isWithoutText = (withText: number, count: number) => withText < count * 0.1
