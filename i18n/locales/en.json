@@ -631,7 +631,6 @@
   "indd_to_epub.files_note_same_pages": "{name} and {other}: the page numbers are the same. One may have been added twice.",
   "indd_to_epub.files_note_unlike_pdf": "{name}: much of its text differs from {other}. They may be of different versions.",
   "indd_to_epub.files_note_unproved_pdf": "{name}: {other} has too little text to tell whether the two go together.",
-  "indd_to_epub.files_note_unreadable_range": "{name}: could not be looked up in the PDF, as its text is outlined or a picture. Please enter its pages.",
   "indd_to_epub.files_note_unsure_range": "{name}: its pages in the PDF are not certain, but may be {other}. Please check and enter them.",
   "indd_to_epub.files_note_unused_pdf": "{name}: goes with no INDD. Add the INDD, or remove this PDF above.",
   "indd_to_epub.files_note_wrong_pdf": "{name}: most of its text differs from {other}, which seems to be the wrong PDF. Please choose another.",

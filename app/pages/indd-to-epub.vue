@@ -534,7 +534,7 @@ const canGoNext = computed(() => {
 
 const wording = computed(() => {
   const isEnglish = locale.value === 'en'
-  if (!isEnglish && !places.value.files.length) { return undefined }
+  if (!isEnglish && !places.value.files.length && !places.value.whole) { return undefined }
   return (item: ReportItem) => nameItemPages(isEnglish ? inEnglish(item) : item, places.value)
 })
 

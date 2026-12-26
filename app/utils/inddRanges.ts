@@ -7,8 +7,8 @@ export interface FileText {
   /** Its text, one string for each story. */
   texts: string[]
 }
-/** The text of an IDML, how wide its pages are, in points, and which of them, counted from 0, have pictures placed on them. The numbers of its pages come from `comparePair`. */
-export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, pictured: Set<number> }> {
+/** The text of an IDML, how many pages it has and how wide, in points, and which of them, counted from 0, have pictures placed on them. The numbers of its pages come from `comparePair`. */
+export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, count: number, pictured: Set<number> }> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(idml)
   const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
@@ -24,7 +24,7 @@ export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pag
     for (const page of pages) { pictured.add(before + page) }
     before += count
   }
-  return { texts, pageWidth: width ? Number(width) : null, pictured }
+  return { texts, pageWidth: width ? Number(width) : null, count: before, pictured }
 }
 
 type Matrix = [number, number, number, number, number, number]
@@ -93,12 +93,18 @@ const REPEATED_SHARE = 0.05
 export function pageLines({ items, view }: PdfPage): PageText {
   const [left, bottom, right, top] = view as [number, number, number, number]
   const isNear = (at: number, from: number, to: number) => at < from + (to - from) * EDGE || at > to - (to - from) * EDGE
-  const lines: (PageLine & { y: number })[] = []
-  for (const { str, transform } of items) {
+  const lines: (PageLine & { y: number, end: number })[] = []
+  for (const { str, transform, width = 0 } of items) {
     const [x, y] = [transform[4]!, transform[5]!]
+    const size = Math.hypot(transform[2]!, transform[3]!)
     const last = lines.at(-1)
-    if (last && Math.abs(last.y - y) < 1) { last.text += str }
-    else { lines.push({ text: str, y, isEdge: isNear(y, bottom, top) || isNear(x, left, right) }) }
+    if (last && Math.abs(last.y - y) < 1) {
+      // A number set apart from the running head beside it is a word of its own.
+      const isApart = x < last.end - size || x > last.end + size
+      last.text += isApart ? ` ${str}` : str
+      last.end = x + width
+    }
+    else { lines.push({ text: str, y, end: x + width, isEdge: isNear(y, bottom, top) || isNear(x, left, right) }) }
   }
   return lines.map(({ text, isEdge }) => ({ text, isEdge }))
 }
@@ -286,5 +292,16 @@ export function isBlankImage({ data, width, height }: { data: ArrayLike<number>,
   return true
 }
 
-/** Whether a PDF has too little text to tell anything by, as where all of it is outlines. */
-export const isWithoutText = (withText: number, count: number) => withText < count * 0.1
+/** Whether the text of a PDF is outlines or pictures, so that no file can be proved by it: few pages have any, and not half of what the files have. */
+export function isScan(printed: PageText[], texts: string[]): boolean {
+  const count = (all: string[]) => all.reduce((sum, text) => sum + lettersOf(text).length, 0)
+  const letters = count(printed.flatMap(page => page.map(({ text }) => text)))
+  return !letters || (pagesWithText(printed).length < printed.length * 0.1 && letters * 2 < count(texts))
+}
+
+/** The width that most pages of the files have, as a cover among them is wider and a spine narrower. */
+export function usualWidth(files: { pageWidth: number | null, count: number }[]): number | null {
+  const known = files.flatMap(({ pageWidth, count }) => pageWidth ? [{ pageWidth, count }] : [])
+  const countOf = (width: number) => known.reduce((sum, { pageWidth, count }) => sum + (Math.abs(pageWidth - width) < 1 ? count : 0), 0)
+  return known.toSorted((a, b) => countOf(b.pageWidth) - countOf(a.pageWidth))[0]?.pageWidth ?? null
+}

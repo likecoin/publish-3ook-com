@@ -631,7 +631,6 @@
   "indd_to_epub.files_note_same_pages": "{name} 和 {other} 的頁碼完全相同，可能重複上載。",
   "indd_to_epub.files_note_unlike_pdf": "{name}：和 {other} 有不少文字不同，可能不是同一版。",
   "indd_to_epub.files_note_unproved_pdf": "{name}：{other} 沒有足夠文字，未能核對是否配對正確。",
-  "indd_to_epub.files_note_unreadable_range": "{name}：未能核對在 PDF 的位置，因為 PDF 的文字已轉外框或是圖片。請填寫頁數。",
   "indd_to_epub.files_note_unsure_range": "{name}：未能確定在 PDF 的頁數，可能是第 {other} 頁。請核對後填寫。",
   "indd_to_epub.files_note_unused_pdf": "{name}：沒有對應的 INDD。請補回 INDD，或在上面移除這份 PDF。",
   "indd_to_epub.files_note_wrong_pdf": "{name}：和 {other} 的文字大部分不同，似是配錯了。請改選 PDF。",

@@ -16,17 +16,15 @@ export interface FileRow {
   range?: string | null
   /** Where its text was found, for one with no range. */
   places?: string[]
-  /** The PDF has no text to find it by. */
-  isUnreadable?: boolean
   isOverlapping?: boolean
 }
 
-export type FileProblem = 'no-pdf' | 'wrong-pdf' | 'unlike-pdf' | 'unproved-pdf' | 'fewer-pdf-pages' | 'more-pdf-pages' | 'pages-overlap' | 'pages-missing' | 'same-pages' | 'no-range' | 'unreadable-range' | 'repeated-range' | 'unsure-range' | 'overlapping-range' | 'wrong-range'
+export type FileProblem = 'no-pdf' | 'wrong-pdf' | 'unlike-pdf' | 'unproved-pdf' | 'fewer-pdf-pages' | 'more-pdf-pages' | 'pages-overlap' | 'pages-missing' | 'same-pages' | 'no-range' | 'repeated-range' | 'unsure-range' | 'overlapping-range' | 'wrong-range'
 /** What a file is told of, `others` being the names or the numbers to fill in. */
 export interface FileNote { problem: FileProblem, name: string, other?: string }
 
 /** Nothing is read with one of these. */
-export const BLOCKING_PROBLEMS: ReadonlySet<FileProblem> = new Set(['no-pdf', 'wrong-pdf', 'no-range', 'unreadable-range', 'repeated-range', 'unsure-range', 'overlapping-range', 'wrong-range'])
+export const BLOCKING_PROBLEMS: ReadonlySet<FileProblem> = new Set(['no-pdf', 'wrong-pdf', 'no-range', 'repeated-range', 'unsure-range', 'overlapping-range', 'wrong-range'])
 /** Below this a PDF is of something else, and below the next one maybe of another version. */
 export const WRONG = 0.5
 export const UNLIKE = 0.8
@@ -102,10 +100,8 @@ export function isCoverFile({ name, count, width }: { name: string, count: numbe
 
 /** What to look at before the files are read as one, those in the way first. */
 export function fileNotes(rows: FileRow[]): FileNote[] {
-  const pairs = rows.flatMap(({ name, pages, pdf, pdfPages, likeness: found, range, places = [], isUnreadable, isOverlapping }): FileNote[] => {
-    // What little text such a PDF has does not tell that the pages are wrong.
-    const likeness = isUnreadable && found !== null && found < WRONG ? null : found
-    if (range === null) { return [places.length ? { problem: places.length > 1 ? 'repeated-range' : 'unsure-range', name, other: places.join('、') } : { problem: isUnreadable ? 'unreadable-range' : 'no-range', name }] }
+  const pairs = rows.flatMap(({ name, pages, pdf, pdfPages, likeness, range, places = [], isOverlapping }): FileNote[] => {
+    if (range === null) { return [places.length ? { problem: places.length > 1 ? 'repeated-range' : 'unsure-range', name, other: places.join('、') } : { problem: 'no-range', name }] }
     if (isOverlapping) { return [{ problem: 'overlapping-range', name }] }
     if (range && likeness !== null && likeness < WRONG) { return [{ problem: 'wrong-range', name, other: range }] }
     if (!pdf) { return [{ problem: 'no-pdf', name }] }
@@ -163,7 +159,7 @@ const PAGES = /(?<!\p{L})(?:PDF|INDD)(?: 第 ([\p{L}\d#]+(?:、[\p{L}\d#]+)*) �
 
 /** The pages of a text by the name of their file and the number printed on them, for a book in several files. */
 export function nameFilePages(text: string, { files, pages, whole }: PagesOfFiles): string {
-  if (!files.length) { return text }
+  if (!files.length && !whole) { return text }
   const placeOf = (label: string) => {
     const [, at, page] = /^(\d+)#(.*)$/u.exec(label) ?? []
     return at ? { file: files[Number(at) - 1], page } : pages.get(Number(label))
@@ -178,6 +174,6 @@ export function nameFilePages(text: string, { files, pages, whole }: PagesOfFile
 }
 
 export function nameItemPages(item: ReportItem, places: PagesOfFiles): ReportItem {
-  if (!places.files.length) { return item }
+  if (!places.files.length && !places.whole) { return item }
   return { ...item, message: nameFilePages(item.message, places), ...(item.detail !== undefined && { detail: nameFilePages(item.detail, places) }) }
 }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { findRanges, idmlText, isBlankImage, isInSpreads, isWithoutText, overlapping, pageGaps, pageLines, pagesWithText, sparePages, withBlanks } from '../app/utils/inddRanges.ts'
+import { findRanges, idmlText, isBlankImage, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -130,11 +130,14 @@ test('ranges that share pages, and PDFs of spreads, are told', () => {
 })
 
 test('the lines of a page, and a PDF without text', () => {
-  const item = (str, x, y) => ({ str, transform: [10, 0, 0, 10, x, y] })
-  const lines = pageLines({ view: [0, 0, 400, 600], items: [item('正文', 100, 300), item('第二', 130, 300.4), item('48', 200, 20)] })
-  assert.deepEqual(lines, [{ text: '正文第二', isEdge: false }, { text: '48', isEdge: true }])
-  assert.equal(isWithoutText(pagesWithText(A.printed).length, A.printed.length), false)
-  assert.equal(isWithoutText(pagesWithText(A.printed.map(() => page('', '1'))).length, A.printed.length), true)
+  const item = (str, x, y, width = 20) => ({ str, width, transform: [10, 0, 0, 10, x, y] })
+  const lines = pageLines({ view: [0, 0, 400, 600], items: [item('正文', 100, 300), item('第二', 120, 300.4), item('書名', 200, 20), item('48', 40, 20), item('9', 60, 20, 5)] })
+  assert.deepEqual(lines, [{ text: '正文第二', isEdge: false }, { text: '書名 489', isEdge: true }])
+  const texts = FILES.flatMap(file => file.texts)
+  assert.equal(isScan([...A.printed, ...B.printed, ...C.printed], texts), false)
+  assert.equal(isScan(A.printed.map(() => page('', '1')), texts), true)
+  // A book of pictures has all of its few words.
+  assert.equal(isScan([A.printed[0], ...Array.from({ length: 20 }, () => page('', '1'))], [A.printed[0].map(({ text }) => text).join('')]), false)
 })
 
 test('the text of an IDML, story by story', async () => {
@@ -147,7 +150,7 @@ test('the text of an IDML, story by story', async () => {
   zip.file('Spreads/1.xml', `<Spread ItemTransform="1 0 0 1 0 0">${page(0)}${frame(100, '')}</Spread>`)
   zip.file('Spreads/2.xml', `<Spread ItemTransform="1 0 0 1 0 900">${page(-400)}${page(0)}<Group ItemTransform="1 0 0 1 300 0">${frame(-200, '<Image Name="a" />')}</Group></Spread>`)
   zip.file('Resources/Preferences.xml', '<DocumentPreference PageHeight="600" PageWidth="425.2"/>')
-  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, pictured: new Set([2]) })
+  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, count: 3, pictured: new Set([2]) })
 })
 
 test('a page of one colour is empty, whatever the printer has beside it', () => {
@@ -159,4 +162,9 @@ test('a page of one colour is empty, whatever the printer has beside it', () => 
   const trim = [0.1, 0.1, 0.9, 0.9]
   assert.equal(isBlankImage(image([[5, 50], [50, 95]]), trim), true)
   assert.equal(isBlankImage(image([[50, 80]]), trim), false)
+})
+
+test('the width of the book is that of most pages, not of a cover or a spine', () => {
+  assert.equal(usualWidth([{ pageWidth: 450, count: 1 }, { pageWidth: 30, count: 1 }, { pageWidth: 298, count: 40 }, { pageWidth: null, count: 9 }]), 298)
+  assert.equal(usualWidth([{ pageWidth: null, count: 3 }]), null)
 })

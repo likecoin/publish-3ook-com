@@ -64,6 +64,7 @@
             :count="files.whole.value?.count ?? 0"
             :disabled="disabled"
             @change="emit('range', at, $event)"
+            @mistyped="files.setMistyped(row.file, $event)"
           />
           <USelect
             v-else

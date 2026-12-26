@@ -46,7 +46,7 @@
 import type { PageRange } from '~/utils/inddRanges'
 
 const { range, name, count, disabled } = defineProps<{ range: PageRange | null, name: string, count: number, disabled?: boolean }>()
-const emit = defineEmits<{ change: [range: PageRange] }>()
+const emit = defineEmits<{ change: [range: PageRange], mistyped: [isWrong: boolean] }>()
 
 const from = ref<number | ''>('')
 const to = ref<number | ''>('')
@@ -57,7 +57,9 @@ watch(() => range, () => {
 
 const isGiven = computed(() => from.value !== '' && to.value !== '')
 const isValid = computed(() => Number.isInteger(from.value) && Number.isInteger(to.value) && Number(from.value) >= 1 && Number(to.value) <= count && from.value <= to.value)
-const isWrong = computed(() => isGiven.value && !isValid.value)
+// One that has no pages yet is told of as that until both are given.
+const isWrong = computed(() => (isGiven.value || !!range) && !isValid.value)
+watch(isWrong, value => emit('mistyped', value), { immediate: true })
 
 function commit(event: Event) {
   // Both ends are given before the pages are looked at.
