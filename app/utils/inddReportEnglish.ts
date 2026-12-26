@@ -4,6 +4,8 @@ import type { ReportItem } from '@likecoin/docx-to-epub'
 // the numbers of the Chinese one in order.
 const MESSAGES: Record<string, string> = {
   'versions-differ': 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two were matched again by the text of the chapters. The EPUB takes its text from the INDD and its pictures from the PDF',
+  'file-end-open': 'The last paragraphs of $1 files have no closing punctuation, so each may run on into the first paragraph of the next file. The EPUB has not joined them; please check',
+  'file-pair-differs': 'Most of the text of $1 INDD files differs from that of their PDFs. Please go back and check the pairs',
   'left-out-master': 'Left out of the EPUB: text of master pages (running heads, page numbers), $1 paragraphs, $2 characters',
   'left-out-hidden': 'Left out of the EPUB: hidden or non-printing text, $1 paragraphs, $2 characters. Please confirm',
   'left-out-pasteboard': 'Left out of the EPUB: text outside the pages, $1 paragraphs, $2 characters. Please confirm',
@@ -20,6 +22,7 @@ const MESSAGES: Record<string, string> = {
   'tables-as-text': '$1 tables are given as lines of text without rules. Please check the order',
   'tables-pictured': '$1 tables are pictures taken from the PDF, with all their text in the description',
   'table-notes': '$1 notes belong to numbers inside table pictures and cannot be linked. They follow the table with their numbers. Please check',
+  'picture-beside-text': 'There may be letters of the text beside them at the edges of $1 pictures, as the PDF has the two in one layer. Please check, and replace them if you have the originals',
   'picture-low-resolution': '$1 pictures have a low resolution and will not be sharp when enlarged. Replace them if you have the originals',
   'judged-low-resolution': '$1 pictures chosen by AI have a low resolution and will not be sharp when enlarged. Replace them if you have the originals',
   'picture-blank': '$1 pictures are blank at their place in the PDF and are not in the EPUB. Please check',
@@ -138,14 +141,14 @@ const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.repla
 
 // Words of the book, which follow a page, stay as they are.
 function lineInEnglish(line: string): string {
-  const after = /^(PDF|INDD) 第 ([\d、?]+) 頁(的目次)?(：?)(.*)$/.exec(line)
+  const after = /^(PDF|INDD) 第 ([^ ]+) 頁(的目次)?(：?)(.*)$/.exec(line)
   if (after) {
     const [, file, numbers, , colon, rest] = after
     // The name of a picture's file may follow.
     const [, said, name] = /^(.*?)(（[^（）]*\.\w+）)?$/.exec(rest!)!
     return `${pagesIn(file!, numbers!)}${colon || phrase(said!) ? ': ' : ''}${phrase(said!) ?? said}${name ?? ''}`.replace(/: $/, '')
   }
-  const before = /^(.+)：(PDF|INDD) 第 ([\d、?]+) 頁$/.exec(line)
+  const before = /^(.+)：(PDF|INDD) 第 ([^ ]+) 頁$/.exec(line)
   const said = before && phrase(before[1]!)
   return said ? `${said}: ${pagesIn(before[2]!, before[3]!)}` : line
 }

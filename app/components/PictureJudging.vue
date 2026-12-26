@@ -35,12 +35,14 @@
 </template>
 
 <script setup lang="ts">
+import type { PagesOfFiles } from '~/utils/inddFiles'
+import { nameFilePages } from '~/utils/inddFiles'
 import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
-const { pictures, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, disabled?: boolean }>()
+const { pictures, places, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, places: PagesOfFiles, disabled?: boolean }>()
 const emit = defineEmits<{ judge: [] }>()
 const { pages, pending, beyond, unanswered, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
 
@@ -55,7 +57,7 @@ const description = computed(() => [
   unanswered.value.length && $t('indd_to_epub.judge_unanswered', { pages: unanswered.value.join($t('docx_to_epub.list_separator')) }),
   beyond.value.length && $t('indd_to_epub.judge_most', { n: PICTURE_PAGES_MAX, pages: beyond.value.join($t('docx_to_epub.list_separator')) }),
   (answered.value || isSkipped.value) && $t('indd_to_epub.judge_report'),
-].filter(Boolean).join('\n'))
+].filter(line => !!line).map(line => nameFilePages(line as string, places)).join('\n'))
 const actions = computed(() => {
   if (!pending.value.length) { return [] }
   const isStarted = !!answered.value || !!unanswered.value.length

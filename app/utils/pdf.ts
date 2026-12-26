@@ -138,10 +138,10 @@ export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = fals
 
 /**
  * PDFs as one run of pages, for docx-to-epub to cut the tables out of.
- * `trims` are those of a lone PDF from `pdfTrims`, as pdf.js does not tell where a page is to be cut.
+ * `trims` are those of each from `pdfTrims`, as pdf.js does not tell where a page is to be cut.
  */
-export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>): PdfSource {
-  const pages = documents.flatMap(document => Array.from({ length: document.numPages }, (_, i) => ({ document, number: i + 1 })))
+export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>[]): PdfSource {
+  const pages = documents.flatMap((document, at) => Array.from({ length: document.numPages }, (_, i) => ({ document, number: i + 1, trims: trims?.[at] })))
   const open = async (number: number) => {
     const page = pages[number - 1]!
     const { PagesMapper } = await loadPdfJs()
@@ -183,7 +183,7 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     async page(number) {
       const page = await open(number)
       const { items } = await page.getTextContent()
-      return checked(number, { view: page.view, trim: trims?.get(page.ref?.num ?? -1), rotate: page.rotate, items: items.filter(item => 'str' in item) })
+      return checked(number, { view: page.view, trim: pages[number - 1]!.trims?.get(page.ref?.num ?? -1), rotate: page.rotate, items: items.filter(item => 'str' in item) })
     },
     async pictures(number) {
       const [page, { OPS }, { pdfPictures }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])

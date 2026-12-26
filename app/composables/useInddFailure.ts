@@ -2,6 +2,7 @@ import { BrowserClient, Scope, defaultStackParser, getClient, makeFetchTransport
 import { version as epubPackage } from '@likecoin/docx-to-epub/package.json'
 import type { InddErrorReason } from '~/utils/indd-convert'
 import { getInddErrorReason, isUntestedVersion, readInddVersion } from '~/utils/indd-convert'
+import { isZip } from '~/utils/idmlFile'
 import { InddConversionError } from '~/utils/indd-worker-run'
 import type { InddReportInput, InddStep } from '~/utils/inddFailure'
 import { createErrorId, describeInddRun, describeProblem, isEventAlone, onlyListed } from '~/utils/inddFailure'
@@ -60,6 +61,7 @@ export function useInddFailure(page: InddReportInput['page']) {
     const version = indd ? await readInddVersion(indd) : null
     const own = describeInddRun(id, {
       page, step, reason, version, epubPackage, problem,
+      isZip: !!indd && await isZip(indd),
       fileSize: indd?.size,
       pdfSize: pdf?.size,
       site: app.buildId,

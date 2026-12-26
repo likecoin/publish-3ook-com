@@ -7,9 +7,9 @@ import { pdfSource } from '~/utils/pdf'
 
 /**
  * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so.
- * `wholePdf` gives the PDF of the book, or null once it is closed.
+ * `wholePdfs` gives the PDFs of the book, or null once they are closed.
  */
-export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PDFDocumentProxy | null>) {
+export function usePictureJudging(progress: Ref<string>, wholePdfs: () => Promise<PDFDocumentProxy[] | null>) {
   const { t: $t } = useI18n()
   const apiFetch = useLikeCoApiFetch()
 
@@ -68,9 +68,9 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     progress.value = $t('indd_to_epub.progress_judge', { current: 1, total })
     try {
       const { pageToJudge } = await import('@likecoin/docx-to-epub/idml')
-      const document = await wholePdf()
-      if (!document || !isCurrent()) { return }
-      const pdf = pdfSource([document])
+      const documents = await wholePdfs()
+      if (!documents || !isCurrent()) { return }
+      const pdf = pdfSource(documents)
       const stopped = await judgePages<PageCandidates, PictureItem>(numbers, {
         prepare: number => pageToJudge({ book, pdf, number }),
         ask: ({ image, items }, askSignal) => apiFetch<PictureJudgement>('/likernft/book/indd/pictures', {
