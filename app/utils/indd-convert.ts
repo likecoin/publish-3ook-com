@@ -1,3 +1,5 @@
+import type { InddVersion } from './inddFailure'
+
 const INDD_EXTENSION = /\.ind[dt]$/i
 export const INDD_ACCEPT_ATTRIBUTE = '.indd,.indt'
 
@@ -24,13 +26,47 @@ export function dedupeFileNames(names: string[]): string[] {
   })
 }
 
-export type InddErrorReason = 'not_indd' | 'unsupported' | 'incomplete' | 'other'
+export type InddErrorReason = 'not_indd' | 'unsupported' | 'newer' | 'incomplete' | 'memory' | 'other'
 
 const INDD_SIGNATURE = [
   0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5,
   0xBD, 0x31, 0xEF, 0xE7, 0xFE, 0x74, 0xB7, 0x1D,
 ]
+const BYTE_ORDER_OFFSET = 24 // 1 is little-endian
+const VERSION_OFFSET = 29 // major version of the InDesign that saved the file
+// Files of 22 are read too, but only a few were tried, so some may still fail.
+const NEWEST_PROVEN_VERSION = 21
+const NEWEST_READ_VERSION = 22
 const DAMAGED_MESSAGE = /^(?:file truncated|no object database|corrupt database|contiguous object)/
+
+const MINOR_VERSION_OFFSET = 33
+const HEADER_LENGTH = 37
+
+function isIndd(bytes: Uint8Array): boolean {
+  return !INDD_SIGNATURE.slice(0, bytes.length).some((byte, index) => bytes[index] !== byte)
+}
+
+/** The version of the InDesign that saved the file, null where the file does not tell. */
+export function getInddVersion(bytes: Uint8Array): InddVersion | null {
+  if (bytes.length < HEADER_LENGTH || !isIndd(bytes)) { return null }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const isLittleEndian = bytes[BYTE_ORDER_OFFSET] === 1
+  return { major: view.getUint32(VERSION_OFFSET, isLittleEndian), minor: view.getUint32(MINOR_VERSION_OFFSET, isLittleEndian) }
+}
+
+export async function readInddVersion(file: File): Promise<InddVersion | null> {
+  try { return getInddVersion(new Uint8Array(await file.slice(0, HEADER_LENGTH).arrayBuffer())) }
+  catch { return null }
+}
+
+export function isUntestedVersion(version: InddVersion | null): boolean {
+  return !!version && version.major > NEWEST_PROVEN_VERSION
+}
+
+/** Whether the browser had no memory left, by the words of Chrome, Safari and Firefox. */
+export function isMemoryError(message: string): boolean {
+  return /out of memory|allocation failed|could not allocate|WebAssembly\.Memory\.grow/i.test(message)
+}
 
 /**
  * Why a conversion failed. The signature is checked here because the
@@ -39,9 +75,12 @@ const DAMAGED_MESSAGE = /^(?:file truncated|no object database|corrupt database|
 export function getInddErrorReason(message: string, bytes?: Uint8Array): InddErrorReason {
   // InDesign 1.x files have no signature, but the converter knows them.
   if (message.startsWith('not supported yet')) return 'unsupported'
-  if (bytes && INDD_SIGNATURE.slice(0, bytes.length).some((byte, index) => bytes[index] !== byte)) {
-    return 'not_indd'
-  }
+  if (isMemoryError(message)) return 'memory'
+  if (bytes && !isIndd(bytes)) return 'not_indd'
+  // A format we cannot read yet looks the same to the converter as damage, or makes it stop.
+  const version = bytes ? getInddVersion(bytes) : null
+  const isCut = message.startsWith('file truncated') && (version?.major ?? 0) <= NEWEST_READ_VERSION
+  if (!isCut && isUntestedVersion(version)) return 'newer'
   return DAMAGED_MESSAGE.test(message) ? 'incomplete' : 'other'
 }
 

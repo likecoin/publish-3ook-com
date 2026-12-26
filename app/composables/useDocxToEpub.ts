@@ -10,6 +10,7 @@ import {
   canDownload,
   canDownloadPreview,
   chapterGaps,
+  cleanMeta,
   countAiHeadings,
   coverMediaType,
   createGeneration,
@@ -480,11 +481,4 @@ export function useDocxToEpub() {
 
 function readFiles(files: File[]) {
   return Promise.all(files.map(async file => ({ name: file.name, data: await file.arrayBuffer() })))
-}
-
-function cleanMeta(meta: BookMeta): BookMeta {
-  const entries = Object.entries(meta)
-    .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
-    .filter(([, value]) => value !== '' && value !== undefined)
-  return Object.fromEntries(entries) as BookMeta
 }
