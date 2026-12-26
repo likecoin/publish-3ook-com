@@ -10,7 +10,7 @@ import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
 import { leftOutItems } from '~/utils/inddLeftOut'
 import type { PairPages } from '~/utils/inddPairPages'
-import { isInPlace, pairedItems, unpairedItems } from '~/utils/inddPairPages'
+import { isInPlace, isInStep, pairedItems, unpairedItems } from '~/utils/inddPairPages'
 import type { PageRange } from '~/utils/inddRanges'
 import { pagesIn } from '~/utils/inddRanges'
 import { ONE_FILE, nameItemPages, stemOf } from '~/utils/inddFiles'
@@ -200,7 +200,12 @@ export function useInddToEpub() {
             },
           })
         }
-        let taken = pairs.map((one, i) => one.taken ?? paired[i]?.aligned?.own ?? null)
+        // Of a book in several files each is to begin where the last one ends, so those in a row are told too, without a jacket the PDF lacks.
+        let taken = pairs.map((one, i) => {
+          const { aligned, isInRow = false } = paired[i] ?? {}
+          if (one.taken || !aligned || (isInRow && pairs.length === 1)) { return one.taken }
+          return isInRow ? aligned.own.filter(page => page !== null) : aligned.own
+        })
         let read = await readAs(taken)
         if (!isCurrent()) { return }
         // The numbers of an INDD that pages were taken out of may be those of others in print, which its text tells.
@@ -214,10 +219,14 @@ export function useInddToEpub() {
         readWith = pairs.map((one, i) => ({ file: one.pdf!, taken: taken[i]! }))
         const uneven = paired.flatMap((pair, i) => {
           const file = pairs.length > 1 ? i + 1 : undefined
-          if (pair) { return [{ ...pair, file, aligned: isRetold ? null : pair.aligned }] }
+          if (pair) {
+            const isKnown = !!taken[i] || (pair.isInRow && isInStep(read))
+            // What a lone PDF has at its ends is told of by the converter.
+            return isKnown && !taken[i] ? [] : [{ ...pair, file, aligned: isKnown ? pair.aligned : null }]
+          }
           const { name, pages, pageRange } = entries[i] ?? {}
           const pdfPages = inRows[i]?.length
-          return isRetold && pageRange && pdfPages !== pages!.length ? [{ name: name!, pages: pages!, pdfPages: pdfPages!, file, aligned: null }] : []
+          return isRetold && pageRange && pdfPages !== pages!.length ? [{ name: name!, pages: pages!, pdfPages: pdfPages!, isInRow: false, file, aligned: null }] : []
         })
         pairPages = { uneven, isRetold }
         if (read.print.every(({ letters }) => !letters)) { throw new InddPdfError('scan') }

@@ -88,18 +88,16 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
 
   /** How the pages of a file and those of its own PDF go together, where their counts differ. */
   async function align(inddFile: File, pdfFile: File, isCurrent: () => boolean): Promise<PairPages | null> {
-    // What is in a row needs nothing told, and `aligned` is null where nothing is known.
     const { pages } = await compare(inddFile, null)
     const source = sourceOf(await pdf(pdfFile))
     if (!isCurrent() || source.numPages === pages.length) { return null }
     const inPdf = useWholePdf()
     await inPdf.read(source, new Map([[inddFile, (await indd(inddFile)).idml]]), { isCurrent, onPage: () => {} })
     if (!isCurrent() || !inPdf.whole.value) { return null }
-    const counts = { name: inddFile.name, pages, pdfPages: source.numPages }
+    const counts = { name: inddFile.name, pages, pdfPages: source.numPages, isInRow: false }
     if (inPdf.whole.value.refusal) { return { ...counts, aligned: null } }
     await inPdf.look(source, [{ file: inddFile, pages, range: { from: 1, to: source.numPages } }])
-    const { isInRow, aligned } = inPdf.inPlaceOf(inddFile, pages)
-    return isCurrent() && !isInRow ? { ...counts, aligned } : null
+    return isCurrent() ? { ...counts, ...inPdf.inPlaceOf(inddFile, pages) } : null
   }
 
   /** Lets go of the files that are no longer among those chosen, and of the plan made of them. */

@@ -10,22 +10,25 @@ export interface PairPages {
   pages: string[]
   pdfPages: number
   aligned: AlignedPages | null
+  /** Whether they are in the PDF one after another by their numbers, which the converter tells by itself. */
+  isInRow: boolean
 }
 
-/** So many stories, and so great a share of them, that begin on another page than the files say tell of files that do not go together: the converter's own measure. */
-const OFF = 3
-const OFF_SHARE = 0.15
-/** Whether the text of a book read begins where the pages of its files say, as one with pages taken out may have the numbers of others. */
-export function isInPlace({ layout, match: { offset, votes, cast } }: Pick<IdmlBook, 'layout' | 'match'>): boolean {
-  const off = cast - votes
-  return offset === 0 && !layout.pages.some(({ isAdded }) => isAdded) && !(off >= OFF && off >= cast * OFF_SHARE)
+/** Such a share of the stories beginning on other pages than the rest tells of files that do not go together. */
+const OFF_SHARE = 0.1
+/** Whether the text of a book read keeps in step with its PDF, as that of one with pages taken out does not, whatever their numbers say. */
+export function isInStep({ layout, match: { votes, cast } }: Pick<IdmlBook, 'layout' | 'match'>): boolean {
+  return !layout.pages.some(({ isAdded }) => isAdded) && cast - votes <= cast * OFF_SHARE
 }
+/** Whether it begins on the very pages told. */
+export const isInPlace = (book: Pick<IdmlBook, 'layout' | 'match'>) => book.match.offset === 0 && isInStep(book)
 
 const countsOf = ({ name, pages, pdfPages }: PairPages) => `${name}：INDD 有 ${pages.length} 頁，PDF 有 ${pdfPages} 頁`
 
 /** Tells of files that were put together page by page. The pages are not told as “PDF 第 1 頁”, which stands for one of those read. */
 export function pairedItems(pairs: PairPages[]): ReportItem[] {
   const known = pairs.flatMap(pair => pair.aligned ? [{ ...pair, ...pair.aligned }] : [])
+    .filter(({ own, added, unsure }) => added.length || unsure.length || own.includes(null))
   if (!known.length) { return [] }
   return [{
     level: 'yellow',

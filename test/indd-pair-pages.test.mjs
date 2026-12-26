@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { isInPlace, pairedItems, unpairedItems } from '../app/utils/inddPairPages.ts'
+import { isInPlace, isInStep, pairedItems, unpairedItems } from '../app/utils/inddPairPages.ts'
 import { inEnglish } from '../app/utils/inddReportEnglish.ts'
 
 const pages = Array.from({ length: 4 }, (_, i) => ({ label: String(i + 11) }))
@@ -10,14 +10,17 @@ const match = { offset: 0, votes: 20, cast: 20, against: 0 }
 test('a book is in place where its stories begin on the pages told', () => {
   assert.equal(isInPlace({ layout: { pages }, match }), true)
   assert.equal(isInPlace({ layout: { pages }, match: { ...match, votes: 18 } }), true)
-  assert.equal(isInPlace({ layout: { pages }, match: { ...match, votes: 16 } }), false)
+  assert.equal(isInPlace({ layout: { pages }, match: { ...match, votes: 17 } }), false)
+  assert.equal(isInPlace({ layout: { pages }, match: { ...match, votes: 5, cast: 6 } }), false)
   assert.equal(isInPlace({ layout: { pages }, match: { ...match, offset: 2 } }), false)
+  assert.equal(isInStep({ layout: { pages }, match: { ...match, offset: 2 } }), true)
   assert.equal(isInPlace({ layout: { pages: [...pages, { label: '', isAdded: true }] }, match }), false)
 })
 
 test('files put together page by page are told of, with the pages that were not matched', () => {
   const pair = { name: 'a.indd', pages: ['11', '12', '13', '14'], pdfPages: 6 }
   assert.deepEqual(pairedItems([{ ...pair, aligned: null }]), [])
+  assert.deepEqual(pairedItems([{ ...pair, aligned: { own: [1, 2, 3, 4], added: [], unsure: [] } }]), [])
   const [item] = pairedItems([{ ...pair, aligned: { own: [1, 2, null, 6], added: [3], unsure: [4, 5] } }])
   assert.equal(item.level, 'yellow')
   assert.deepEqual(item.detail.split('\n'), [
