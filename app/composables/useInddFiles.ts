@@ -89,15 +89,17 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   /** How the pages of a file and those of its own PDF go together, where their counts differ. */
   async function align(inddFile: File, pdfFile: File, isCurrent: () => boolean): Promise<PairPages | null> {
     const { pages } = await compare(inddFile, null)
-    const source = sourceOf(await pdf(pdfFile))
+    const opened = await pdf(pdfFile)
+    const source = sourceOf(opened)
     if (!isCurrent() || source.numPages === pages.length) { return null }
     const inPdf = useWholePdf()
     await inPdf.read(source, new Map([[inddFile, (await indd(inddFile)).idml]]), { isCurrent, onPage: () => {} })
     if (!isCurrent() || !inPdf.whole.value) { return null }
-    const counts = { name: inddFile.name, pages, pdfPages: source.numPages, isInRow: false }
+    const counts = { name: inddFile.name, pages, pdfPages: source.numPages }
     if (inPdf.whole.value.refusal) { return { ...counts, aligned: null } }
     await inPdf.look(source, [{ file: inddFile, pages, range: { from: 1, to: source.numPages } }])
-    return isCurrent() ? { ...counts, ...inPdf.inPlaceOf(inddFile, pages) } : null
+    await opened.document.cleanup()
+    return isCurrent() ? { ...counts, aligned: inPdf.inPlaceOf(inddFile, pages) } : null
   }
 
   /** Lets go of the files that are no longer among those chosen, and of the plan made of them. */
@@ -235,8 +237,8 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   /** The pages of its PDF that a file is read with, null for all. */
   const pagesTaken = (row: Parameters<typeof rangeOf>[0]) => row.pageRange ? inWhole.takenBy(rangeOf(row)).own : null
   /** What of the files is not in the book, for its report. */
-  const leftOut = computed((): Omit<LeftOut, 'hasCover'> => {
-    const spares = isWhole.value ? inWhole.sparesOf(rows.value.map(rangeOf)) : []
+  const leftOutOf = (isInRows: boolean): Omit<LeftOut, 'hasCover'> => {
+    const spares = (isWhole.value ? inWhole.sparesOf(rows.value.map(rangeOf)) : []).filter(({ kind }) => !isInRows || (kind !== 'inside' && kind !== 'unsure'))
     const pagesOf = (isUnsure: boolean) => spares.filter(({ kind }) => (kind === 'unsure') === isUnsure).flatMap(({ pages }) => pages).sort((a, b) => a - b)
     const pages = pagesOf(false)
     return {
@@ -245,13 +247,10 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
       unsurePages: pagesOf(true),
       textPages: pages.filter(page => inWhole.whole.value!.withText.has(page)),
     }
-  })
+  }
+  const leftOut = computed(() => leftOutOf(false))
   /** The same where the pages within the range of a file were all read with it after all. */
-  const leftOutInRows = computed(() => {
-    const isWithin = (page: number) => taken.value.some(({ pageRange }) => pageRange && page >= pageRange.from && page <= pageRange.to)
-    const { pages, textPages, ...others } = leftOut.value
-    return { ...others, pages: pages.filter(page => !isWithin(page)), textPages: textPages.filter(page => !isWithin(page)), unsurePages: [] }
-  })
+  const leftOutInRows = computed(() => leftOutOf(true))
   const isReady = computed(() => questions.value.every(({ key }) => inWhole.answered.value.has(key)) && taken.value.length > 0 && !taken.value.some(({ file }) => mistyped.value.has(file)) && !notes.value.some(({ problem }) => BLOCKING_PROBLEMS.has(problem)))
 
   function change(at: number, entry: Partial<FileEntry>) {

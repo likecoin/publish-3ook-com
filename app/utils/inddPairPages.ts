@@ -9,10 +9,20 @@ export interface PairPages {
   /** The numbers of its pages, as InDesign has them. */
   pages: string[]
   pdfPages: number
-  aligned: AlignedPages | null
-  /** Whether they are in the PDF one after another by their numbers, which the converter tells by itself. */
-  isInRow: boolean
+  /** `isInRow`: one after another by their numbers, which the converter tells by itself. */
+  aligned: (AlignedPages & { isInRow: boolean }) | null
+  /** Which of the files of the book it is, from 1, where there are several. */
+  file?: number
 }
+/** A file of a book: in a PDF of the whole book, its pages there by their text and by its range; else how it and its own PDF go together, null for as many pages. */
+export interface FilePages {
+  name: string
+  pages: string[]
+  taken: (number | null)[] | null
+  inRow: number[] | null
+  pair: PairPages | null
+}
+type Taken = (number | null)[] | null
 
 /** Such a share of the stories beginning on other pages than the rest tells of files that do not go together. */
 const OFF_SHARE = 0.1
@@ -22,6 +32,30 @@ export function isInStep({ layout, match: { votes, cast } }: Pick<IdmlBook, 'lay
 }
 /** Whether it begins on the very pages told. */
 export const isInPlace = (book: Pick<IdmlBook, 'layout' | 'match'>) => book.match.offset === 0 && isInStep(book)
+
+/** The pages of its PDF that each file is to be read with, null for all as they are. */
+export function pagesToRead(files: FilePages[]): Taken[] {
+  return files.map(({ taken, pair }) => {
+    const aligned = pair?.aligned
+    if (taken || !aligned || (aligned.isInRow && files.length === 1)) { return taken }
+    // Each file is to begin where the last one ends, so one in a row is told too, without a jacket the PDF lacks.
+    return aligned.isInRow ? aligned.own.filter(page => page !== null) : aligned.own
+  })
+}
+
+/** The files whose PDFs have another number of pages and that are to be told of, by the pages `read` was read with. */
+export function unevenPairs(files: FilePages[], taken: Taken[], read: Pick<IdmlBook, 'layout' | 'match'>): PairPages[] {
+  return files.flatMap(({ name, pages, inRow, pair }, i): PairPages[] => {
+    const file = files.length > 1 ? i + 1 : undefined
+    if (pair) {
+      if (taken[i]) { return [{ ...pair, file }] }
+      // What a lone PDF has at its ends is told of by the converter.
+      return pair.aligned?.isInRow && isInStep(read) ? [] : [{ ...pair, file, aligned: null }]
+    }
+    // Read by its range after all.
+    return inRow && taken[i] === inRow && inRow.length !== pages.length ? [{ name, pages, pdfPages: inRow.length, file, aligned: null }] : []
+  })
+}
 
 const countsOf = ({ name, pages, pdfPages }: PairPages) => `${name}：INDD 有 ${pages.length} 頁，PDF 有 ${pdfPages} 頁`
 
@@ -47,7 +81,7 @@ export function pairedItems(pairs: PairPages[]): ReportItem[] {
 }
 
 /** Tells of files that could not be put together page by page, and of the pictures that may be wrong for it. */
-export function unpairedItems(pairs: (PairPages & { file?: number })[], { layout }: Pick<IdmlBook, 'layout'>, report: ReportItem[]): ReportItem[] {
+export function unpairedItems(pairs: PairPages[], { layout }: Pick<IdmlBook, 'layout'>, report: ReportItem[]): ReportItem[] {
   if (!pairs.length) { return [] }
   const files = new Set(pairs.map(({ file }) => file))
   const pictures = layout.graphics.flatMap(({ page, file }) => {

@@ -1,4 +1,5 @@
 import type { PdfPage, PdfSource } from '@likecoin/docx-to-epub'
+import type { PairPages } from '~/utils/inddPairPages'
 import type { AlignedPages, PageRange, PageText } from '~/utils/inddRanges'
 import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, usualWidth, withBlanks } from '~/utils/inddRanges'
 
@@ -172,12 +173,11 @@ export function useWholePdf() {
     answered.value = all
   }
 
-  /** For a PDF of one file, its pages as they are to be read, null where they are not known, and whether they are in a row. */
-  function inPlaceOf(file: File, pages: string[]): { aligned: AlignedPages | null, isInRow: boolean } {
+  /** For a PDF of one file, its pages as they are to be read, null where they are not known. */
+  function inPlaceOf(file: File, pages: string[]): PairPages['aligned'] {
     const { count } = whole.value!
     const known = takenBy({ file, pages, range: { from: 1, to: count } })
-    const isKnown = known.own.length === pages.length
-    return { aligned: isKnown ? known : null, isInRow: isKnown && isInRow(known.own, texts.get(file)!.widths) }
+    return known.own.length === pages.length ? { ...known, isInRow: isInRow(known.own, texts.get(file)!.widths) } : null
   }
 
   return { whole, answered, reset, read, look, find, textOf, takenBy, inPlaceOf, sparesOf, questionsOf, answer }

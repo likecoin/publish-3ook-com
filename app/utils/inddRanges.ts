@@ -1,4 +1,5 @@
 import type { PdfPage } from '@likecoin/docx-to-epub/idml'
+import { COVER_WIDER } from './inddFiles.ts'
 
 /** What a file of a book has, for its pages to be found in a PDF of the whole book. */
 export interface FileText {
@@ -17,25 +18,24 @@ export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pag
   const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
   const designmap = await zip.file('designmap.xml')?.async('string') ?? ''
   const spreads = await Promise.all(Array.from(designmap.matchAll(/<idPkg:Spread src="([^"]+)"/g), ([, src]) => zip.file(src!)?.async('string') ?? ''))
-  let before = 0
   const widths: number[] = []
   const pictured = new Set<number>()
   const filled = new Set<number>()
   for (const spread of spreads) {
-    const { count, ...own } = picturedOf(spread)
+    const own = picturedOf(spread)
+    const before = widths.length
     widths.push(...own.widths)
     for (const page of own.pictured) { pictured.add(before + page) }
     for (const page of own.filled) { filled.add(before + page) }
-    before += count
   }
-  return { texts, pageWidth: width ? Number(width) : null, widths, count: before, pictured, filled }
+  return { texts, pageWidth: width ? Number(width) : null, widths, count: widths.length, pictured, filled }
 }
 
 type Matrix = [number, number, number, number, number, number]
 const within = ([a, b, c, d, x, y]: Matrix, [e, f, g, h, u, v]: Matrix): Matrix => [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y]
 const numbersIn = (text = '') => text.split(' ').map(Number)
 /** The pages of a spread that a picture is on, by the frames of pictures, and those with any frame or line; a picture set within text has no place here. */
-function picturedOf(xml: string): { count: number, widths: number[], pictured: Set<number>, filled: Set<number> } {
+function picturedOf(xml: string): { widths: number[], pictured: Set<number>, filled: Set<number> } {
   const spans: [number, number][] = []
   const pictured = new Set<number>()
   const filled = new Set<number>()
@@ -67,7 +67,7 @@ function picturedOf(xml: string): { count: number, widths: number[], pictured: S
     }
     if (!isEmpty) { open.push({ name: name!, matrix, xs: [] }) }
   }
-  return { count: spans.length, widths: spans.map(([left, right]) => right - left), pictured, filled }
+  return { widths: spans.map(([left, right]) => right - left), pictured, filled }
 }
 export interface PageLine { text: string, isEdge: boolean }
 /** The lines of a page of the PDF, those near its edges being where numbers and running heads stand. */
@@ -356,8 +356,6 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
   return undecided && isTooFew ? null : { own, added, unsure }
 }
 
-/** A jacket laid flat is so many times as wide as a page of the book. */
-const JACKET_WIDER = 1.5
 /**
  * Whether the pages of a file are in its PDF one after another, which the converter tells by itself.
  * It also leaves out the text of those that the PDF lacks at either end, which is right of a jacket and nothing else.
@@ -366,7 +364,7 @@ export function isInRow(own: (number | null)[], widths: number[]): boolean {
   const first = own.findIndex(page => page !== null)
   const last = own.findLastIndex(page => page !== null)
   const usual = [...widths].sort((a, b) => a - b)[Math.floor(widths.length / 2)] ?? 0
-  return first >= 0 && own.every((page, at) => at < first || at > last ? (widths[at] ?? 0) >= usual * JACKET_WIDER : page === own[first]! + at - first)
+  return first >= 0 && own.every((page, at) => at < first || at > last ? (widths[at] ?? 0) >= usual * COVER_WIDER : page === own[first]! + at - first)
 }
 
 /** The files whose pages are also given to another. */
