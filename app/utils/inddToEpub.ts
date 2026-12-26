@@ -267,8 +267,8 @@ export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'c
     const parents = titles.flatMap((one, i) => {
       if (one.level >= level) { return [] }
       const end = titles.findIndex((other, j) => j > i && other.level <= one.level)
-      const child = titles.slice(i + 1, end < 0 ? undefined : end).find(other => other.level === level)
-      return child ? [{ length: lengths.get(one.index) ?? 0, isApart: opensPage.has(child.index) }] : []
+      const [child, ...others] = titles.slice(i + 1, end < 0 ? undefined : end).filter(other => other.level === level)
+      return child ? [{ length: lengths.get(one.index) ?? 0, isApart: opensPage.has(child.index) || (others.length > 0 && others.filter(({ index }) => opensPage.has(index)).length * 2 >= others.length) }] : []
     })
     const isDivided = median(parents.map(({ length }) => length)) <= DIVIDER_CHARS && own.length >= parents.length * DIVIDER_CHILDREN
       // Chapters that each open a page may have a small title right under theirs, which parts nothing.

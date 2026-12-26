@@ -271,6 +271,8 @@ test('suggestSplitLevels takes the level of the chapters, and what stands over t
   assert.deepEqual(splitLevels('1 ~ /2 - 3 - 3 - /2 - 3 -'), [2])
   assert.deepEqual(splitLevels('2 - 2 - 2 -'), [2])
   assert.deepEqual(splitLevels('3 - 3 -'), [3])
+  // The first chapter of a part may begin on the page of the part.
+  assert.deepEqual(splitLevels('1 ~ /2 3 - /3 - /3 - /2 3 - /3 - /3 -'), [2, 3])
   // Parts with nothing in them but their pieces, and pieces that each open a page.
   assert.deepEqual(splitLevels('/1 ~ 2 - 2 - /1 ~ 2 - 2 -'), [1, 2])
   assert.deepEqual(splitLevels('/1 - /2 - /2 - /1 - /2 -'), [1, 2])
