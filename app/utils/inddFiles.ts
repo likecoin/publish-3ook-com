@@ -12,14 +12,19 @@ export interface FileRow {
   sizes?: string
   /** The share of its text that the PDF has, null where that is not known. */
   likeness: number | null
+  /** Its pages in a PDF of the whole book, null where they are not known; left out where it has a PDF of its own. */
+  range?: string | null
+  /** Where its text was found, for one with no range. */
+  places?: string[]
+  isOverlapping?: boolean
 }
 
-export type FileProblem = 'no-pdf' | 'wrong-pdf' | 'unlike-pdf' | 'unproved-pdf' | 'fewer-pdf-pages' | 'more-pdf-pages' | 'pages-overlap' | 'pages-missing' | 'same-pages'
+export type FileProblem = 'no-pdf' | 'wrong-pdf' | 'unlike-pdf' | 'unproved-pdf' | 'fewer-pdf-pages' | 'more-pdf-pages' | 'pages-overlap' | 'pages-missing' | 'same-pages' | 'no-range' | 'repeated-range' | 'unsure-range' | 'overlapping-range' | 'wrong-range'
 /** What a file is told of, `others` being the names or the numbers to fill in. */
 export interface FileNote { problem: FileProblem, name: string, other?: string }
 
 /** Nothing is read with one of these. */
-export const BLOCKING_PROBLEMS: ReadonlySet<FileProblem> = new Set(['no-pdf', 'wrong-pdf'])
+export const BLOCKING_PROBLEMS: ReadonlySet<FileProblem> = new Set(['no-pdf', 'wrong-pdf', 'no-range', 'repeated-range', 'unsure-range', 'overlapping-range', 'wrong-range'])
 /** Below this a PDF is of something else, and below the next one maybe of another version. */
 export const WRONG = 0.5
 export const UNLIKE = 0.8
@@ -35,6 +40,8 @@ const COUNTED = new RegExp(`(?<=第\\s*)${CHINESE}|^${CHINESE}(?=$|[\\s\\p{P}章
 /** A name with the numbers it is counted by in digits, as 第十一章 comes after 第二章. */
 const inDigits = (name: string) => name.replace(COUNTED, one => String(parseChineseNumber(one) ?? one))
 export const byName = (a: string, b: string) => inDigits(stemOf(a)).localeCompare(inDigits(stemOf(b)), 'zh-Hant', { numeric: true })
+
+export const isCounted = (name: string) => /\d/.test(inDigits(stemOf(name)))
 
 const ROMAN: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }
 /** Where a page number stands: those in Roman numerals, as of prefaces, come before the rest. */
@@ -93,7 +100,10 @@ export function isCoverFile({ name, count, width }: { name: string, count: numbe
 
 /** What to look at before the files are read as one, those in the way first. */
 export function fileNotes(rows: FileRow[]): FileNote[] {
-  const pairs = rows.flatMap(({ name, pages, pdf, pdfPages, likeness }): FileNote[] => {
+  const pairs = rows.flatMap(({ name, pages, pdf, pdfPages, likeness, range, places = [], isOverlapping }): FileNote[] => {
+    if (range === null) { return [places.length ? { problem: places.length > 1 ? 'repeated-range' : 'unsure-range', name, other: places.join('、') } : { problem: 'no-range', name }] }
+    if (isOverlapping) { return [{ problem: 'overlapping-range', name }] }
+    if (range && likeness !== null && likeness < WRONG) { return [{ problem: 'wrong-range', name, other: range }] }
     if (!pdf) { return [{ problem: 'no-pdf', name }] }
     if (likeness !== null && likeness < WRONG) { return [{ problem: 'wrong-pdf', name, other: pdf }] }
     const counts = `${pages.length}／${pdfPages}`
@@ -102,7 +112,8 @@ export function fileNotes(rows: FileRow[]): FileNote[] {
     return [
       ...(likeness === null ? [{ problem: 'unproved-pdf' as const, name, other: pdf }] : []),
       ...(likeness !== null && likeness < UNLIKE ? [{ problem: 'unlike-pdf' as const, name, other: pdf }] : []),
-      ...(pdfPages < pages.length && !isSpreads ? [{ problem: 'fewer-pdf-pages' as const, name, other: counts }] : []),
+      // Of a PDF of the whole book the pages it lacks are told one by one.
+      ...(range === undefined && pdfPages < pages.length && !isSpreads ? [{ problem: 'fewer-pdf-pages' as const, name, other: counts }] : []),
       ...(pdfPages > pages.length ? [{ problem: 'more-pdf-pages' as const, name, other: counts }] : []),
     ]
   })
@@ -134,6 +145,8 @@ export interface PagesOfFiles {
   files: string[]
   /** The file and the printed number of each page of the PDFs. */
   pages: ReadonlyMap<number, { file: string, page: string | null }>
+  /** For a PDF of the whole book, what each page that was read is in it, null for one it lacks. */
+  whole?: (number | null)[]
 }
 export const ONE_FILE: PagesOfFiles = { files: [], pages: new Map() }
 
@@ -145,8 +158,8 @@ const NAMED = {
 const PAGES = /(?<!\p{L})(?:PDF|INDD)(?: 第 ([\p{L}\d#]+(?:、[\p{L}\d#]+)*) 頁| pages? ([\p{L}\d#]+(?:, [\p{L}\d#]+)*))/gu
 
 /** The pages of a text by the name of their file and the number printed on them, for a book in several files. */
-export function nameFilePages(text: string, { files, pages }: PagesOfFiles): string {
-  if (!files.length) { return text }
+export function nameFilePages(text: string, { files, pages, whole }: PagesOfFiles): string {
+  if (!files.length && !whole) { return text }
   const placeOf = (label: string) => {
     const [, at, page] = /^(\d+)#(.*)$/u.exec(label) ?? []
     return at ? { file: files[Number(at) - 1], page } : pages.get(Number(label))
@@ -154,13 +167,13 @@ export function nameFilePages(text: string, { files, pages }: PagesOfFiles): str
   return text.replace(PAGES, (all: string, zh?: string, en?: string) => {
     const own = (zh?.split('、') ?? en!.split(', ')).map(placeOf)
     // One that InDesign has no page for keeps its number in the PDFs.
-    if (!own.every(one => one?.file && one.page)) { return all }
+    if (!own.every(one => one?.file && one.page)) { return whole && all.startsWith('PDF') ? all.replace(/(?<![\p{L}\d#])\d+(?![\d#])/gu, number => String(whole[Number(number) - 1] ?? '?')) : all }
     const names = [...new Set(own.map(one => one!.file!))]
     return names.map(file => NAMED[zh ? 'zh' : 'en'](file, own.filter(one => one!.file === file).map(one => one!.page!))).join(zh ? '；' : '; ')
   })
 }
 
 export function nameItemPages(item: ReportItem, places: PagesOfFiles): ReportItem {
-  if (!places.files.length) { return item }
+  if (!places.files.length && !places.whole) { return item }
   return { ...item, message: nameFilePages(item.message, places), ...(item.detail !== undefined && { detail: nameFilePages(item.detail, places) }) }
 }

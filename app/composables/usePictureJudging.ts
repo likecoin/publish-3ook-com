@@ -1,15 +1,14 @@
 import type { IdmlBook, JudgedPage, PageCandidates, PictureItem, PictureJudgement } from '@likecoin/docx-to-epub/idml'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { PdfSource } from '@likecoin/docx-to-epub'
 import { createGeneration } from '~/utils/docxToEpub'
 import type { JudgeFailure } from '~/utils/inddToEpub'
 import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
-import { pdfSource } from '~/utils/pdf'
 
 /**
  * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so.
- * `wholePdfs` gives the PDFs of the book, or null once they are closed.
+ * `wholePdf` gives the PDFs of the book as one, or null once they are closed.
  */
-export function usePictureJudging(progress: Ref<string>, wholePdfs: () => Promise<PDFDocumentProxy[] | null>) {
+export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PdfSource | null>) {
   const { t: $t } = useI18n()
   const apiFetch = useLikeCoApiFetch()
 
@@ -68,9 +67,8 @@ export function usePictureJudging(progress: Ref<string>, wholePdfs: () => Promis
     progress.value = $t('indd_to_epub.progress_judge', { current: 1, total })
     try {
       const { pageToJudge } = await import('@likecoin/docx-to-epub/idml')
-      const documents = await wholePdfs()
-      if (!documents || !isCurrent()) { return }
-      const pdf = pdfSource(documents)
+      const pdf = await wholePdf()
+      if (!pdf || !isCurrent()) { return }
       const stopped = await judgePages<PageCandidates, PictureItem>(numbers, {
         prepare: number => pageToJudge({ book, pdf, number }),
         ask: ({ image, items }, askSignal) => apiFetch<PictureJudgement>('/likernft/book/indd/pictures', {

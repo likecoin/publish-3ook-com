@@ -1,4 +1,5 @@
 import type { ReportItem } from '@likecoin/docx-to-epub'
+import { leftOutInEnglish } from './inddLeftOut.ts'
 
 // The converter writes its report in Chinese. Each message here is by the item's code, with $1, $2… for
 // the numbers of the Chinese one in order.
@@ -157,6 +158,8 @@ function lineInEnglish(line: string): string {
 }
 
 export function inEnglish(item: ReportItem): ReportItem {
+  const leftOut = leftOutInEnglish(item)
+  if (leftOut) { return leftOut }
   const numbers = item.message.match(/\d+/g) ?? []
   const message = item.code === 'versions-differ' && item.message.includes('未能重新對位') ? UNPLACED : MESSAGES[item.code]
   // A message with fewer numbers than its English one has changed, and is better as it is.

@@ -96,6 +96,7 @@
             variant="subtle"
             icon="i-heroicons-exclamation-triangle"
             :description="sizeNotice"
+            :ui="{ title: 'text-highlighted', description: 'text-default' }"
           />
           <UAlert
             v-if="unsupportedNotice"
@@ -104,6 +105,7 @@
             icon="i-heroicons-exclamation-triangle"
             :title="$t('indd_to_epub.files_unsupported')"
             :description="unsupportedNotice"
+            :ui="{ title: 'text-highlighted', description: 'text-default' }"
             role="status"
           />
           <InddFiles
@@ -112,6 +114,7 @@
             :pdfs="pdfs"
             :disabled="isBusy"
             @pair="pairFile"
+            @range="giveRange"
           />
 
           <div class="grid sm:grid-cols-2 gap-4">
@@ -412,6 +415,7 @@ import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/util
 import { PDF_FILE_MISSING } from '~/utils/indd-convert'
 import { withoutDoubles } from '~/utils/idmlFile'
 import { nameItemPages } from '~/utils/inddFiles'
+import type { PageRange } from '~/utils/inddRanges'
 import { inEnglish } from '~/utils/inddReportEnglish'
 import { BOOK_ACCEPT, INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isBookFileName, isPdfFileName } from '~/utils/inddToEpub'
 
@@ -425,7 +429,7 @@ const { showErrorToast } = useToastComposable()
 
 const {
   step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
-  runCheck, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+  runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
 useSeoMeta({
@@ -511,7 +515,7 @@ const sizeNotice = computed(() => {
 /** What to do about files that cannot be made into one book yet. */
 const unsupportedNotice = computed(() => {
   const [n, m] = [indds.value.length, pdfs.value.length]
-  if (n > 1 && m === 1) { return $t('indd_to_epub.files_one_pdf', { n }) }
+  if (n > 1 && m === 1 && files.whole.value?.refusal === 'spreads') { return $t('indd_to_epub.files_in_spreads') }
   if (n === 1 && m > 1) { return $t('indd_to_epub.files_one_indd', { n: m }) }
   return ''
 })
@@ -532,7 +536,7 @@ const canGoNext = computed(() => {
 
 const wording = computed(() => {
   const isEnglish = locale.value === 'en'
-  if (!isEnglish && !places.value.files.length) { return undefined }
+  if (!isEnglish && !places.value.files.length && !places.value.whole) { return undefined }
   return (item: ReportItem) => nameItemPages(isEnglish ? inEnglish(item) : item, places.value)
 })
 
@@ -559,6 +563,13 @@ async function pairFile(at: number, file: File) {
   if (isBusy.value) { return }
   clearFailure()
   try { await runPair(at, file) }
+  catch (error) { showFailure(error) }
+}
+
+async function giveRange(at: number, range: PageRange) {
+  if (isBusy.value) { return }
+  clearFailure()
+  try { await runRange(at, range) }
   catch (error) { showFailure(error) }
 }
 

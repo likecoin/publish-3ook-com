@@ -163,18 +163,45 @@ export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = fals
   return isWatched ? openWatched(pdfjs, options) : pdfjs.getDocument(options).promise
 }
 
+/** A page as large as another, with nothing on it. */
+function emptyPage(like: PDFPageProxy): PDFPageProxy {
+  const own = {
+    view: like.view,
+    rotate: like.rotate,
+    ref: like.ref,
+    getViewport: (options: Parameters<PDFPageProxy['getViewport']>[0]) => like.getViewport(options),
+    getTextContent: async () => ({ items: [] }),
+    getOperatorList: async () => ({ fnArray: [], argsArray: [] }),
+    render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      return { promise: Promise.resolve() }
+    },
+    cleanup: () => like.cleanup(),
+  }
+  return own as unknown as PDFPageProxy
+}
+
 /**
  * PDFs as one run of pages, for docx-to-epub to cut the tables out of.
- * `trims` are those of each from `pdfTrims`, as pdf.js does not tell where a page is to be cut.
+ * `trims` are those of each from `pdfTrims`, as pdf.js does not tell where a page is to be cut;
+ * `taken` are the pages to take of each in their order, null for an empty one, or all where there is none.
  */
-export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>[]): PdfSource {
-  const pages = documents.flatMap((document, at) => Array.from({ length: document.numPages }, (_, i) => ({ document, number: i + 1, trims: trims?.[at] })))
+export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>[], taken?: ((number | null)[] | null)[]): PdfSource {
+  const pages = documents.flatMap((document, at) => {
+    const numbers = taken?.[at] ?? Array.from({ length: document.numPages }, (_, i) => i + 1)
+    // An empty page is as large as the one before it, or the next, as the first may be wider than the rest.
+    const like = (i: number) => numbers.slice(0, i).findLast(number => number !== null) ?? numbers.find(number => number !== null) ?? 1
+    return numbers.map((number, i) => ({ document, number: number ?? like(i), isEmpty: number === null, trims: trims?.[at] }))
+  })
   const open = async (number: number) => {
     const page = pages[number - 1]!
     const { PagesMapper } = await loadPdfJs()
     // pdf.js keeps one count of pages for all its documents, that of the last one opened, and refuses the pages past it.
     PagesMapper.instance.pagesNumber = page.document.numPages
-    return page.document.getPage(page.number)
+    const own = await page.document.getPage(page.number)
+    return page.isEmpty ? emptyPage(own) : own
   }
   // What was read may lack letters or colours, which nobody could tell from what the page has.
   const checked = <T>(number: number, result: T): T => {

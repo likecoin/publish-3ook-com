@@ -10,7 +10,7 @@
       />
       <p
         class="text-sm text-muted"
-        v-text="$t('indd_to_epub.files_description')"
+        v-text="$t(isWhole ? `indd_to_epub.files_description_whole${orders?.chosen ? `_${orders.chosen}` : ''}` : 'indd_to_epub.files_description')"
       />
     </div>
 
@@ -55,9 +55,19 @@
         >
           <span
             class="text-xs text-muted"
-            v-text="$t('indd_to_epub.files_pdf')"
+            v-text="$t(isWhole ? 'indd_to_epub.files_range' : 'indd_to_epub.files_pdf')"
+          />
+          <InddPageRange
+            v-if="isWhole"
+            :range="row.pageRange ?? null"
+            :name="row.name"
+            :count="files.whole.value?.count ?? 0"
+            :disabled="disabled"
+            @change="emit('range', at, $event)"
+            @mistyped="files.setMistyped(row.file, $event)"
           />
           <USelect
+            v-else
             :model-value="row.pdfFile ? keyOf(row.pdfFile) : undefined"
             :items="pdfs.map(file => ({ label: file.name, value: keyOf(file) }))"
             :placeholder="$t('indd_to_epub.files_pdf_none')"
@@ -69,7 +79,7 @@
             @update:model-value="choosePdf(at, $event)"
           />
           <UBadge
-            v-if="row.pdfFile"
+            v-if="isWhole ? row.pageRange : row.pdfFile"
             :color="isAlike(row.likeness) ? 'success' : row.likeness === null ? 'neutral' : 'warning'"
             variant="subtle"
             :label="$t(isAlike(row.likeness) ? 'indd_to_epub.files_alike' : row.likeness === null ? 'indd_to_epub.files_unproved' : 'indd_to_epub.files_unlike')"
@@ -83,6 +93,11 @@
       </li>
     </ol>
 
+    <InddWholePdf
+      v-if="isWhole"
+      :files="files"
+      :disabled="disabled"
+    />
     <UAlert
       v-if="blocking.length"
       color="error"
@@ -90,7 +105,7 @@
       icon="i-heroicons-x-circle"
       :title="$t('indd_to_epub.files_blocked')"
       :description="blocking.join('\n')"
-      :ui="{ description: 'whitespace-pre-line break-words' }"
+      :ui="{ title: 'text-highlighted', description: 'whitespace-pre-line break-words text-default' }"
       role="alert"
     />
     <UAlert
@@ -100,19 +115,20 @@
       icon="i-heroicons-exclamation-triangle"
       :title="$t('indd_to_epub.files_look')"
       :description="warnings.join('\n')"
-      :ui="{ description: 'whitespace-pre-line break-words' }"
+      :ui="{ title: 'text-highlighted', description: 'whitespace-pre-line break-words text-default' }"
       role="status"
     />
   </section>
 </template>
 
 <script setup lang="ts">
+import type { PageRange } from '~/utils/inddRanges'
 import type { FileNote } from '~/utils/inddFiles'
 import { BLOCKING_PROBLEMS, UNLIKE, pageSpan } from '~/utils/inddFiles'
 
 const { files, pdfs, disabled } = defineProps<{ files: ReturnType<typeof useInddFiles>, pdfs: File[], disabled?: boolean }>()
-const emit = defineEmits<{ pair: [at: number, file: File] }>()
-const { rows, notes, move, change } = files
+const emit = defineEmits<{ pair: [at: number, file: File], range: [at: number, range: PageRange] }>()
+const { rows, notes, move, change, isWhole, orders } = files
 const { t: $t } = useI18n()
 
 // Below the fields, which grow with the files in them.
