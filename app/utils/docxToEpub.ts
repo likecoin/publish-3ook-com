@@ -459,14 +459,16 @@ export interface BuildChoices {
   typedNotes?: number[]
   /** The tables to set as lines of text, by their first paragraph, unset while none is ticked. */
   tablesAsRows?: number[]
+  /** Whether pages designed around the title of a chapter have it as text, and are not kept as pictures. */
+  hasTextOpeners?: boolean
   /** Spaces between Chinese and Latin text. */
   hasSpacing: boolean
 }
 
 export function isSameChoices(a: BuildChoices, b: BuildChoices): boolean {
   const sorted = (indexes?: number[]) => indexes ? [...indexes].sort((x, y) => x - y) : null
-  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, dropTabName, pageBreaks, typedNotes, tablesAsRows, hasSpacing }: BuildChoices) => JSON.stringify([
-    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, dropTabName ?? null, pageBreaks ?? null, sorted(typedNotes), sorted(tablesAsRows), hasSpacing,
+  const key = ({ sceneBreaks, stripTitleMarks, captions, notCaptions, dropContentsPages, dropTabName, pageBreaks, typedNotes, tablesAsRows, hasTextOpeners, hasSpacing }: BuildChoices) => JSON.stringify([
+    sorted(sceneBreaks), stripTitleMarks ?? null, sorted(captions), sorted(notCaptions), dropContentsPages ?? null, dropTabName ?? null, pageBreaks ?? null, sorted(typedNotes), sorted(tablesAsRows), !!hasTextOpeners, hasSpacing,
   ])
   return key(a) === key(b)
 }
