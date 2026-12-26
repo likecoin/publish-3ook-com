@@ -180,7 +180,7 @@
       />
       <p
         class="text-xs text-muted"
-        v-text="$t('docx_to_epub.scene_breaks_hint')"
+        v-text="$t(keepsBlankSpace ? 'indd_to_epub.scene_breaks_hint' : 'docx_to_epub.scene_breaks_hint')"
       />
       <URadioGroup
         :model-value="choices.sceneBreaks === undefined ? undefined : choices.sceneBreaks.length ? 'keep' : 'drop'"
@@ -208,6 +208,29 @@
           />
         </li>
       </ul>
+    </div>
+
+    <div
+      v-if="hasOpeners"
+      class="flex flex-col gap-2"
+    >
+      <p
+        class="text-sm font-medium"
+        v-text="$t('indd_to_epub.openers_title')"
+      />
+      <p
+        class="text-xs text-muted"
+        v-text="$t('indd_to_epub.openers_hint')"
+      />
+      <URadioGroup
+        :model-value="choices.hasTextOpeners ? 'text' : 'picture'"
+        :items="openerItems"
+        :disabled="disabled"
+        orientation="horizontal"
+        :ui="{ fieldset: 'flex-wrap', wrapper: 'w-auto' }"
+        :aria-label="$t('indd_to_epub.openers_title')"
+        @update:model-value="choices = { ...choices, hasTextOpeners: $event === 'text' }"
+      />
     </div>
 
     <USwitch
@@ -244,15 +267,20 @@ import { contentsPageLines, paragraphOpening } from '~/utils/docxToEpub'
 const { t: $t } = useI18n()
 
 const choices = defineModel<BuildChoices>({ required: true })
-const { blankLines, markedTitles, possibleCaptions, contentsPages, tabName, pageBreaks, typedNotes, paragraphs = [] } = defineProps<{
+// Only a Word manuscript has the optional ones.
+const { blankLines, markedTitles = [], possibleCaptions = [], contentsPages = [], tabName = null, pageBreaks = [], typedNotes = [], paragraphs = [], keepsBlankSpace = false, hasOpeners = false } = defineProps<{
   blankLines: BlankLines[]
-  markedTitles: string[]
-  possibleCaptions: PossibleCaption[]
-  contentsPages: ContentsPage[]
-  tabName: string | null
-  pageBreaks: PageBreak[]
-  typedNotes: TypedNotes[]
+  markedTitles?: string[]
+  possibleCaptions?: PossibleCaption[]
+  contentsPages?: ContentsPage[]
+  tabName?: string | null
+  pageBreaks?: PageBreak[]
+  typedNotes?: TypedNotes[]
   paragraphs?: ParaInfo[]
+  /** Whether blank lines that are no scene breaks stay as space, as they do in a book from InDesign. */
+  keepsBlankSpace?: boolean
+  /** Whether pages designed around the title of a chapter can be kept as pictures, as in a book from InDesign. */
+  hasOpeners?: boolean
   /** Whether the EPUB on show was made with other choices. */
   isChanged?: boolean
   disabled?: boolean
@@ -279,7 +307,11 @@ const pageBreakItems = computed(() => (['keep', 'star', 'drop'] as const).map(va
 // The report says what is wrong with the rest, which are never converted.
 const pairedNotes = computed(() => typedNotes.filter(({ problems }) => !problems.length))
 const sceneBreakItems = computed(() => (['drop', 'keep'] as const).map(value => ({
-  value, label: $t(`docx_to_epub.scene_breaks_${value}`),
+  value, label: $t(keepsBlankSpace && value === 'drop' ? 'indd_to_epub.scene_breaks_drop' : `docx_to_epub.scene_breaks_${value}`),
+})))
+
+const openerItems = computed(() => (['picture', 'text'] as const).map(value => ({
+  value, label: $t(`indd_to_epub.openers_${value}`),
 })))
 
 // Text beside its picture is a caption unless the author says no, a line under one only if they say so.
