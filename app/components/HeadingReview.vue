@@ -109,10 +109,12 @@
         :key="row.index"
         class="flex items-center gap-3 px-3 py-2 text-sm"
       >
+        <!-- Sentry notes a click by data-sentry-element, and not by the label, which holds the title. -->
         <UCheckbox
           :model-value="row.checked"
           :disabled="disabled"
           :aria-label="row.text"
+          data-sentry-element="heading-check"
           @update:model-value="setRole(row.index, $event ? roleOfLevel(row.level) : 'body')"
         />
         <span
@@ -132,6 +134,7 @@
           :items="LEVEL_ITEMS"
           :disabled="disabled"
           :aria-label="`${row.text} · ${$t('docx_to_epub.column_level')}`"
+          data-sentry-element="heading-level"
           size="sm"
           class="w-20"
           @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"

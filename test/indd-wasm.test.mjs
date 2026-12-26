@@ -44,8 +44,9 @@ test('failures are told apart by what the user can do', () => {
     return failureReason(bytes)
   }
   assert.equal(savedBy(21), 'incomplete')
-  assert.equal(savedBy(22), 'newer')
-  assert.equal(savedBy(22, false), 'newer')
+  assert.equal(savedBy(22), 'incomplete')
+  assert.equal(savedBy(23), 'newer')
+  assert.equal(savedBy(23, false), 'newer')
   assert.equal(getInddErrorReason('unreachable', new Uint8Array(signature)), 'other')
   assert.equal(getInddErrorReason('The file could not be read'), 'other')
 })
