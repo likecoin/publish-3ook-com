@@ -145,8 +145,8 @@ export interface PagesOfFiles {
   files: string[]
   /** The file and the printed number of each page of the PDFs. */
   pages: ReadonlyMap<number, { file: string, page: string | null }>
-  /** For a PDF of the whole book, what each page that was read is in it. */
-  whole?: number[]
+  /** For a PDF of the whole book, what each page that was read is in it, null for one it lacks. */
+  whole?: (number | null)[]
 }
 export const ONE_FILE: PagesOfFiles = { files: [], pages: new Map() }
 
@@ -167,7 +167,7 @@ export function nameFilePages(text: string, { files, pages, whole }: PagesOfFile
   return text.replace(PAGES, (all: string, zh?: string, en?: string) => {
     const own = (zh?.split('、') ?? en!.split(', ')).map(placeOf)
     // One that InDesign has no page for keeps its number in the PDFs.
-    if (!own.every(one => one?.file && one.page)) { return whole && all.startsWith('PDF') ? all.replace(/(?<![\p{L}\d#])\d+(?![\d#])/gu, number => String(whole[Number(number) - 1] ?? number)) : all }
+    if (!own.every(one => one?.file && one.page)) { return whole && all.startsWith('PDF') ? all.replace(/(?<![\p{L}\d#])\d+(?![\d#])/gu, number => String(whole[Number(number) - 1] ?? '?')) : all }
     const names = [...new Set(own.map(one => one!.file!))]
     return names.map(file => NAMED[zh ? 'zh' : 'en'](file, own.filter(one => one!.file === file).map(one => one!.page!))).join(zh ? '；' : '; ')
   })

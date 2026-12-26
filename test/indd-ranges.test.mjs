@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { findRanges, idmlText, isBlankImage, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
+import { alignPages, findRanges, idmlText, isBlankImage, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -167,4 +167,21 @@ test('a page of one colour is empty, whatever the printer has beside it', () => 
 test('the width of the book is that of most pages, not of a cover or a spine', () => {
   assert.equal(usualWidth([{ pageWidth: 450, count: 1 }, { pageWidth: 30, count: 1 }, { pageWidth: 298, count: 40 }, { pageWidth: null, count: 9 }]), 298)
   assert.equal(usualWidth([{ pageWidth: null, count: 3 }]), null)
+})
+
+test('each page of a file is lined up with its own in the PDF, over plates put in and pages missing', () => {
+  const range = { from: 1, to: 10 }
+  const plates = [page('圖一'), page('圖二')]
+  assert.deepEqual(alignPages({ from: 1, to: 8 }, FILES[0], A.printed), { own: [1, 2, 3, 4, 5, 6, 7, 8], added: [] })
+  assert.deepEqual(alignPages(range, FILES[0], [...A.printed.slice(0, 4), ...plates, ...A.printed.slice(4)]), { own: [1, 2, 3, 4, 7, 8, 9, 10], added: [5, 6] })
+  assert.deepEqual(alignPages({ from: 1, to: 7 }, FILES[0], without(A.printed, 3)).own.filter(one => one === null).length, 1)
+})
+
+test('of pages that have no number, those with the text of the file are told from plates, and others are not guessed', () => {
+  const bare = A.printed.map((lines, i) => i === 4 ? lines.filter(({ isEdge }) => !isEdge) : lines)
+  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], [...bare.slice(0, 4), page('圖一'), ...bare.slice(4)]), { own: [1, 2, 3, 4, 6, 7, 8, 9], added: [5] })
+  const drawn = A.printed.map((lines, i) => i === 4 ? page('圖') : lines)
+  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], [...drawn.slice(0, 4), page('圖一'), ...drawn.slice(4)]), { own: [1, 2, 3, 4, null, 7, 8, 9], added: [5, 6] })
+  const unnumbered = A.printed.map(lines => lines.filter(({ isEdge }) => !isEdge))
+  assert.equal(alignPages({ from: 1, to: 7 }, FILES[0], unnumbered.slice(1)), null)
 })

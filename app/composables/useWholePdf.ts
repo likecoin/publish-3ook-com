@@ -1,6 +1,6 @@
 import type { PdfPage, PdfSource } from '@likecoin/docx-to-epub'
 import type { PageRange, PageText } from '~/utils/inddRanges'
-import { findRanges, idmlText, isBlankImage, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, sparePages, usualWidth, withBlanks } from '~/utils/inddRanges'
+import { alignPages, findRanges, idmlText, isBlankImage, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, usualWidth, withBlanks } from '~/utils/inddRanges'
 
 interface Whole {
   count: number
@@ -10,12 +10,16 @@ interface Whole {
   refusal: 'spreads' | 'scan' | null
   boxes: Pick<PdfPage, 'view' | 'trim' | 'rotate'>[]
 }
+interface OwnRange { file: File, pages: string[], range: PageRange | null }
+type Taken = NonNullable<ReturnType<typeof alignPages>>
 /** What whoever makes the book is to say yes to before it is read; `key` changes with the pages it is of. */
 export interface PageQuestion {
   key: string
-  kind: 'text' | 'between' | 'outside' | 'missing'
+  kind: 'text' | 'between' | 'outside' | 'inside' | 'missing'
   /** Pages of the PDF, for those that go with no file. */
   pages: number[]
+  /** How many empty pages are among them, which `pages` leaves out. */
+  blanks: number
   /** For a file that the PDF lacks pages of. */
   missing?: { name: string, pages: string[], count: number, pictured: string[] }
 }
@@ -28,6 +32,8 @@ export function useWholePdf() {
   const blank = shallowRef(new Set<number>())
   const looked = new Set<number>()
   let texts = new Map<File, Awaited<ReturnType<typeof idmlText>>>()
+  let aligned = new Map<string, Taken>()
+  let ids = new Map<File, number>()
 
   function reset() {
     whole.value = null
@@ -35,6 +41,8 @@ export function useWholePdf() {
     blank.value = new Set()
     looked.clear()
     texts = new Map()
+    aligned = new Map()
+    ids = new Map()
   }
 
   /** Reads the text of the PDF; a PDF of spreads is not read further, as a page of it may be of two files. */
@@ -63,11 +71,25 @@ export function useWholePdf() {
     whole.value = { count: source.numPages, lines, boxes, withText, refusal }
   }
 
+  /** Which pages of the PDF a file is read with, and those within its range that it has none for. */
+  function takenBy({ file, pages, range }: OwnRange): Taken {
+    if (!range) { return { own: [], added: [] } }
+    if (!ids.has(file)) { ids.set(file, ids.size) }
+    const key = `${ids.get(file)}:${rangeSpan(range)}`
+    const known = aligned.get(key) ?? alignPages(range, { pages, texts: texts.get(file)!.texts }, whole.value!.lines) ?? { own: pagesIn(range), added: [] }
+    aligned.set(key, known)
+    return known
+  }
+  /** The pages that are read with no file, those within the range of one last. */
+  const sparesOf = (files: OwnRange[]) => whole.value
+    ? [...sparePages(files.map(({ range }) => range), whole.value.count).map(range => ({ kind: range.kind as PageQuestion['kind'], pages: pagesIn(range) })), ...files.map(own => ({ kind: 'inside' as const, pages: takenBy(own).added }))]
+    : []
+
   /** Looks at the pages of no file that have next to no text, to tell those that are empty. */
-  async function look(source: PdfSource, ranges: (PageRange | null)[]) {
+  async function look(source: PdfSource, files: OwnRange[]) {
     const own = whole.value!
-    const { count, withText, boxes } = own
-    for (const number of sparePages(ranges, count).flatMap(pagesIn)) {
+    const { withText, boxes } = own
+    for (const number of sparesOf(files).flatMap(({ pages }) => pages)) {
       if (withText.has(number) || looked.has(number)) { continue }
       const { view: [x0, y0, x1, y1], trim, rotate } = boxes[number - 1]!
       const [left, bottom, right, top] = trim && !rotate ? trim : [x0, y0, x1, y1]
@@ -85,7 +107,7 @@ export function useWholePdf() {
   async function find(source: PdfSource, files: { file: File, pages: string[] }[]) {
     const { count, lines } = whole.value!
     const { ranges, places } = findRanges(files.map(({ file, pages }) => ({ pages, texts: texts.get(file)!.texts })), lines)
-    await look(source, ranges)
+    await look(source, files.map((own, i) => ({ ...own, range: ranges[i]! })))
     return { ranges: withBlanks(ranges, count, blank.value), places }
   }
 
@@ -103,27 +125,25 @@ export function useWholePdf() {
     }
   }
 
-  const spareOf = (ranges: (PageRange | null)[]) => whole.value ? sparePages(ranges, whole.value.count) : []
-
-  function questionsOf(files: { file: File, pages: string[], range: PageRange | null }[], all: (PageRange | null)[]): PageQuestion[] {
+  function questionsOf(files: OwnRange[], all: OwnRange[]): PageQuestion[] {
     if (!whole.value) { return [] }
     const { lines, withText } = whole.value
-    const spare = spareOf(all).flatMap((range) => {
-      const pages = pagesIn(range)
+    const spare = sparesOf(all).flatMap(({ kind: own, pages }) => {
       // The pages of a file that is not among those chosen are told of as one, its pictures with its text.
-      const kind = pages.some(page => withText.has(page)) ? 'text' as const : range.kind
-      return pages.filter(page => !blank.value.has(page)).map(page => ({ page, kind }))
+      const kind = own !== 'inside' && pages.some(page => withText.has(page)) ? 'text' : own
+      return pages.map(page => ({ page, kind }))
     })
-    const groups = (['text', 'between', 'outside'] as const).flatMap((kind): PageQuestion[] => {
-      const pages = spare.filter(one => one.kind === kind).map(({ page }) => page)
-      return pages.length ? [{ key: `${kind}:${pages}`, kind, pages }] : []
+    const groups = (['text', 'inside', 'between', 'outside'] as const).flatMap((kind): PageQuestion[] => {
+      const all = spare.filter(one => one.kind === kind).map(({ page }) => page)
+      const pages = all.filter(page => !blank.value.has(page))
+      return pages.length ? [{ key: `${kind}:${pages}`, kind, pages, blanks: all.length - pages.length }] : []
     })
     const missing = files.flatMap(({ file, pages, range }): PageQuestion[] => {
       const gaps = range ? pageGaps(range, { pages }, lines) : []
       if (!gaps.length) { return [] }
       const own = gaps.flatMap(gap => gap.pages)
       const pictured = [...texts.get(file)!.pictured].map(at => pages[at]!).filter(page => own.includes(page))
-      return [{ key: `missing:${file.name}:${own}`, kind: 'missing', pages: [], missing: { name: file.name, pages: own, count: gaps.reduce((sum, { count }) => sum + count, 0), pictured } }]
+      return [{ key: `missing:${file.name}:${own}`, kind: 'missing', pages: [], blanks: 0, missing: { name: file.name, pages: own, count: gaps.reduce((sum, { count }) => sum + count, 0), pictured } }]
     })
     return [...groups, ...missing]
   }
@@ -135,5 +155,5 @@ export function useWholePdf() {
     answered.value = all
   }
 
-  return { whole, answered, reset, read, look, find, textOf, spareOf, questionsOf, answer }
+  return { whole, answered, reset, read, look, find, textOf, takenBy, sparesOf, questionsOf, answer }
 }

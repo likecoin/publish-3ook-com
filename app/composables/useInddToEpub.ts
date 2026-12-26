@@ -10,7 +10,6 @@ import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
 import { leftOutItems } from '~/utils/inddLeftOut'
 import type { PageRange } from '~/utils/inddRanges'
-import { pagesIn } from '~/utils/inddRanges'
 import { ONE_FILE, nameItemPages, stemOf } from '~/utils/inddFiles'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
@@ -56,7 +55,7 @@ export function useInddToEpub() {
   /** One of each is read as it is; more are looked over first. */
   const isInFiles = computed(() => indds.value.length > 1 || pdfs.value.length > 1)
   /** The PDFs that the book was read with, and which pages of them, null for all. */
-  let readWith: { file: File, range: PageRange | null }[] = []
+  let readWith: { file: File, taken: (number | null)[] | null }[] = []
   /** Where each page of the PDFs is printed, empty for a book in one file. */
   const places = shallowRef(ONE_FILE)
   const controller = new AbortController()
@@ -136,7 +135,7 @@ export function useInddToEpub() {
       // Closed or replaced meanwhile.
       if (readWith !== own) { return null }
     }
-    return documents.length ? pdfSource(documents, undefined, own.map(({ range }) => range)) : null
+    return documents.length ? pdfSource(documents, undefined, own.map(({ taken }) => taken)) : null
   }
 
   /** Looks over the files of a book in several, for whoever makes it to see their order and pairs. */
@@ -159,7 +158,7 @@ export function useInddToEpub() {
 
   async function runRead() {
     const entries = isInFiles.value ? files.rows.value.filter(({ isLeftOut }) => !isLeftOut) : []
-    const pairs = isInFiles.value ? entries.map(({ indd, pdfFile, pageRange = null }) => ({ indd, pdf: pdfFile, range: pageRange })) : [{ indd: indds.value[0], pdf: pdfs.value[0], range: null }]
+    const pairs = isInFiles.value ? entries.map(row => ({ indd: row.indd, pdf: row.pdfFile, taken: files.pagesTaken(row) })) : [{ indd: indds.value[0], pdf: pdfs.value[0], taken: null }]
     if (!pairs.length || pairs.some(({ indd, pdf }) => !indd || !pdf)) { return }
     const isCurrent = readGeneration.start()
     try {
@@ -176,13 +175,13 @@ export function useInddToEpub() {
         }
         inddStep = 'read'
         fileInHand.value = null
-        const ranges = pairs.map(({ range }) => range)
-        readWith = pairs.map(({ pdf, range }) => ({ file: pdf!, range }))
+        const taken = pairs.map(one => one.taken)
+        readWith = pairs.map(one => ({ file: one.pdf!, taken: one.taken }))
         const { hasChapterSequence, imprintOf, joinIdml, pagesOfFiles, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
         const own = entries.length > 1 ? entries.map(({ name, pdfPages, likeness }): BookFile => ({ name: stemOf(name), pages: pdfPages, likeness })) : []
         const idml = await joinIdml(converted.map(one => one.idml))
         if (!isCurrent()) { return }
-        const pdf = pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims), ranges)
+        const pdf = pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims), taken)
         const read = await readIdml({
           idml,
           files: own,
@@ -194,7 +193,7 @@ export function useInddToEpub() {
         if (!isCurrent()) { return }
         if (read.print.every(({ letters }) => !letters)) { throw new InddPdfError('scan') }
         warnings.value = groupInddWarnings(converted.flatMap(one => one.warnings))
-        places.value = { files: own.map(({ name }) => name), pages: own.length ? pagesOfFiles(read) : new Map(), ...(files.isWhole.value && { whole: ranges.flatMap(range => pagesIn(range!)) }) }
+        places.value = { files: own.map(({ name }) => name), pages: own.length ? pagesOfFiles(read) : new Map(), ...(files.isWhole.value && { whole: taken.flatMap(pages => pages!) }) }
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))

@@ -6,6 +6,7 @@
       variant="subtle"
       icon="i-heroicons-arrows-up-down"
       :title="$t('indd_to_epub.files_orders_title')"
+      :ui="{ description: 'text-default' }"
       role="status"
     >
       <template #description>
@@ -19,8 +20,10 @@
               :label="$t(`indd_to_epub.files_order_${kind}`)"
               :disabled="disabled"
               :data-sentry-element="`order-${kind}`"
-              color="neutral"
-              variant="outline"
+              :color="orders.chosen === kind ? 'primary' : 'neutral'"
+              :variant="orders.chosen === kind ? 'solid' : 'outline'"
+              :icon="orders.chosen === kind ? 'i-heroicons-check' : undefined"
+              :aria-pressed="orders.chosen === kind"
               size="xs"
               @click="putInOrder(kind)"
             />
@@ -29,6 +32,7 @@
               v-text="orders[kind].join(' → ')"
             />
           </div>
+          <p v-text="$t(`indd_to_epub.files_order_now_${orders.chosen ?? 'own'}`)" />
         </div>
       </template>
     </UAlert>
@@ -60,6 +64,11 @@
           <span v-text="page" />
         </li>
       </ul>
+      <p
+        v-if="question.pages.length > SHOWN_MAX"
+        class="text-xs text-muted"
+        v-text="$t('indd_to_epub.files_spare_first', { n: SHOWN_MAX })"
+      />
       <UCheckbox
         :model-value="answered.has(question.key)"
         :label="$t(question.kind === 'missing' ? 'indd_to_epub.files_missing_yes' : 'indd_to_epub.files_spare_yes')"
@@ -83,8 +92,11 @@ const SHOWN_MAX = 12
 const HEIGHT = 224
 const separator = computed(() => $t('docx_to_epub.list_separator'))
 
-function wordsOf({ kind, pages, missing }: PageQuestion): string {
-  if (!missing) { return $t(`indd_to_epub.files_spare_${kind}`, { pages: pageList(pages, separator.value), n: pages.length }) }
+function wordsOf({ kind, pages, blanks, missing }: PageQuestion): string {
+  if (!missing) {
+    const said = $t(`indd_to_epub.files_spare_${kind}`, { pages: pageList(pages, separator.value) })
+    return blanks ? said + $t('indd_to_epub.files_spare_blank', { n: blanks }) : said
+  }
   const { name, count, pictured } = missing
   const own = missing.pages.join(separator.value)
   return [

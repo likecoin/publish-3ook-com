@@ -96,6 +96,7 @@
             variant="subtle"
             icon="i-heroicons-exclamation-triangle"
             :description="sizeNotice"
+            :ui="{ description: 'text-default' }"
           />
           <UAlert
             v-if="unsupportedNotice"
@@ -104,6 +105,7 @@
             icon="i-heroicons-exclamation-triangle"
             :title="$t('indd_to_epub.files_unsupported')"
             :description="unsupportedNotice"
+            :ui="{ description: 'text-default' }"
             role="status"
           />
           <InddFiles

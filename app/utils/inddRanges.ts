@@ -259,6 +259,43 @@ export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, p
   })
 }
 
+/** With more of its pages than this that cannot be told apart, a file is left for the converter to line up. */
+const UNSURE = 4
+const UNSURE_SHARE = 0.1
+/**
+ * The page of the PDF for each page of a file, null for one that the PDF lacks or that cannot be told, by the numbers printed.
+ * `added` are the pages put in between that the file has none for. Null where too little is known.
+ */
+export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[]): { own: (number | null)[], added: number[] } | null {
+  const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
+  const line = [...numberLine(range, pages, numbers), { page: range.to + 1, at: pages.length }]
+  const grams = indexOf([{ pages, texts }])
+  const isOfFile = (page: number) => {
+    const letters = lettersOf(printed[page - 1]!.map(({ text }) => text).join(''))
+    return letters.length >= FEW && ownerOf(letters, grams, 1) === 0
+  }
+  const own: (number | null)[] = []
+  const added: number[] = []
+  let [before, unsure] = [range.from - 1, 0]
+  for (const { page, at } of line) {
+    const between = pagesIn({ from: before + 1, to: page - 1 })
+    const count = at - own.length
+    const found = between.length > count ? between.filter(isOfFile) : between
+    if (found.length === count) {
+      own.push(...found)
+      added.push(...between.filter(one => !found.includes(one)))
+    }
+    else {
+      own.push(...Array.from({ length: count }, () => null))
+      if (between.length > count) { added.push(...between) }
+      if (between.length) { unsure += count }
+    }
+    if (page <= range.to) { own.push(page) }
+    before = page
+  }
+  return unsure > Math.max(UNSURE, pages.length * UNSURE_SHARE) ? null : { own, added }
+}
+
 /** The files whose pages are also given to another. */
 export function overlapping(ranges: (PageRange | null)[]): number[] {
   return ranges.flatMap((own, i) => own && ranges.some((other, j) => j !== i && other && other.from <= own.to && own.from <= other.to) ? [i] : [])

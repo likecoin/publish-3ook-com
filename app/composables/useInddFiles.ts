@@ -4,7 +4,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRow } from '~/utils/inddFiles'
 import { BLOCKING_PROBLEMS, WRONG, byName, fileNotes, inOrder, isCounted, isCoverFile, suggestPairs } from '~/utils/inddFiles'
 import type { PageRange } from '~/utils/inddRanges'
-import { overlapping, pagesIn, rangeSpan } from '~/utils/inddRanges'
+import { overlapping, rangeSpan } from '~/utils/inddRanges'
 import type { LeftOut } from '~/utils/inddLeftOut'
 import { moveItem } from '~/utils/docxToEpub'
 import { isPdfIncomplete, pdfSource } from '~/utils/pdf'
@@ -184,10 +184,11 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   function rowOf({ indd: file, pdf: other, range, foundAt }: FileEntry, isOverlapping: boolean): FileRow {
     const own = { name: file.name, pages: knownPair(file, null)?.pages ?? [], pdf: other?.name ?? null, likeness: other && range !== null ? knownPair(file, other, range)?.likeness ?? null : null }
     if (range !== undefined) {
-      return { ...own, pdfPages: range ? range.to - range.from + 1 : 0, range: range && rangeSpan(range), places: foundAt?.map(rangeSpan), isOverlapping }
+      return { ...own, pdfPages: range ? inWhole.takenBy({ file, pages: own.pages, range }).own.length : 0, range: range && rangeSpan(range), places: foundAt?.map(rangeSpan), isOverlapping }
     }
     return { ...own, sizes: other ? `${file.size}/${other.size}` : undefined, pdfPages: other ? pdfs.get(other)?.document.numPages ?? 0 : 0 }
   }
+  const rangeOf = ({ file, pages, pageRange }: { file: File, pages: string[], pageRange?: PageRange | null }) => ({ file, pages, range: pageRange ?? null })
   const rows = computed(() => {
     const clashes = overlapping(plan.value?.map(({ range, isLeftOut }) => isLeftOut ? null : range ?? null) ?? [])
     return plan.value?.map((entry, at) => {
@@ -201,23 +202,28 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   const unusedOf = (pdfFiles: File[]) => plan.value && !isWhole.value ? pdfFiles.filter(file => !coverPdfs.value.has(file) && !plan.value!.some(entry => entry.pdf === file)) : []
   const isWhole = computed(() => !!inWhole.whole.value && !!plan.value)
   /** The pages of every file, those left out too, as their pages are of no other. */
-  const allRanges = computed(() => plan.value?.map(({ range }) => range ?? null) ?? [])
-  const questions = computed(() => isWhole.value ? inWhole.questionsOf(taken.value.map(({ file, pages, pageRange }) => ({ file, pages, range: pageRange ?? null })), allRanges.value) : [])
+  const allRanges = computed(() => rows.value.map(rangeOf))
+  const questions = computed(() => isWhole.value ? inWhole.questionsOf(taken.value.map(rangeOf), allRanges.value) : [])
   /** The two orders to choose from, where the names are counted in another than the PDF has. */
   const orders = computed(() => {
     const known = isWhole.value ? plan.value!.filter(({ isLeftOut, range }) => !isLeftOut && range) : []
+    const now = known.map(({ indd }) => indd.name)
     if (!known.length || !known.every(({ indd }) => isCounted(indd.name))) { return null }
     const [byPdf, byNames] = [inOrderOf('pdf', known), inOrderOf('name', known)].map(all => all.map(({ indd }) => indd.name)) as [string[], string[]]
-    return byPdf.every((name, i) => name === byNames[i]) ? null : { pdf: byPdf, name: byNames }
+    const isSame = (a: string[], b: string[]) => a.every((name, i) => name === b[i])
+    // `chosen` is null once they were moved one by one.
+    return isSame(byPdf, byNames) ? null : { pdf: byPdf, name: byNames, chosen: isSame(now, byPdf) ? 'pdf' as const : isSame(now, byNames) ? 'name' as const : null }
   })
   function putInOrder(kind: 'pdf' | 'name') {
     if (!plan.value) { return }
     plan.value = inOrderOf(kind, plan.value)
     isAsInPdf = kind === 'pdf'
   }
+  /** The pages of its PDF that a file is read with, null for all. */
+  const pagesTaken = (row: Parameters<typeof rangeOf>[0]) => row.pageRange ? inWhole.takenBy(rangeOf(row)).own : null
   /** What of the files is not in the book, for its report. */
   const leftOut = computed((): Omit<LeftOut, 'hasCover'> => {
-    const pages = isWhole.value ? inWhole.spareOf(allRanges.value).flatMap(pagesIn) : []
+    const pages = isWhole.value ? inWhole.sparesOf(allRanges.value).flatMap(({ pages }) => pages).sort((a, b) => a - b) : []
     return {
       files: rows.value.filter(({ isLeftOut }) => isLeftOut).map(({ name, pages, isCover, range }) => ({ name, pages: pages.length, isCover, isNotFound: range === null })),
       pages,
@@ -254,7 +260,7 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     if (!before?.pdf || range.from < 1 || range.to > count || range.from > range.to) { return }
     await compare(before.indd, before.pdf, range)
     const changed = entries!.map((entry, i) => i === at ? { ...entry, range } : entry)
-    await inWhole.look(sourceOf(await pdf(before.pdf)), changed.map(entry => entry.range ?? null))
+    await inWhole.look(sourceOf(await pdf(before.pdf)), changed.map(entry => ({ file: entry.indd, pages: knownPair(entry.indd, null)!.pages, range: entry.range ?? null })))
     // One that had no pages takes its place among the others.
     if (plan.value === entries) { plan.value = before.range || !isAsInPdf ? changed : inOrderOf('pdf', changed) }
   }
@@ -273,7 +279,7 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   }
 
   return {
-    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOut,
+    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOut, pagesTaken,
     indd, pdf, keep, check, change, move, pair, unusedOf, answer: inWhole.answer, putInOrder, setRange, setMistyped, drawPage,
   }
 }
