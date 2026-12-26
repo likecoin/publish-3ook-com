@@ -1,0 +1,288 @@
+import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import { FetchError } from 'ofetch'
+import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
+import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
+import { getApiErrorCode } from './apiError.ts'
+import { isIdmlFileName } from './idmlFile.ts'
+import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from './indd-convert.ts'
+import { isRateLimitError } from './genreSuggestQueue.ts'
+import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
+
+/** What a book is taken from: an INDD, or an IDML where that cannot be read. */
+export const BOOK_ACCEPT = `${INDD_ACCEPT_ATTRIBUTE},.idml`
+export const isBookFileName = (name: string) => isInddFileName(name) || isIdmlFileName(name)
+
+export const PDF_ACCEPT = '.pdf,application/pdf'
+
+type Role = StructureLabel['role']
+
+const MB = 1024 * 1024
+/** Files above these may take more memory than a browser gives one page. */
+export const INDD_SIZE_ADVISED = 200 * MB
+export const PDF_SIZE_ADVISED = 300 * MB
+
+export function isPdfFileName(name: string): boolean {
+  return /\.pdf$/i.test(name)
+}
+
+const TITLE_MAX_CHARS = 60
+// Words that praise a book on its title page are shorter.
+const SENTENCE_MIN_CHARS = 20
+const LARGER = 1.15
+
+const SENTENCE_END = /[。．！？!?][」』”’"'）)\]】]*$/u
+const QUOTED = /^(?:\s*(?:「(?:[^「」]|「[^「」]*」)*」|『[^『』]*』|“[^“”]*”|‘[^‘’]*’|"[^"]*"))+$/u
+// A full stop in Latin text may be of an abbreviation, so it takes a few words.
+const LATIN_SENTENCE = /^(?:\S+\s+){2,}\S*[a-z]{2,}(?<!\b(?:etc|jr|sr|dr|mr|mrs|ms|st|inc|ltd|co|vol|no))\.["'”’)]*$/iu
+
+/** Whether a line reads as something said, and not as a title. */
+export function isSpoken(text: string): boolean {
+  const line = text.trim()
+  return SENTENCE_END.test(line) || QUOTED.test(line) || LATIN_SENTENCE.test(line)
+}
+
+// Two to four Chinese characters, or a name in Latin letters or with dots in it, with a remark after it.
+const NAME = '(?:\\p{Script=Han}+(?:[·．・]\\p{Script=Han}+)+|\\p{Script=Han}{2,4}|\\p{Script=Latin}[\\p{Script=Latin}\\p{M}.\'’-]*(?: \\p{Script=Latin}[\\p{Script=Latin}\\p{M}.\'’-]*)*)(?:\\s*[（(][^）)]*[）)])?'
+const NAMES = `${NAME}(?:\\s*[、,，&／/\\s]\\s*${NAME})*`
+const CREDITS = [
+  // 文／某某, 作者：某某
+  new RegExp(`^(?:撰?文|文字|作者|編者|譯者|攝影|繪圖|插畫|採訪|整理|口述|[編翻]?譯)\\s*[／/｜|:：]\\s*${NAMES}$`, 'u'),
+  // 某某 著, 某某 著 某某 譯
+  new RegExp(`^(?:${NAMES}(?:\\s+|\\s*[／/]\\s*)(?:合?著|編著|[主合]?編|撰文?|[編翻合]?譯|繪)\\s*)+$`, 'u'),
+]
+const SLASH_CREDIT = new RegExp(`^[／/｜|]\\s*${NAMES}$`, 'u')
+const CREDIT_MAX_CHARS = 30
+// 第一章 翻譯, 第一 編
+const NUMBERED = /^第\s*[\d０-９〇零一二三四五六七八九十百]/u
+const isChinese = (text: string) => /\p{Script=Han}/u.test(text)
+
+/** Whether a line says who wrote or translated something, and nothing else; `before` is the line it follows. */
+export function isCredit(text: string, before = ''): boolean {
+  const line = text.trim()
+  if (Array.from(line).length > CREDIT_MAX_CHARS || NUMBERED.test(line)) { return false }
+  // After a title in one language, a slash begins the same in another.
+  return CREDITS.some(pattern => pattern.test(line)) || (SLASH_CREDIT.test(line) && isChinese(line) === isChinese(before))
+}
+
+/**
+ * What the numbering and AI make of a book's titles. Those of the file itself stand, but for an author's name on
+ * the title page; what else reads as a sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
+ */
+export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
+  const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
+  // A chapter's number, or the file itself, tells a title however it reads.
+  const known = new Set([
+    ...labelChapterNumbers(paragraphs, [], isTrusted).numbered,
+    ...paragraphs.filter(({ headingLevel, text }) => headingLevel || isNumberedTitle(text)).map(({ index }) => index),
+  ])
+  // The last words of a book may be set apart as a title is.
+  const lastText = paragraphs.findLast(({ index, text, hasImage }) => !imprint.has(index) && (hasImage || text.trim()))?.index
+  const said = paragraphs.filter(({ text }) => text.trim())
+  const before = new Map(said.map(({ index }, i) => [index, said[i - 1]?.text]))
+  // The title page ends where the text begins.
+  const textStart = said.find(({ text, headingLevel }) => {
+    const { length } = Array.from(text.trim())
+    return length > TITLE_MAX_CHARS || (!headingLevel && length >= SENTENCE_MIN_CHARS && SENTENCE_END.test(text.trim()))
+  })?.index ?? Infinity
+  const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
+    ...row,
+    ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
+    isHeading: row.isHeading && !doubtful.has(row.index)
+      // A title page may set its author as large as a title.
+      && !((!known.has(row.index) || row.index < textStart) && isCredit(row.text, before.get(row.index)))
+      && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
+  }))
+  return {
+    candidates,
+    // What starts unticked must stay out of the book too, even where the file's own titles stand.
+    labels: applyUserEdits(isTrusted ? [] : reviewed, new Map(candidates.filter(row => !row.isHeading).map(({ index }) => [index, 'body']))),
+  }
+}
+
+/** The titles someone ticked one by one that another look by AI no longer lists. */
+export function confirmedTitles(rows: HeadingRow[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate[] {
+  const shown = new Set(listed.map(({ index }) => index))
+  return rows
+    .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
+    .map(({ checked: _checked, ...row }) => row)
+}
+
+/**
+ * The edits that outlast another look by AI: those made one by one. A title goes with its row, or it would
+ * stay in the book unseen, while what was turned down stays so for when AI names it again.
+ */
+export function keptEdits(edits: Map<number, Role>, settled: Set<number>, listed: { index: number }[]): Map<number, Role> {
+  const shown = new Set(listed.map(({ index }) => index))
+  return new Map([...edits].filter(([index, role]) => settled.has(index) && (role === 'body' || shown.has(index))))
+}
+
+/** Short lines in larger print that nothing took for a title, listed unticked so that whoever makes the book can. */
+export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate[] {
+  const chars = new Map<number, number>()
+  for (const { fontSizePt, text } of paragraphs) {
+    if (fontSizePt) { chars.set(fontSizePt, (chars.get(fontSizePt) ?? 0) + text.length) }
+  }
+  const usual = [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] ?? Infinity
+  const listed = new Set(known.map(({ index }) => index))
+  return paragraphs
+    .filter(({ index, text, fontSizePt, inTable }) => (
+      !listed.has(index) && !inTable && (fontSizePt ?? 0) >= usual * LARGER && text.trim() && Array.from(text.trim()).length <= TITLE_MAX_CHARS
+    ))
+    .map(({ index, text }) => ({ index, text, level: 1, source: 'number', isHeading: false }))
+}
+
+/** The most pages of one book that are shown to AI; the rest are left out and listed. */
+export const PICTURE_PAGES_MAX = 80
+const PICTURES_AT_ONCE = 3
+// The server gives up on AI after 45 seconds, and the proxy before it at about 60.
+const PICTURE_TIMEOUT_MS = 65 * 1000
+const PICTURE_RETRY_DELAY_MS = 2000
+
+export type JudgeFailure = AiFailure | 'wallet'
+const WALLET_CODES = ['WALLET_NOT_SET', 'LIKE_WALLET_NOT_SUPPORTED']
+
+/** Why no page of the book would be judged, null when only this one was not. */
+function judgeFailureOf(error: unknown): JudgeFailure | null {
+  const reason = aiFailureOf(error)
+  if (reason !== 'failed') { return reason }
+  if (!(error instanceof FetchError)) { return null }
+  return WALLET_CODES.includes(getApiErrorCode(error) ?? '') ? 'wallet' : null
+}
+
+interface PageShown<Page, Item> {
+  page: Page
+  items: Item[]
+  image: Uint8Array
+}
+
+interface JudgePagesOptions<Page, Item> {
+  /** Draws a page, null when nothing on it is in question. */
+  prepare: (number: number) => Promise<PageShown<Page, Item> | null>
+  ask: (shown: PageShown<Page, Item>, signal: AbortSignal) => Promise<unknown>
+  onAnswer: (number: number, answer: { page: Page, reply: unknown } | null, done: number) => void
+  onRateLimit?: (seconds: number) => void
+  signal: AbortSignal
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>
+}
+
+/**
+ * Shows pages to AI, a few at a time. One that fails twice has a null reply and the others go on; only what would
+ * fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
+ * drawn has no answer, and is told of by an error once the others are done.
+ */
+export async function judgePages<Page, Item>(
+  numbers: number[],
+  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
+): Promise<JudgeFailure | null> {
+  const queue = [...numbers]
+  let done = 0
+  let failure: JudgeFailure | null = null
+  let undrawn: { error: unknown } | null = null
+  // Pages are drawn one after another, as each takes much memory.
+  let drawing: Promise<unknown> = Promise.resolve()
+  const draw = (number: number) => {
+    const next = drawing.then(() => (signal.aborted || failure ? undefined : prepare(number)))
+    drawing = next.then(() => {}, () => {})
+    return next
+  }
+  const replyTo = async (shown: PageShown<Page, Item>) => {
+    let hasRetried = false
+    let rateLimitRetries = 0
+    for (;;) {
+      signal.throwIfAborted()
+      // Another page may have ended the run while this one was drawn or waited.
+      if (failure) { return undefined }
+      try { return await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)])) }
+      catch (error) {
+        signal.throwIfAborted()
+        if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+          rateLimitRetries += 1
+          const delay = rateLimitDelayMs(error)
+          onRateLimit?.(Math.ceil(delay / 1000))
+          await wait(delay, signal)
+          continue
+        }
+        failure ??= judgeFailureOf(error)
+        if (failure) { return undefined }
+        if (hasRetried || !isTransientError(error)) { return null }
+        hasRetried = true
+        await wait(PICTURE_RETRY_DELAY_MS, signal)
+      }
+    }
+  }
+  const work = async () => {
+    while (queue.length && !failure && !signal.aborted) {
+      const number = queue.shift()!
+      let shown
+      try { shown = await draw(number) }
+      catch (error) {
+        undrawn ??= { error }
+        continue
+      }
+      if (shown === undefined) { return }
+      const reply = shown && await replyTo(shown)
+      if (reply === undefined) { return }
+      done += 1
+      onAnswer(number, shown && { page: shown.page, reply }, done)
+    }
+  }
+  const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
+  const broken = ends.find(end => end.status === 'rejected')
+  if (signal.aborted) { return failure }
+  if (broken) { throw broken.reason }
+  // TypeScript does not see what the workers set.
+  const lost = undrawn as { error: unknown } | null
+  if (lost && !failure) { throw lost.error }
+  return failure
+}
+
+export type SplitLevel = HeadingRow['level']
+export const SPLIT_LEVELS: SplitLevel[] = [1, 2, 3]
+
+// A part that only names what is in it may still have a line or two under its name.
+const DIVIDER_CHARS = 100
+const DIVIDER_CHILDREN = 2
+const NEW_PAGE_SHARE = 0.8
+
+const median = (numbers: number[]) => [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? 0
+
+/**
+ * The levels whose titles are chapters, or parts of several chapters, each of which starts a page. The level of the chapters is the highest there is,
+ * or a lower one where the titles above only divide the book, or where print starts nearly all of its titles on a new page.
+ */
+export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'checked'>[], paragraphs: Pick<ParaInfo, 'index' | 'text' | 'pageBreakBefore'>[]): SplitLevel[] {
+  const ticked = rows.filter(({ checked }) => checked)
+  const isTitlePage = ticked[0]?.level === 1 && ticked.slice(1).every(({ level }) => level > 1)
+  const titles = isTitlePage ? ticked.slice(1) : ticked
+  if (!titles.length) { return [1] }
+  const opensPage = new Set(paragraphs.filter(({ pageBreakBefore }) => pageBreakBefore).map(({ index }) => index))
+  // How much text each title has before the next one.
+  const lengths = new Map<number, number>()
+  let at = -1
+  for (const { index, text } of paragraphs) {
+    while (titles[at + 1] && titles[at + 1]!.index <= index) { at += 1 }
+    const own = titles[at]?.index
+    if (own !== undefined && own !== index) { lengths.set(own, (lengths.get(own) ?? 0) + Array.from(text.trim()).length) }
+  }
+  const top = Math.min(...titles.map(({ level }) => level)) as SplitLevel
+  const levels = [top]
+  let areChapters = false
+  for (const level of SPLIT_LEVELS.filter(one => one > top)) {
+    const own = titles.filter(one => one.level === level)
+    if (!own.length) { break }
+    const parents = titles.flatMap((one, i) => {
+      if (one.level >= level) { return [] }
+      const end = titles.findIndex((other, j) => j > i && other.level <= one.level)
+      const [child, ...others] = titles.slice(i + 1, end < 0 ? undefined : end).filter(other => other.level === level)
+      return child ? [{ length: lengths.get(one.index) ?? 0, isApart: opensPage.has(child.index) || (others.length > 0 && others.filter(({ index }) => opensPage.has(index)).length * 2 >= others.length) }] : []
+    })
+    const isDivided = median(parents.map(({ length }) => length)) <= DIVIDER_CHARS && own.length >= parents.length * DIVIDER_CHILDREN
+      // Chapters that each open a page may have a small title right under theirs, which parts nothing.
+      && (!areChapters || parents.filter(({ isApart }) => isApart).length * 2 >= parents.length)
+    const isOnNewPage = own.filter(({ index }) => opensPage.has(index)).length >= own.length * NEW_PAGE_SHARE
+    if (!isDivided && !isOnNewPage) { break }
+    areChapters = isOnNewPage
+    levels.push(level)
+  }
+  return levels
+}
