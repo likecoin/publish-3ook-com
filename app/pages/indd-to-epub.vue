@@ -208,7 +208,7 @@
         <template v-else-if="step === 3 && result">
           <p
             class="text-sm"
-            v-text="$t('indd_to_epub.summary', { ...result.counts, chapters: result.outline.length })"
+            v-text="$t('indd_to_epub.summary', { ...result.counts, contents: result.contents.length, chapters: result.outline.length })"
           />
           <UAlert
             v-if="warnings.length"
@@ -234,7 +234,7 @@
               :report="result.report"
               :paragraphs="book?.infos"
             />
-            <DocxToEpubOutline :entries="result.outline" />
+            <DocxToEpubOutline :entries="result.contents" />
           </div>
           <UButton
             color="neutral"
@@ -502,7 +502,7 @@ const readerPreviewUrl = `${BOOK3_URL}/reader/epub?standalone=1`
 
 const fileSummary = computed(() => [
   meta.value.author.trim(),
-  $t('docx_to_epub.chapter_count', { n: result.value?.outline.length ?? 0 }),
+  $t('indd_to_epub.contents_count', { n: result.value?.contents.length ?? 0 }),
   formatBytes(result.value?.epub.byteLength ?? 0),
 ].join(' · '))
 
