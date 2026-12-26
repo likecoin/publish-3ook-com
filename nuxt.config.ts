@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+
 const {
   NODE_ENV,
   SENTRY_ORG,
@@ -9,6 +12,9 @@ const {
 } = process.env
 
 const isDevelopment = NODE_ENV === 'development'
+
+const pdfjsPackage = createRequire(import.meta.url).resolve('pdfjs-dist/package.json')
+const { version: pdfjsVersion } = createRequire(import.meta.url)(pdfjsPackage) as { version: string }
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -78,6 +84,16 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: '2026-05-14',
+
+  nitro: {
+    // What pdf.js loads as it reads, each folder with its licences; `getPdfDocument` asks for them by version.
+    publicAssets: ['cmaps', 'iccs', 'standard_fonts', 'wasm'].map(folder => ({
+      dir: join(dirname(pdfjsPackage), folder),
+      baseURL: `/pdfjs/${pdfjsVersion}/${folder}`,
+      maxAge: 60 * 60 * 24 * 365,
+    })),
+  },
+
   vite: {
     define: {
       global: 'globalThis',
