@@ -142,8 +142,11 @@ export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = fals
  */
 export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>): PdfSource {
   const pages = documents.flatMap(document => Array.from({ length: document.numPages }, (_, i) => ({ document, number: i + 1 })))
-  const open = (number: number) => {
+  const open = async (number: number) => {
     const page = pages[number - 1]!
+    const { PagesMapper } = await loadPdfJs()
+    // pdf.js keeps one count of pages for all its documents, that of the last one opened, and refuses the pages past it.
+    PagesMapper.instance.pagesNumber = page.document.numPages
     return page.document.getPage(page.number)
   }
   // What was read may lack letters or colours, which nobody could tell from what the page has.
