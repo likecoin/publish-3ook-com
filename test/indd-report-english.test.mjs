@@ -34,6 +34,6 @@ test('inEnglish says both names of a chapter that differ', () => {
 
 test('inEnglish tells when two versions could not be matched', () => {
   const said = rest => inEnglish(item('versions-differ', `INDD 有 387 頁，PDF 有 400 頁。${rest}`)).message
-  assert.match(said('未能重新對位，圖片和獨立文字的位置可能不準'), /387 pages, the PDF has 400.*wrong places/)
+  assert.match(said('未能重新對位，圖片和獨立文字的位置可能不準'), /387 pages and the PDF has 400.*wrong places/)
   assert.match(said('已按各章的文字重新對位'), /matched again by the text/)
 })

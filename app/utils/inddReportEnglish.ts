@@ -3,7 +3,7 @@ import type { ReportItem } from '@likecoin/docx-to-epub'
 // The converter writes its report in Chinese. Each message here is by the item's code, with $1, $2… for
 // the numbers of the Chinese one in order.
 const MESSAGES: Record<string, string> = {
-  'versions-differ': 'The INDD and the PDF may be of different versions: the INDD has $1 pages, the PDF has $2. They were matched again by the text of the chapters. The EPUB takes its text from the INDD and its pictures from the PDF. Please upload files of the same version, or check every chapter',
+  'versions-differ': 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two were matched again by the text of the chapters. The EPUB takes its text from the INDD and its pictures from the PDF',
   'left-out-master': 'Left out of the EPUB: text of master pages (running heads, page numbers), $1 paragraphs, $2 characters',
   'left-out-hidden': 'Left out of the EPUB: hidden or non-printing text, $1 paragraphs, $2 characters. Please confirm',
   'left-out-pasteboard': 'Left out of the EPUB: text outside the pages, $1 paragraphs, $2 characters. Please confirm',
@@ -97,7 +97,7 @@ const MESSAGES: Record<string, string> = {
   'cover-missing': 'There is no cover. Please upload a cover image',
 }
 
-const UNPLACED = 'The INDD and the PDF may be of different versions: the INDD has $1 pages, the PDF has $2. They could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF. Please upload files of the same version, or check every chapter'
+const UNPLACED = 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'
 
 // The converter's own words in the details. Each stands alone, before or after a page.
 const PHRASES: [RegExp, string][] = [
