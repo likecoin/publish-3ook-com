@@ -136,9 +136,13 @@ export const PICTURE_PAGES_MAX = 80
 const PICTURES_AT_ONCE = 3
 // The server gives up on AI after 45 seconds, and the proxy before it at about 60.
 const PICTURE_TIMEOUT_MS = 65 * 1000
-const PICTURE_RETRY_DELAY_MS = 2000
+const PICTURE_RETRY_DELAYS_MS = [2000, 5000, 10000]
+// A reply that cannot be used is charged too, so a run has a limit of its own.
+const PICTURE_RETRIES_MAX = 40
+// This many pages without an answer, one after another, are taken for a service that is down.
+const UNANSWERED_IN_A_ROW = 5
 
-export type JudgeFailure = AiFailure | 'wallet'
+export type JudgeFailure = AiFailure | 'wallet' | 'unavailable'
 const WALLET_CODES = ['WALLET_NOT_SET', 'LIKE_WALLET_NOT_SUPPORTED']
 
 /** Why no page of the book would be judged, null when only this one was not. */
@@ -166,8 +170,8 @@ interface JudgePagesOptions<Page, Item> {
 }
 
 /**
- * Shows pages to AI, a few at a time. One that fails twice has a null reply and the others go on; only what would
- * fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
+ * Shows pages to AI, a few at a time. One that keeps failing has a null reply and the others go on; only what
+ * would fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
  * drawn has no answer, and is told of by an error once the others are done.
  */
 export async function judgePages<Page, Item>(
@@ -175,9 +179,12 @@ export async function judgePages<Page, Item>(
   { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
 ): Promise<JudgeFailure | null> {
   const queue = [...numbers]
+  const told = new Set<number>()
   let done = 0
   let failure: JudgeFailure | null = null
   let undrawn: { error: unknown } | null = null
+  let retriesOfAll = 0
+  let unansweredInARow = 0
   // Pages are drawn one after another, as each takes much memory.
   let drawing: Promise<unknown> = Promise.resolve()
   const draw = (number: number) => {
@@ -186,13 +193,17 @@ export async function judgePages<Page, Item>(
     return next
   }
   const replyTo = async (shown: PageShown<Page, Item>) => {
-    let hasRetried = false
+    let retries = 0
     let rateLimitRetries = 0
     for (;;) {
       signal.throwIfAborted()
       // Another page may have ended the run while this one was drawn or waited.
       if (failure) { return undefined }
-      try { return await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)])) }
+      try {
+        const reply = await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)]))
+        unansweredInARow = 0
+        return reply
+      }
       catch (error) {
         signal.throwIfAborted()
         if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
@@ -204,11 +215,29 @@ export async function judgePages<Page, Item>(
         }
         failure ??= judgeFailureOf(error)
         if (failure) { return undefined }
-        if (hasRetried || !isTransientError(error)) { return null }
-        hasRetried = true
-        await wait(PICTURE_RETRY_DELAY_MS, signal)
+        if (!isTransientError(error)) {
+          unansweredInARow = 0
+          return null
+        }
+        const isOutOfRetries = retriesOfAll >= PICTURE_RETRIES_MAX
+        const delay = isOutOfRetries ? undefined : PICTURE_RETRY_DELAYS_MS[retries]
+        if (delay === undefined) {
+          // So that a short break of the network does not take the next pages too.
+          if (isOutOfRetries) { await wait(PICTURE_RETRY_DELAYS_MS.at(-1)!, signal) }
+          unansweredInARow += 1
+          if (unansweredInARow >= UNANSWERED_IN_A_ROW) { failure = 'unavailable' }
+          return null
+        }
+        retries += 1
+        retriesOfAll += 1
+        await wait(delay, signal)
       }
     }
+  }
+  const tell = (number: number, shown: PageShown<Page, Item> | null, reply: unknown) => {
+    told.add(number)
+    done += 1
+    onAnswer(number, shown && { page: shown.page, reply }, done)
   }
   const work = async () => {
     while (queue.length && !failure && !signal.aborted) {
@@ -222,14 +251,21 @@ export async function judgePages<Page, Item>(
       if (shown === undefined) { return }
       const reply = shown && await replyTo(shown)
       if (reply === undefined) { return }
-      done += 1
-      onAnswer(number, shown && { page: shown.page, reply }, done)
+      tell(number, shown, reply)
     }
   }
   const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
   const broken = ends.find(end => end.status === 'rejected')
   if (signal.aborted) { return failure }
   if (broken) { throw broken.reason }
+  // The report says of these too that AI did not answer.
+  if (failure as JudgeFailure | null === 'unavailable') {
+    for (const number of numbers.filter(one => !told.has(one))) {
+      if (signal.aborted) { return failure }
+      try { tell(number, await prepare(number), null) }
+      catch (error) { undrawn ??= { error } }
+    }
+  }
   // TypeScript does not see what the workers set.
   const lost = undrawn as { error: unknown } | null
   if (lost && !failure) { throw lost.error }

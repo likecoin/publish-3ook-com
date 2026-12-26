@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { nameItemPages } from '../app/utils/inddFiles.ts'
 import { isBetter, isInPlace, isInStep, pagesToRead, pairedItems, unevenPairs, unpairedItems } from '../app/utils/inddPairPages.ts'
 import { inEnglish } from '../app/utils/inddReportEnglish.ts'
 
@@ -33,12 +34,19 @@ test('files put together page by page are told of, with the pages that were not 
 })
 
 test('of files that do not go together, each picture is told of with its page', () => {
-  const layout = { pages: pages.map((page, i) => ({ ...page, file: i < 2 ? 1 : 2 })), graphics: [{ page: 0, file: 'x.jpg' }, { page: 3, file: 'y.jpg' }, { page: 3, file: 'y.jpg' }] }
+  // In a book of several files, the converter puts the place of the file before the number.
+  const layout = { pages: ['1#1', '1#2', '2#1', '2#2'].map((label, i) => ({ label, file: i < 2 ? 1 : 2 })), graphics: [{ page: 0, file: 'x.jpg' }, { page: 3, file: 'y.jpg' }, { page: 3, file: 'y.jpg' }] }
   const report = [{ level: 'yellow', code: 'pictures-judged', message: '', detail: 'PDF 第 4 頁：1 張' }]
   assert.deepEqual(unpairedItems([], { layout }, report), [])
-  const [item] = unpairedItems([{ name: 'b.indd', pages: ['13', '14'], pdfPages: 3, file: 2, aligned: null }], { layout }, report)
-  assert.deepEqual([item.level, item.detail.split('\n')], ['yellow', ['b.indd：INDD 有 2 頁，PDF 有 3 頁', 'INDD 第 14 頁：y.jpg', 'PDF 第 4 頁：1 張']])
+  const [item] = unpairedItems([{ name: 'b.indd', pages: ['1', '2'], pdfPages: 3, file: 2, aligned: null }], { layout }, report)
+  assert.deepEqual([item.level, item.detail.split('\n')], ['yellow', ['b.indd：INDD 有 2 頁，PDF 有 3 頁', 'INDD 第 2#2 頁：y.jpg', 'PDF 第 4 頁：1 張']])
   assert.match(inEnglish(item).message, /^1 INDD files have another number/)
+
+  // Both files begin at 1.
+  const page = (file, page) => ({ file, page })
+  const places = { files: ['a', 'b'], pages: new Map([[1, page('a', '1')], [2, page('a', '2')], [3, page('b', '1')], [4, page('b', '2')]]) }
+  assert.deepEqual(nameItemPages(item, places).detail.split('\n').slice(1), ['b，第 2 頁：y.jpg', 'b，第 2 頁：1 張'])
+  assert.match(nameItemPages(inEnglish(item), places).detail, /^b, page 2: y\.jpg$/m)
 })
 
 test('each file is read with the pages it goes with, and told of where they are not all in a row', () => {

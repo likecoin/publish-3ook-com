@@ -138,6 +138,8 @@ const PHRASES: [RegExp, string][] = [
   [/全部當作圖片/, 'all taken as pictures'],
   [/全部當作裝飾/, 'all taken as decoration'],
   [/可能是版權頁/, 'may be the imprint'],
+  [/同一幅圖，AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the same picture; the AI service did not answer, so it may be missing; please convert the book again later'],
+  [/AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the AI service did not answer, so pictures here may be missing; please convert the book again later'],
 ].map(([pattern, english]) => [new RegExp(`^${(pattern as RegExp).source}$`), english as string])
 
 const phrase = (text: string) => {

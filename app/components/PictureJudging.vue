@@ -48,6 +48,7 @@ const { pages, pending, beyond, unanswered, answered, isSkipped, failure, isStop
 
 const title = computed(() => {
   if (failure.value === 'quota') { return $t('docx_to_epub.ai_quota') }
+  if (failure.value === 'unavailable') { return $t('indd_to_epub.judge_unavailable') }
   if (isSkipped.value && !answered.value) { return $t('indd_to_epub.judge_skipped', { n: pages.value.length }) }
   if (answered.value) { return $t('indd_to_epub.judge_done', { n: answered.value, total: pages.value.length }) }
   return $t('indd_to_epub.judge_title', { n: pages.value.length })

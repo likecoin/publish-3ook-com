@@ -23,6 +23,8 @@ test('inEnglish says the pages of a detail in English and leaves the words of th
   assert.equal(said('PDF 第 5 頁的目次：第一章：山谷'), 'PDF page 5: 第一章：山谷')
   assert.equal(said('PDF 第 5、6 頁：整頁圖（a.jpg）'), 'PDF page 5, 6: a full-page picture（a.jpg）')
   assert.equal(said('PDF 第 7 頁：3 張'), 'PDF page 7: 3 pictures')
+  assert.equal(said('PDF 第 2 頁：AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次'), 'PDF page 2: the AI service did not answer, so pictures here may be missing; please convert the book again later')
+  assert.match(said('PDF 第 2、3 頁：同一幅圖，AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次'), /^PDF page 2, 3: the same picture; the AI service did not answer/)
   assert.equal(said('書中的話：PDF 第 3 頁'), '書中的話：PDF 第 3 頁')
 })
 
