@@ -3,6 +3,7 @@ import type { BookFile, IdmlBook, IdmlBuildResult } from '@likecoin/docx-to-epub
 import type { OpenedPdf, ReadIndd } from '~/composables/useInddFiles'
 import type { InddWarningGroup } from '~/utils/indd-convert'
 import { groupInddWarnings } from '~/utils/indd-convert'
+import { isZip, readIdmlFile } from '~/utils/idmlFile'
 import type { InddStep } from '~/utils/inddFailure'
 import { InddConversionError, runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
@@ -96,6 +97,7 @@ export function useInddToEpub() {
   async function readIndd(file: File): Promise<ReadIndd> {
     inddStep = 'convert'
     fileInHand.value = file
+    if (await isZip(file)) { return { idml: await readIdmlFile(file), warnings: [] } }
     const createWorker = () => new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
     const response = await runInddConversion(createWorker, file, controller.signal)
     if (!response.ok) { throw new InddConversionError(response) }

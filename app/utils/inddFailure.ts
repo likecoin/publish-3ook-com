@@ -14,6 +14,8 @@ export interface InddReportInput {
   step: InddStep
   /** Left out where the conversion succeeded. */
   reason?: InddErrorReason
+  /** Whether the file was a zip, as an IDML is, which is not converted. */
+  isZip?: boolean
   fileSize?: number
   pdfSize?: number
   version?: InddVersion | null
@@ -53,17 +55,18 @@ function levelOf(reason?: InddErrorReason): 'info' | 'warning' | 'error' {
 
 /** What is recorded of a run, as tags to search by and a context to read. */
 export function describeInddRun(id: string, input: InddReportInput) {
-  const { page, step, reason, fileSize, pdfSize, version, epubPackage, site, userAgent, problem } = input
+  const { page, step, reason, isZip, fileSize, pdfSize, version, epubPackage, site, userAgent, problem } = input
   const inddVersion = version ? `${version.major}.${version.minor}` : 'unknown'
   return {
     level: levelOf(reason),
     // What has no reason of its own is told apart by its sentence, or by where it happened, as Sentry does by default.
-    fingerprint: ['indd', step, reason ?? 'untested-version', inddVersion, ...(reason === 'other' && problem ? [problem.name, problem.sentence ?? '{{ default }}'] : [])],
+    fingerprint: ['indd', step, reason ?? 'untested-version', isZip ? 'zip' : inddVersion, ...(reason === 'other' && problem ? [problem.name, problem.sentence ?? '{{ default }}'] : [])],
     tags: {
       'error_id': id,
       'indd.page': page,
       'indd.step': step,
       'indd.result': reason ?? 'converted',
+      'indd.file': isZip ? 'zip' : 'indd',
       'indd.version': inddVersion,
       'indd.converter': INDD_CONVERTER_VERSION,
       'indd.epub_package': epubPackage,
