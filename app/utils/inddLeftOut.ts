@@ -65,7 +65,7 @@ export function leftOutItems({ files, pages, textPages, unsurePages, hasCover }:
 }
 
 /** Page 5, or Pages 5–6, 9. */
-const pagesInEnglish = (pages: string) => `${/\D/.test(pages) ? 'Pages' : 'Page'} ${pages.replaceAll('、', ', ')}`
+export const pagesInEnglish = (pages: string) => `${/\D/.test(pages) ? 'Pages' : 'Page'} ${pages.replaceAll('、', ', ')}`
 const wholePagesInEnglish = (detail?: string) => detail?.replace(/^全書 PDF 的第 ([\d–、]+) 頁$/, (_, pages: string) => `${pagesInEnglish(pages)} of the whole PDF`)
 
 const ENGLISH: Record<string, (item: ReportItem) => Partial<ReportItem> | null> = {

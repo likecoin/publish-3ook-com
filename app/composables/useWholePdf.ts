@@ -1,6 +1,7 @@
 import type { PdfPage, PdfSource } from '@likecoin/docx-to-epub'
+import type { PairPages } from '~/utils/inddPairPages'
 import type { AlignedPages, PageRange, PageText } from '~/utils/inddRanges'
-import { alignPages, findRanges, idmlText, isBlankImage, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, usualWidth, withBlanks } from '~/utils/inddRanges'
+import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, spreadCount, usualWidth, withBlanks } from '~/utils/inddRanges'
 
 interface Whole {
   count: number
@@ -9,8 +10,9 @@ interface Whole {
   /** Why no file is looked up in it: a page of it may be of two files, or its text is outlines or pictures. */
   refusal: 'spreads' | 'scan' | null
   boxes: Pick<PdfPage, 'view' | 'trim' | 'rotate'>[]
+  widths: number[]
 }
-export interface OwnRange { file: File, pages: string[], range: PageRange | null, isLeftOut?: boolean }
+export interface OwnRange { file: File, pages: string[], range: PageRange | null, isLeftOut?: boolean, /** Whether it is read by its range and not by its text. */ isInRow?: boolean }
 /** What whoever makes the book is to say yes to before it is read; `key` changes with the pages it is of. */
 export interface PageQuestion {
   key: string
@@ -67,12 +69,19 @@ export function useWholePdf() {
     const withText = new Set(pagesWithText(lines))
     const isSpreads = !!pageWidth && isInSpreads(widths, pageWidth)
     const refusal = isSpreads ? 'spreads' : isScan(lines, files.flatMap(file => file.texts)) ? 'scan' : null
-    whole.value = { count: source.numPages, lines, boxes, withText, refusal }
+    whole.value = { count: source.numPages, lines, boxes, widths, withText, refusal }
   }
 
+  /** How many pages of a range are two of the file side by side. */
+  function spreadsIn(file: File, range: PageRange): number {
+    const { pageWidth, widths } = texts.get(file)!
+    return pageWidth ? spreadCount(pagesIn(range).map(page => whole.value!.widths[page - 1]!), pageWidth, widths) : 0
+  }
   /** Which pages of the PDF a file is read with, and those within its range that are not its own or may not be. */
-  function takenBy({ file, pages, range }: OwnRange): AlignedPages {
+  function takenBy({ file, pages, range, isInRow }: OwnRange): AlignedPages {
     if (!range) { return { own: [], added: [], unsure: [] } }
+    // Two pages in one are for the converter to take apart, and cannot be told as one of the file's.
+    if (isInRow || spreadsIn(file, range)) { return { own: pagesIn(range), added: [], unsure: [] } }
     // Pages found to be empty tell more of the others.
     const key = `${rangeSpan(range)}:${blank.value.size}`
     const { texts: own, pictured, filled } = texts.get(file)!
@@ -172,5 +181,12 @@ export function useWholePdf() {
     answered.value = all
   }
 
-  return { whole, answered, reset, read, look, find, textOf, takenBy, sparesOf, questionsOf, answer }
+  /** For a PDF of one file, its pages as they are to be read, null where they are not known. */
+  function inPlaceOf(file: File, pages: string[]): PairPages['aligned'] {
+    const { count } = whole.value!
+    const known = takenBy({ file, pages, range: { from: 1, to: count } })
+    return known.own.length === pages.length ? { ...known, isInRow: isInRow(known.own, texts.get(file)!.widths) } : null
+  }
+
+  return { whole, answered, reset, read, look, find, textOf, takenBy, spreadsIn, inPlaceOf, sparesOf, questionsOf, answer }
 }

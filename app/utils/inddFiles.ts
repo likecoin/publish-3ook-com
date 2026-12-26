@@ -32,7 +32,7 @@ export const UNLIKE = 0.8
 const COVER_NAME = /cover|jacket|封面|封底|書衣|书衣/i
 const COVER_PAGES_MAX = 4
 /** A jacket laid flat is so many times as wide as a page of the book. */
-const COVER_WIDER = 1.5
+export const COVER_WIDER = 1.5
 
 export const stemOf = (name: string) => name.replace(/\.[^.]*$/, '').trim()
 const CHINESE = '[〇零一二兩两三四五六七八九十百千廿卅]+'

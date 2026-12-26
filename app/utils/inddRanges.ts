@@ -1,4 +1,5 @@
 import type { PdfPage } from '@likecoin/docx-to-epub/idml'
+import { COVER_WIDER } from './inddFiles.ts'
 
 /** What a file of a book has, for its pages to be found in a PDF of the whole book. */
 export interface FileText {
@@ -7,8 +8,8 @@ export interface FileText {
   /** Its text, one string for each story. */
   texts: string[]
 }
-/** The text of an IDML, how many pages it has and how wide, in points, and which of them, counted from 0, have pictures placed on them, or anything at all. The numbers of its pages come from `comparePair`. */
-export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, count: number, pictured: Set<number>, filled: Set<number> }> {
+/** The text of an IDML, how many pages it has and how wide each is, in points, and which of them, counted from 0, have pictures placed on them, or anything at all. The numbers of its pages come from `comparePair`. */
+export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, widths: number[], count: number, pictured: Set<number>, filled: Set<number> }> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(idml)
   const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
@@ -17,23 +18,24 @@ export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pag
   const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
   const designmap = await zip.file('designmap.xml')?.async('string') ?? ''
   const spreads = await Promise.all(Array.from(designmap.matchAll(/<idPkg:Spread src="([^"]+)"/g), ([, src]) => zip.file(src!)?.async('string') ?? ''))
-  let before = 0
+  const widths: number[] = []
   const pictured = new Set<number>()
   const filled = new Set<number>()
   for (const spread of spreads) {
-    const { count, ...own } = picturedOf(spread)
+    const own = picturedOf(spread)
+    const before = widths.length
+    widths.push(...own.widths)
     for (const page of own.pictured) { pictured.add(before + page) }
     for (const page of own.filled) { filled.add(before + page) }
-    before += count
   }
-  return { texts, pageWidth: width ? Number(width) : null, count: before, pictured, filled }
+  return { texts, pageWidth: width ? Number(width) : null, widths, count: widths.length, pictured, filled }
 }
 
 type Matrix = [number, number, number, number, number, number]
 const within = ([a, b, c, d, x, y]: Matrix, [e, f, g, h, u, v]: Matrix): Matrix => [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y]
 const numbersIn = (text = '') => text.split(' ').map(Number)
 /** The pages of a spread that a picture is on, by the frames of pictures, and those with any frame or line; a picture set within text has no place here. */
-function picturedOf(xml: string): { count: number, pictured: Set<number>, filled: Set<number> } {
+function picturedOf(xml: string): { widths: number[], pictured: Set<number>, filled: Set<number> } {
   const spans: [number, number][] = []
   const pictured = new Set<number>()
   const filled = new Set<number>()
@@ -65,7 +67,7 @@ function picturedOf(xml: string): { count: number, pictured: Set<number>, filled
     }
     if (!isEmpty) { open.push({ name: name!, matrix, xs: [] }) }
   }
-  return { count: spans.length, pictured, filled }
+  return { widths: spans.map(([left, right]) => right - left), pictured, filled }
 }
 export interface PageLine { text: string, isEdge: boolean }
 /** The lines of a page of the PDF, those near its edges being where numbers and running heads stand. */
@@ -285,6 +287,8 @@ export interface AlignedPages {
   added: number[]
   /** Pages of the PDF some of which are the file's, with nothing to tell which. */
   unsure: number[]
+  /** Whether some that go with no page have its text all the same, as where pages were taken out of the file and the rest numbered anew. */
+  isDoubtful?: true
 }
 /** What was seen of the pages: those of the file with pictures or with anything at all, counted from 0, and the empty ones of the PDF. */
 export interface SeenPages { pictured: ReadonlySet<number>, filled: ReadonlySet<number>, blank: ReadonlySet<number> }
@@ -351,7 +355,18 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
     if (at < pages.length) { own[at] = page }
   }
   const isTooFew = undecided > Math.max(UNSURE, pages.length * UNSURE_SHARE) || undecided * 2 >= pages.length
-  return undecided && isTooFew ? null : { own, added, unsure }
+  return undecided && isTooFew ? null : { own, added, unsure, ...(added.some(isOfFile) && { isDoubtful: true as const }) }
+}
+
+/**
+ * Whether the pages of a file are in its PDF one after another, which the converter tells by itself.
+ * It also leaves out the text of those that the PDF lacks at either end, which is right of a jacket and nothing else.
+ */
+export function isInRow(own: (number | null)[], widths: number[]): boolean {
+  const first = own.findIndex(page => page !== null)
+  const last = own.findLastIndex(page => page !== null)
+  const usual = [...widths].sort((a, b) => a - b)[Math.floor(widths.length / 2)] ?? 0
+  return first >= 0 && own.every((page, at) => at < first || at > last ? (widths[at] ?? 0) >= usual * COVER_WIDER : page === own[first]! + at - first)
 }
 
 /** The files whose pages are also given to another. */
@@ -362,6 +377,11 @@ export function overlapping(ranges: (PageRange | null)[]): number[] {
 /** Whether most pages are as wide as two of the book. */
 export function isInSpreads(widths: number[], pageWidth: number): boolean {
   return widths.filter(width => width >= pageWidth * 1.6).length > widths.length / 2
+}
+/** How many pages of a PDF are two of the book side by side, which the converter takes apart from this width on; the file may have pages as wide. */
+export function spreadCount(widths: number[], pageWidth: number, ofFile: number[]): number {
+  const countOf = (all: number[]) => all.filter(width => width >= pageWidth * 1.9).length
+  return Math.max(0, countOf(widths) - countOf(ofFile))
 }
 
 /** The pages with text of their own, counted from 1. */
