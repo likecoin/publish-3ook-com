@@ -1,5 +1,8 @@
 <template>
-  <section class="flex flex-col gap-3 rounded-lg ring ring-default p-4">
+  <section
+    ref="root"
+    class="scroll-mt-40 flex flex-col gap-3 rounded-lg ring ring-default p-4"
+  >
     <div>
       <h4
         class="font-semibold"
@@ -98,6 +101,7 @@
       :title="$t('indd_to_epub.files_look')"
       :description="warnings.join('\n')"
       :ui="{ description: 'whitespace-pre-line break-words' }"
+      role="status"
     />
   </section>
 </template>
@@ -111,7 +115,11 @@ const emit = defineEmits<{ pair: [at: number, file: File] }>()
 const { rows, notes, move, change } = files
 const { t: $t } = useI18n()
 
-// Files of the same name may come from two folders, and none of what tells them apart may reach a record of errors.
+// Below the fields, which grow with the files in them.
+const root = useTemplateRef('root')
+onMounted(() => { root.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }) })
+
+// Files go by numbers of their own, so that no name reaches a record of errors.
 const keys = new WeakMap<File, string>()
 let last = 0
 function keyOf(file: File) {

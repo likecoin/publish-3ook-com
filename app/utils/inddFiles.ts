@@ -38,7 +38,9 @@ function placeOf(page: string): number | null {
   return digits.reduce((sum, own, i) => sum + (own < (digits[i + 1] ?? 0) ? -own : own), 0) - 10000
 }
 function spanOf({ pages }: Pick<FileRow, 'pages'>): [number, number] | null {
-  const places = pages.map(placeOf)
+  // A half title may be page 1 and what follows it page ii.
+  const isRoman = (page?: string) => !/^\d+$/.test(page ?? '')
+  const places = (isRoman(pages.at(-1)) ? pages.filter(isRoman) : pages).map(placeOf)
   const [first, last] = [places[0] ?? null, places.at(-1) ?? null]
   return first === null || last === null || last < first ? null : [first, last]
 }
@@ -115,37 +117,38 @@ export function pageSpan(pages: string[]): string {
   return first === last ? first ?? '' : `${first}–${last}`
 }
 
-export type PagesOfFiles = ReadonlyMap<number, { file: string, page: string | null }>
+export interface PagesOfFiles {
+  /** The names of the files in their order, none for a book in one. */
+  files: string[]
+  /** The file and the printed number of each page of the PDFs. */
+  pages: ReadonlyMap<number, { file: string, page: string | null }>
+}
+export const ONE_FILE: PagesOfFiles = { files: [], pages: new Map() }
 
 const NAMED = {
   zh: (file: string, pages: string[]) => `${file}，第 ${pages.join('、')} 頁`,
   en: (file: string, pages: string[]) => `${file}, page ${pages.join(', ')}`,
 }
-const PAGES = /(?<![\p{L}])(PDF|INDD)(?: 第 ([\d、]+) 頁| pages? (\d+(?:, \d+)*))/gu
-const INDD_PAGES = /(?<![\p{L}])INDD(?: 第 ([\p{L}\d]+) 頁| page ([\p{L}\d]+)\b)/gu
+// The converter tells the file of a page the PDFs lack by its place among them: 2#17.
+const PAGES = /(?<!\p{L})(?:PDF|INDD)(?: 第 ([\p{L}\d#]+(?:、[\p{L}\d#]+)*) 頁| pages? ([\p{L}\d#]+(?:, [\p{L}\d#]+)*))/gu
 
 /** The pages of a text by the name of their file and the number printed on them, for a book in several files. */
-export function nameFilePages(text: string, places: PagesOfFiles): string {
-  if (!places.size) { return text }
-  const name = (isChinese: boolean, own: { file: string, page: string }[]) => {
-    const files = [...new Set(own.map(({ file }) => file))]
-    return files.map(file => NAMED[isChinese ? 'zh' : 'en'](file, own.filter(one => one.file === file).map(({ page }) => page))).join(isChinese ? '；' : '; ')
+export function nameFilePages(text: string, { files, pages }: PagesOfFiles): string {
+  if (!files.length) { return text }
+  const placeOf = (label: string) => {
+    const [, at, page] = /^(\d+)#(.*)$/u.exec(label) ?? []
+    return at ? { file: files[Number(at) - 1], page } : pages.get(Number(label))
   }
-  return text
-    .replace(PAGES, (all: string, source: string, zh?: string, en?: string) => {
-      if (source !== 'PDF') { return all }
-      const own = (zh?.split('、') ?? en!.split(', ')).map(number => places.get(Number(number)))
-      // One that InDesign has no page for keeps its number in the PDFs.
-      return own.every(one => one?.page) ? name(!!zh, own as { file: string, page: string }[]) : all
-    })
-    .replace(INDD_PAGES, (all: string, zh?: string, en?: string) => {
-      const files = new Set([...places.values()].flatMap(({ file, page }) => page === (zh ?? en) ? [file] : []))
-      // Where several files have a page of that number, which it is of is not known.
-      return files.size === 1 ? name(!!zh, [{ file: [...files][0]!, page: (zh ?? en)! }]) : all
-    })
+  return text.replace(PAGES, (all: string, zh?: string, en?: string) => {
+    const own = (zh?.split('、') ?? en!.split(', ')).map(placeOf)
+    // One that InDesign has no page for keeps its number in the PDFs.
+    if (!own.every(one => one?.file && one.page)) { return all }
+    const names = [...new Set(own.map(one => one!.file!))]
+    return names.map(file => NAMED[zh ? 'zh' : 'en'](file, own.filter(one => one!.file === file).map(one => one!.page!))).join(zh ? '；' : '; ')
+  })
 }
 
 export function nameItemPages(item: ReportItem, places: PagesOfFiles): ReportItem {
-  if (!places.size) { return item }
+  if (!places.files.length) { return item }
   return { ...item, message: nameFilePages(item.message, places), ...(item.detail !== undefined && { detail: nameFilePages(item.detail, places) }) }
 }

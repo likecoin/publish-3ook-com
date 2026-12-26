@@ -42,5 +42,6 @@ test('inEnglish says what is told of a book in several files', () => {
   const { message, detail } = inEnglish(item('file-end-open', '有 2 份檔案的最後一段沒有句末標點', 'PDF 第 12 頁「晨霧漸散」'))
   assert.match(message, /^The last paragraphs of 2 files/)
   assert.equal(detail, 'PDF page 12「晨霧漸散」')
+  assert.equal(inEnglish(item('pictures-skipped', '', 'INDD 第 2#iv 頁：整頁圖（a.jpg）')).detail, 'INDD page 2#iv: a full-page picture（a.jpg）')
   assert.match(inEnglish(item('file-pair-differs', '有 1 份 INDD 和所配的 PDF 文字大部分不同')).message, /of 1 INDD files differs/)
 })

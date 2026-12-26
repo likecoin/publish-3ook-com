@@ -140,14 +140,14 @@ const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.repla
 
 // Words of the book, which follow a page, stay as they are.
 function lineInEnglish(line: string): string {
-  const after = /^(PDF|INDD) 第 ([\d、?]+) 頁(的目次)?(：?)(.*)$/.exec(line)
+  const after = /^(PDF|INDD) 第 ([^ ]+) 頁(的目次)?(：?)(.*)$/.exec(line)
   if (after) {
     const [, file, numbers, , colon, rest] = after
     // The name of a picture's file may follow.
     const [, said, name] = /^(.*?)(（[^（）]*\.\w+）)?$/.exec(rest!)!
     return `${pagesIn(file!, numbers!)}${colon || phrase(said!) ? ': ' : ''}${phrase(said!) ?? said}${name ?? ''}`.replace(/: $/, '')
   }
-  const before = /^(.+)：(PDF|INDD) 第 ([\d、?]+) 頁$/.exec(line)
+  const before = /^(.+)：(PDF|INDD) 第 ([^ ]+) 頁$/.exec(line)
   const said = before && phrase(before[1]!)
   return said ? `${said}: ${pagesIn(before[2]!, before[3]!)}` : line
 }

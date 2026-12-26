@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { fileNotes, inOrder, isCoverFile, nameFilePages, pageSpan, suggestPairs } from '../app/utils/inddFiles.ts'
+import { ONE_FILE, fileNotes, inOrder, isCoverFile, nameFilePages, pageSpan, suggestPairs } from '../app/utils/inddFiles.ts'
 
 const numbers = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => String(first + i))
 const row = (name, pages, more = {}) => ({ name: `${name}.indd`, pages, pdf: `${name}.pdf`, pdfPages: pages.length, likeness: 0.99, ...more })
@@ -17,7 +17,7 @@ test('PDFs go with the INDD of the same name, number, or count of pages, but onl
 })
 
 test('files stand in the order of their page numbers, prefaces in Roman numerals first', () => {
-  const rows = [row('c', numbers(53, 74)), row('b', ['i', 'ii', 'iii', 'iv']), row('a', numbers(1, 52)), row('z', ['v', 'vi'])]
+  const rows = [row('c', numbers(53, 74)), row('b', ['1', 'ii', 'iii', 'iv']), row('a', numbers(1, 52)), row('z', ['v', 'vi'])]
   assert.deepEqual(inOrder(rows).map(({ name }) => name), ['b.indd', 'z.indd', 'a.indd', 'c.indd'])
 })
 
@@ -62,13 +62,13 @@ test('pageSpan shows a file by its first and last page', () => {
 })
 
 test('pages in a report go by file and printed number', () => {
-  const places = new Map([[1, { file: '00 序', page: 'i' }], [2, { file: '01 山林', page: '1' }], [3, { file: '01 山林', page: '2' }], [4, { file: '02 木橋', page: null }], [5, { file: '02 木橋', page: '3' }]])
+  const places = { files: ['00 序', '01 山林', '02 木橋'], pages: new Map([[1, { file: '00 序', page: 'i' }], [2, { file: '01 山林', page: '1' }], [3, { file: '01 山林', page: '2' }], [4, { file: '02 木橋', page: null }], [5, { file: '02 木橋', page: '3' }]]) }
   assert.equal(nameFilePages('PDF 第 3 頁：晨霧\nPDF 第 1 頁之後：鐘聲', places), '01 山林，第 2 頁：晨霧\n00 序，第 i 頁之後：鐘聲')
   assert.equal(nameFilePages('PDF 第 1、2、3 頁：同一幅圖', places), '00 序，第 i 頁；01 山林，第 1、2 頁：同一幅圖')
   assert.equal(nameFilePages('PDF page 2, 3: a picture', places), '01 山林, page 1, 2: a picture')
   assert.equal(nameFilePages('At most 80. PDF pages 2, 5 will not be', places), 'At most 80. 01 山林, page 1; 02 木橋, page 3 will not be')
-  assert.equal(nameFilePages('INDD 第 2 頁：晨霧', places), '01 山林，第 2 頁：晨霧')
+  assert.equal(nameFilePages('INDD 第 2#2、3#i 頁：晨霧', places), '01 山林，第 2 頁；02 木橋，第 i 頁：晨霧')
   // No such page in InDesign.
   assert.equal(nameFilePages('PDF 第 4 頁：晨霧', places), 'PDF 第 4 頁：晨霧')
-  assert.equal(nameFilePages('PDF 第 3 頁：晨霧', new Map()), 'PDF 第 3 頁：晨霧')
+  assert.equal(nameFilePages('PDF 第 3 頁：晨霧', ONE_FILE), 'PDF 第 3 頁：晨霧')
 })

@@ -7,8 +7,7 @@ import type { InddStep } from '~/utils/inddFailure'
 import { InddConversionError, runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
-import type { PagesOfFiles } from '~/utils/inddFiles'
-import { nameItemPages, stemOf } from '~/utils/inddFiles'
+import { ONE_FILE, nameItemPages, stemOf } from '~/utils/inddFiles'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
 /** Why the PDF could not be read, for the page to say beside it. */
@@ -48,7 +47,7 @@ export function useInddToEpub() {
   /** The PDFs that the book was read with. */
   let readWith: File[] = []
   /** Where each page of the PDFs is printed, empty for a book in one file. */
-  const places = shallowRef<PagesOfFiles>(new Map())
+  const places = shallowRef(ONE_FILE)
   const controller = new AbortController()
   const readGeneration = createGeneration()
   const buildGeneration = createGeneration()
@@ -62,7 +61,7 @@ export function useInddToEpub() {
   function dropBook() {
     readGeneration.bump()
     readWith = []
-    places.value = new Map()
+    places.value = ONE_FILE
     book.value = null
     warnings.value = []
     headings.reset()
@@ -176,7 +175,7 @@ export function useInddToEpub() {
         if (!isCurrent()) { return }
         if (read.print.every(({ letters }) => !letters)) { throw new InddPdfError('scan') }
         warnings.value = groupInddWarnings(converted.flatMap(one => one.warnings))
-        places.value = own.length ? pagesOfFiles(read) : new Map()
+        places.value = { files: own.map(({ name }) => name), pages: own.length ? pagesOfFiles(read) : new Map() }
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))
