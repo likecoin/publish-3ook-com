@@ -287,6 +287,8 @@ export interface AlignedPages {
   added: number[]
   /** Pages of the PDF some of which are the file's, with nothing to tell which. */
   unsure: number[]
+  /** Whether some that go with no page have its text all the same, as where pages were taken out of the file and the rest numbered anew. */
+  isDoubtful?: true
 }
 /** What was seen of the pages: those of the file with pictures or with anything at all, counted from 0, and the empty ones of the PDF. */
 export interface SeenPages { pictured: ReadonlySet<number>, filled: ReadonlySet<number>, blank: ReadonlySet<number> }
@@ -353,7 +355,7 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
     if (at < pages.length) { own[at] = page }
   }
   const isTooFew = undecided > Math.max(UNSURE, pages.length * UNSURE_SHARE) || undecided * 2 >= pages.length
-  return undecided && isTooFew ? null : { own, added, unsure }
+  return undecided && isTooFew ? null : { own, added, unsure, ...(added.some(isOfFile) && { isDoubtful: true as const }) }
 }
 
 /**
@@ -374,8 +376,10 @@ export function overlapping(ranges: (PageRange | null)[]): number[] {
 
 /** Whether most pages are as wide as two of the book. */
 export function isInSpreads(widths: number[], pageWidth: number): boolean {
-  return widths.filter(width => width >= pageWidth * 1.6).length > widths.length / 2
+  return widths.filter(width => isSpread(width, pageWidth)).length > widths.length / 2
 }
+/** Whether a page of a PDF is two of the book side by side, which the converter takes apart by itself. */
+export const isSpread = (width: number, pageWidth: number) => width >= pageWidth * 1.6
 
 /** The pages with text of their own, counted from 1. */
 export function pagesWithText(printed: PageText[]): number[] {

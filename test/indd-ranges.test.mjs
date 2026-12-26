@@ -236,3 +236,12 @@ test('pages one after another need nothing told, but for a title page that the P
   assert.equal(isInRow([null, 1, 2, 3], [700, 300, 300, 300]), true)
   assert.equal(isInRow([null, null], [300, 300]), false)
 })
+
+test('pages numbered anew after some were taken out are told by the text left over at the end', () => {
+  const { file, printed } = fileOf(7, 1, 12)
+  // Its 5th and 6th are gone, and what were its 7th to 12th are numbered 5 to 10.
+  const cut = { pages: file.pages.slice(0, 10), texts: file.texts.toSpliced(4, 2) }
+  const { own, isDoubtful } = alignPages({ from: 1, to: 12 }, cut, printed)
+  assert.deepEqual([own.at(-1), isDoubtful], [10, true])
+  assert.equal('isDoubtful' in alignPages({ from: 1, to: 13 }, file, [...printed.slice(0, 4), page('彩頁'), ...printed.slice(4)]), false)
+})

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { isInPlace, isInStep, pagesToRead, pairedItems, unevenPairs, unpairedItems } from '../app/utils/inddPairPages.ts'
+import { isBetter, isInPlace, isInStep, pagesToRead, pairedItems, unevenPairs, unpairedItems } from '../app/utils/inddPairPages.ts'
 import { inEnglish } from '../app/utils/inddReportEnglish.ts'
 
 const pages = Array.from({ length: 4 }, (_, i) => ({ label: String(i + 11) }))
@@ -42,21 +42,40 @@ test('of files that do not go together, each picture is told of with its page', 
 })
 
 test('each file is read with the pages it goes with, and told of where they are not all in a row', () => {
-  const row = (name, own, isInRow) => ({ name, pages: ['1', '2', '3'], taken: null, inRow: null, pair: { name, pages: ['1', '2', '3'], pdfPages: 4, aligned: own && { own, added: [], unsure: [], isInRow } } })
+  const row = (name, own, isInRow) => ({ name, pages: ['1', '2', '3'], taken: null, inRow: null, printed: null, pair: { name, pages: ['1', '2', '3'], pdfPages: 4, aligned: own && { own, added: [], unsure: [], isInRow } } })
   const [even, gap, inRow, unknown] = [{ ...row('a'), pair: null }, row('b', [1, 3, 4], false), row('c', [null, 1, 2], true), row('d', null)]
-  const whole = { name: 'e', pages: ['1', '2'], taken: [1, 3], inRow: [1, 2, 3], pair: null }
+  const whole = { name: 'e', pages: ['1', '2'], taken: [1, 3], inRow: [1, 2, 3], printed: 3, pair: null }
   const inStep = { layout: { pages }, match }
   const outOfStep = { layout: { pages: [{ label: '', isAdded: true }] }, match }
   const told = (files, taken, read = inStep) => unevenPairs(files, taken, read).map(({ name, file, aligned }) => [name, file, !!aligned])
 
   const files = [even, gap, inRow, unknown, whole]
-  assert.deepEqual(pagesToRead(files), [null, [1, 3, 4], [1, 2], null, [1, 3]])
+  assert.deepEqual(pagesToRead(files), [null, [1, 3, 4], [null, 1, 2], null, [1, 3]])
   assert.deepEqual(told(files, pagesToRead(files)), [['b', 2, true], ['c', 3, true], ['d', 4, false]])
   // All read by their ranges after all.
   assert.deepEqual(told(files, files.map(({ inRow }) => inRow)), [['b', 2, false], ['d', 4, false], ['e', 5, false]])
+
+  // Two pages side by side are taken apart by the converter.
+  assert.deepEqual(told([{ ...whole, taken: [1], inRow: [1], printed: 2 }], [[1]]), [])
+  assert.deepEqual(told([{ ...whole, isDoubtful: true }], [[1, 3]]), [['e', undefined, false]])
+  assert.deepEqual(told([{ ...whole, taken: [1, 2, 3] }], [[1, 2, 3]]), [['e', undefined, false]])
 
   assert.deepEqual(pagesToRead([inRow]), [null])
   assert.deepEqual(told([inRow], [null]), [])
   assert.deepEqual(told([inRow], [null], outOfStep), [['c', undefined, false]])
   assert.deepEqual(told([even], [null], outOfStep), [])
+})
+
+test('other pages are read only where more of the stories go by them', () => {
+  const of = (votes, cast) => ({ match: { ...match, votes, cast } })
+  assert.equal(isBetter(of(6, 6), of(4, 6)), true)
+  assert.equal(isBetter(of(5, 6), of(5, 6)), false)
+  assert.equal(isBetter(of(10, 12), of(5, 6)), false)
+})
+
+test('files put together by numbers that may be of others have their pictures told of, and the pages with no match', () => {
+  const pair = { name: 'a.indd', pages: ['11', '12'], pdfPages: 3, aligned: { own: [1, 2], added: [3], unsure: [], isDoubtful: true } }
+  assert.deepEqual(pairedItems([pair]), [])
+  const [item] = unpairedItems([pair], { layout: { pages, graphics: [{ page: 1, file: 'x.jpg' }] } }, [])
+  assert.deepEqual(item.detail.split('\n'), ['a.indd：INDD 有 2 頁，PDF 有 3 頁', '只在 PDF 的頁，內容沒有放入電子書：PDF 的第 3 頁', 'INDD 第 12 頁：x.jpg'])
 })

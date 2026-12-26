@@ -5,7 +5,7 @@ import type { FileRow } from '~/utils/inddFiles'
 import { BLOCKING_PROBLEMS, WRONG, byName, fileNotes, inOrder, isCounted, isCoverFile, suggestPairs } from '~/utils/inddFiles'
 import type { PairPages } from '~/utils/inddPairPages'
 import type { PageRange } from '~/utils/inddRanges'
-import { overlapping, rangeSpan } from '~/utils/inddRanges'
+import { overlapping, pagesIn, rangeSpan } from '~/utils/inddRanges'
 import type { LeftOut } from '~/utils/inddLeftOut'
 import { moveItem } from '~/utils/docxToEpub'
 import { isPdfIncomplete, pdfSource } from '~/utils/pdf'
@@ -96,8 +96,11 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     await inPdf.read(source, new Map([[inddFile, (await indd(inddFile)).idml]]), { isCurrent, onPage: () => {} })
     if (!isCurrent() || !inPdf.whole.value) { return null }
     const counts = { name: inddFile.name, pages, pdfPages: source.numPages }
+    const range = { from: 1, to: source.numPages }
+    // The converter takes these apart, and then has as many.
+    if (source.numPages + inPdf.spreadsIn(inddFile, range) === pages.length) { return null }
     if (inPdf.whole.value.refusal) { return { ...counts, aligned: null } }
-    await inPdf.look(source, [{ file: inddFile, pages, range: { from: 1, to: source.numPages } }])
+    await inPdf.look(source, [{ file: inddFile, pages, range }])
     await opened.document.cleanup()
     return isCurrent() ? { ...counts, aligned: inPdf.inPlaceOf(inddFile, pages) } : null
   }
@@ -236,9 +239,12 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   }
   /** The pages of its PDF that a file is read with, null for all. */
   const pagesTaken = (row: Parameters<typeof rangeOf>[0]) => row.pageRange ? inWhole.takenBy(rangeOf(row)).own : null
-  /** What of the files is not in the book, for its report. */
-  const leftOutOf = (isInRows: boolean): Omit<LeftOut, 'hasCover'> => {
-    const spares = (isWhole.value ? inWhole.sparesOf(rows.value.map(rangeOf)) : []).filter(({ kind }) => !isInRows || (kind !== 'inside' && kind !== 'unsure'))
+  const isDoubtful = (row: Parameters<typeof rangeOf>[0]) => !!row.pageRange && !!inWhole.takenBy(rangeOf(row)).isDoubtful
+  /** How many pages of the book are in the range of a file, two of them where they are side by side. */
+  const printedPages = ({ file, pageRange }: { file: File, pageRange?: PageRange | null }) => pageRange ? pagesIn(pageRange).length + inWhole.spreadsIn(file, pageRange) : null
+  /** What of the files is not in the book, for its report; `inRow` are those read with all the pages of their ranges after all. */
+  function leftOutOf(inRow: ReadonlySet<File>): Omit<LeftOut, 'hasCover'> {
+    const spares = isWhole.value ? inWhole.sparesOf(rows.value.map(row => ({ ...rangeOf(row), isInRow: inRow.has(row.file) }))) : []
     const pagesOf = (isUnsure: boolean) => spares.filter(({ kind }) => (kind === 'unsure') === isUnsure).flatMap(({ pages }) => pages).sort((a, b) => a - b)
     const pages = pagesOf(false)
     return {
@@ -248,9 +254,6 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
       textPages: pages.filter(page => inWhole.whole.value!.withText.has(page)),
     }
   }
-  const leftOut = computed(() => leftOutOf(false))
-  /** The same where the pages within the range of a file were all read with it after all. */
-  const leftOutInRows = computed(() => leftOutOf(true))
   const isReady = computed(() => questions.value.every(({ key }) => inWhole.answered.value.has(key)) && taken.value.length > 0 && !taken.value.some(({ file }) => mistyped.value.has(file)) && !notes.value.some(({ problem }) => BLOCKING_PROBLEMS.has(problem)))
 
   function change(at: number, entry: Partial<FileEntry>) {
@@ -301,7 +304,7 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   }
 
   return {
-    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOut, leftOutInRows, pagesTaken, align,
+    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOutOf, pagesTaken, isDoubtful, printedPages, align,
     indd, pdf, keep, check, change, move, pair, unusedOf, answer: inWhole.answer, putInOrder, setRange, setMistyped, drawPage,
   }
 }
