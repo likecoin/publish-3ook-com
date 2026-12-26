@@ -3,7 +3,7 @@ import type { FilePair } from '@likecoin/docx-to-epub/idml'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRow } from '~/utils/inddFiles'
 import { BLOCKING_PROBLEMS, UNLIKE, fileNotes, inOrder, isCoverFile, suggestPairs } from '~/utils/inddFiles'
-import { pdfSource } from '~/utils/pdf'
+import { isPdfIncomplete, pdfSource } from '~/utils/pdf'
 
 export interface OpenedPdf { document: PDFDocumentProxy, trims: Map<number, number[]> }
 export interface ReadIndd { idml: Uint8Array, warnings: string[] }
@@ -26,6 +26,9 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
   const indds = new Map<File, ReadIndd>()
   const pdfs = new Map<File, OpenedPdf>()
   const pairs = new WeakMap<File, Map<File | null, FilePair>>()
+  let chosen = new Set<File>()
+  /** Whether it was removed while it was being read. */
+  const isGone = (file: File) => !chosen.has(file)
   const plan = shallowRef<FileEntry[] | null>(null)
   /** The PDFs that are of the cover, which need no INDD. */
   const coverPdfs = shallowRef(new Set<File>())
@@ -34,13 +37,21 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
 
   async function indd(file: File) {
     const known = indds.get(file) ?? await readIndd(file)
-    indds.set(file, known)
+    if (!isGone(file)) { indds.set(file, known) }
     return known
   }
+  /** Opened anew where a file for it was missing, as pdf.js does not ask for one twice. */
   async function pdf(file: File) {
-    const known = pdfs.get(file) ?? await openPdf(file)
-    pdfs.set(file, known)
-    return known
+    const known = pdfs.get(file)
+    if (known && !isPdfIncomplete(known.document)) { return known }
+    const own = await openPdf(file)
+    if (isGone(file)) {
+      own.document.destroy()
+      throw new Error('The file was removed')
+    }
+    known?.document.destroy()
+    pdfs.set(file, own)
+    return own
   }
   const sourceOf = ({ document, trims }: OpenedPdf) => pdfSource([document], [trims])
 
@@ -58,12 +69,13 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
 
   /** Lets go of the files that are no longer among those chosen, and of the plan made of them. */
   function keep(files: File[]) {
+    chosen = new Set(files)
     for (const [file, { document }] of pdfs) {
-      if (files.includes(file)) { continue }
+      if (chosen.has(file)) { continue }
       document.destroy()
       pdfs.delete(file)
     }
-    for (const file of indds.keys()) { if (!files.includes(file)) { indds.delete(file) } }
+    for (const file of indds.keys()) { if (isGone(file)) { indds.delete(file) } }
     plan.value = null
     coverPdfs.value = new Set()
   }

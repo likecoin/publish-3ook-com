@@ -4,6 +4,8 @@ import type { ReportItem } from '@likecoin/docx-to-epub'
 // the numbers of the Chinese one in order.
 const MESSAGES: Record<string, string> = {
   'versions-differ': 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two were matched again by the text of the chapters. The EPUB takes its text from the INDD and its pictures from the PDF',
+  'file-end-open': 'The last paragraphs of $1 files have no closing punctuation, so each may run on into the first paragraph of the next file. The EPUB has not joined them; please check',
+  'file-pair-differs': 'Most of the text of $1 INDD files differs from that of their PDFs. Please go back and check the pairs',
   'left-out-master': 'Left out of the EPUB: text of master pages (running heads, page numbers), $1 paragraphs, $2 characters',
   'left-out-hidden': 'Left out of the EPUB: hidden or non-printing text, $1 paragraphs, $2 characters. Please confirm',
   'left-out-pasteboard': 'Left out of the EPUB: text outside the pages, $1 paragraphs, $2 characters. Please confirm',

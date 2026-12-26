@@ -56,6 +56,11 @@
           v-if="failure"
           :failure="failure"
         />
+        <p
+          v-if="failedFile"
+          class="text-sm font-medium text-error break-words"
+          v-text="$t('indd_to_epub.files_failed', { name: failedFile })"
+        />
 
         <!-- ① 上載 -->
         <template v-if="step === 1">
@@ -71,6 +76,8 @@
               <UFileUpload
                 :model-value="field.file"
                 :accept="field.accept"
+                :multiple="field.key !== 'cover'"
+                reset
                 :disabled="isBusy"
                 :icon="field.icon"
                 :layout="field.key === 'cover' ? 'grid' : 'list'"
@@ -88,6 +95,22 @@
             variant="subtle"
             icon="i-heroicons-exclamation-triangle"
             :description="sizeNotice"
+          />
+          <UAlert
+            v-if="unsupportedNotice"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('indd_to_epub.files_unsupported')"
+            :description="unsupportedNotice"
+            role="status"
+          />
+          <InddFiles
+            v-if="isInFiles && files.plan.value"
+            :files="files"
+            :pdfs="pdfs"
+            :disabled="isBusy"
+            @pair="pairFile"
           />
 
           <div class="grid sm:grid-cols-2 gap-4">
@@ -214,6 +237,7 @@
         <template v-else-if="step === 2">
           <PictureJudging
             :pictures="pictures"
+            :places="places"
             :disabled="isBusy"
             @judge="judgePictures"
           />
@@ -254,7 +278,7 @@
               v-model:confirmed="confirmed"
               :report="result.report"
               :paragraphs="book?.infos"
-              :wording="locale === 'en' ? inEnglish : undefined"
+              :wording="wording"
             />
             <DocxToEpubOutline :entries="result.contents" />
           </div>
@@ -380,10 +404,12 @@
 </template>
 
 <script setup lang="ts">
+import type { ReportItem } from '@likecoin/docx-to-epub'
 import { InddPdfError } from '~/composables/useInddToEpub'
 import type { InddFailure as Failure } from '~/composables/useInddFailure'
 import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
-import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from '~/utils/indd-convert'
+import { INDD_ACCEPT_ATTRIBUTE, PDF_FILE_MISSING, isInddFileName } from '~/utils/indd-convert'
+import { nameItemPages } from '~/utils/inddFiles'
 import { inEnglish } from '~/utils/inddReportEnglish'
 import { INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isPdfFileName } from '~/utils/inddToEpub'
 
@@ -396,8 +422,8 @@ const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
 
 const {
-  step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
-  runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
+  runCheck, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
 useSeoMeta({
@@ -434,11 +460,10 @@ function goToStep(index: string | number | undefined) {
   if (target < step.value) { step.value = target }
 }
 
-const files = { indd, pdf, cover }
 const errors = reactive<Record<UploadKey, string>>({ indd: '', pdf: '', cover: '' })
 const uploads = computed(() => [
-  { key: 'indd' as const, file: indd.value, accept: INDD_ACCEPT_ATTRIBUTE, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.indd_label', drop: 'indd_to_epub.indd_drop', hint: 'indd_to_epub.indd_hint' },
-  { key: 'pdf' as const, file: pdf.value, accept: PDF_ACCEPT, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.pdf_label', drop: 'indd_to_epub.pdf_drop', hint: 'indd_to_epub.pdf_hint' },
+  { key: 'indd' as const, file: indds.value, accept: INDD_ACCEPT_ATTRIBUTE, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.indd_label', drop: 'indd_to_epub.indd_drop', hint: 'indd_to_epub.indd_hint' },
+  { key: 'pdf' as const, file: pdfs.value, accept: PDF_ACCEPT, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.pdf_label', drop: 'indd_to_epub.pdf_drop', hint: 'indd_to_epub.pdf_hint' },
   { key: 'cover' as const, file: cover.value, accept: COVER_ACCEPT, icon: 'i-heroicons-photo', label: 'docx_to_epub.cover_label', drop: 'docx_to_epub.cover_drop', hint: 'docx_to_epub.cover_hint' },
 ])
 const isAccepted = {
@@ -449,42 +474,97 @@ const isAccepted = {
 const REJECTED_KEYS = { indd: 'indd_to_idml.error_not_indd', pdf: 'indd_to_epub.pdf_rejected', cover: 'docx_to_epub.cover_rejected' } as const
 
 // The dropzone ignores `accept`, so other files dropped on it are refused here.
-function selectFile(key: UploadKey, file: File | null | undefined) {
-  const isRefused = !!file && !isAccepted[key](file)
-  errors[key] = isRefused ? $t(REJECTED_KEYS[key]) : ''
-  files[key].value = file && !isRefused ? file : null
+function selectFile(key: UploadKey, value: File | File[] | null | undefined) {
+  if (key === 'cover') {
+    const file = value as File | null | undefined
+    const isRefused = !!file && !isAccepted.cover(file)
+    errors.cover = isRefused ? $t(REJECTED_KEYS.cover) : ''
+    cover.value = file && !isRefused ? file : null
+    return
+  }
+  const chosen = (value ?? []) as File[]
+  const accepted = chosen.filter(isAccepted[key])
+  // Files are told of by their names alone.
+  const kept = accepted.filter((file, i) => accepted.findIndex(({ name }) => name === file.name) === i)
+  const twice = accepted.filter(file => !kept.includes(file)).map(({ name }) => name)
+  errors[key] = [
+    accepted.length < chosen.length && $t(REJECTED_KEYS[key]),
+    twice.length && $t('indd_to_epub.files_twice', { names: [...new Set(twice)].join($t('docx_to_epub.list_separator')) }),
+  ].filter(Boolean).join('\n')
+  const model = key === 'indd' ? indds : pdfs
+  // A file refused changes nothing of those already there.
+  if (kept.length !== model.value.length || kept.some((file, i) => file !== model.value[i])) { model.value = kept }
 }
 
 const sizeNotice = computed(() => {
-  const isLarge = (indd.value?.size ?? 0) > INDD_SIZE_ADVISED || (pdf.value?.size ?? 0) > PDF_SIZE_ADVISED
+  const isLarge = indds.value.some(({ size }) => size > INDD_SIZE_ADVISED) || pdfs.value.some(({ size }) => size > PDF_SIZE_ADVISED)
   return isLarge ? $t('indd_to_epub.size_notice') : ''
+})
+
+/** What to do about files that cannot be made into one book yet. */
+const unsupportedNotice = computed(() => {
+  const [n, m] = [indds.value.length, pdfs.value.length]
+  if (n > 1 && m === 1) { return $t('indd_to_epub.files_one_pdf', { n }) }
+  if (n === 1 && m > 1) { return $t('indd_to_epub.files_one_indd', { n: m }) }
+  return ''
+})
+/** Whether the next step is to look over the files, and not yet to read them. */
+const isToCheck = computed(() => step.value === 1 && isInFiles.value && !files.plan.value)
+const areFilesReady = computed(() => {
+  if (!indds.value.length || !pdfs.value.length || unsupportedNotice.value) { return false }
+  return !isInFiles.value || !files.plan.value || (files.isReady.value && !files.unusedOf(pdfs.value).length)
 })
 
 const canGoNext = computed(() => {
   switch (step.value) {
-    case 1: return !!(indd.value && pdf.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
+    case 1: return !!(areFilesReady.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
     case 2: return !!book.value
     default: return !!result.value && !hasUnappliedChoices.value
   }
 })
 
+const wording = computed(() => {
+  const isEnglish = locale.value === 'en'
+  if (!isEnglish && !places.value.size) { return undefined }
+  return (item: ReportItem) => nameItemPages(isEnglish ? inEnglish(item) : item, places.value)
+})
+
 const failure = shallowRef<Failure | null>(null)
-watch([indd, pdf], () => { failure.value = null })
+/** The file that stopped a book in several. */
+const failedFile = ref('')
+watch([indds, pdfs], () => {
+  failure.value = null
+  failedFile.value = ''
+})
 
 function showFailure(error: unknown) {
   if (error instanceof InddPdfError) {
-    errors.pdf = $t(`indd_to_epub.pdf_${error.reason}`)
+    const said = $t(`indd_to_epub.pdf_${error.reason}`)
+    errors.pdf = isInFiles.value && fileInHand.value ? `${fileInHand.value.name}\n${said}` : said
     return
   }
+  failedFile.value = isInFiles.value ? fileInHand.value?.name ?? '' : ''
   failure.value = reportFailure(error)
+}
+
+async function pairFile(at: number, file: File) {
+  if (isBusy.value) { return }
+  failure.value = null
+  try { await files.pair(at, file) }
+  catch (error) { showFailure(error) }
 }
 
 async function goNext() {
   failure.value = null
+  failedFile.value = ''
   try {
     if (step.value === 1 && !book.value) {
       // What the last try said of the same files no longer holds.
       errors.pdf = ''
+      if (isToCheck.value) {
+        await runCheck()
+        return
+      }
       await runRead()
     }
     if (step.value === 2 && !result.value) { await runBuild() }
@@ -505,8 +585,12 @@ async function askAi(options: Parameters<typeof headings.runAi>[0]) {
 
 async function judgePictures() {
   if (isBusy.value) { return }
+  failure.value = null
   try { await pictures.run() }
-  catch (error) { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
+  catch (error) {
+    if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
+    else { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
+  }
 }
 
 async function applyChoices() {
@@ -523,7 +607,7 @@ const backButton = computed(() => ({
   onClick: () => goToStep(step.value - 2),
 }))
 const nextButton = computed(() => ({
-  label: $t('publish_wizard.next'),
+  label: step.value !== 1 || !isInFiles.value ? $t('publish_wizard.next') : $t(isToCheck.value ? 'indd_to_epub.files_check' : 'indd_to_epub.files_confirm'),
   loading: isBusy.value,
   disabled: isBusy.value || !canGoNext.value,
   onClick: goNext,

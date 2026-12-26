@@ -93,6 +93,7 @@ const TOOL_SENTENCES = [
   'contiguous object at # has no matching trailer',
   'not supported yet: InDesign #.x file layout',
   'no object database: the page directory is page #, but the file has only # database pages',
+  'a file needed to read the PDF could not be loaded',
   'The file is no IDML',
   'Unsupported or damaged image',
   '* is not in the IDML',

@@ -40,13 +40,13 @@ export function useInddToEpub() {
   const fileInHand = shallowRef<File | null>(null)
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
-  const pictures = usePictureJudging(progress)
+  const pictures = usePictureJudging(progress, wholePdfs)
 
   const files = useInddFiles({ readIndd, openPdf })
   /** One of each is read as it is; more are looked over first. */
   const isInFiles = computed(() => indds.value.length > 1 || pdfs.value.length > 1)
   /** The PDFs that the book was read with. */
-  let opened: OpenedPdf[] = []
+  let readWith: File[] = []
   /** Where each page of the PDFs is printed, empty for a book in one file. */
   const places = shallowRef<PagesOfFiles>(new Map())
   const controller = new AbortController()
@@ -61,7 +61,7 @@ export function useInddToEpub() {
 
   function dropBook() {
     readGeneration.bump()
-    opened = []
+    readWith = []
     places.value = new Map()
     book.value = null
     warnings.value = []
@@ -111,9 +111,21 @@ export function useInddToEpub() {
       const { pdfTrims } = await import('@likecoin/docx-to-epub/idml')
       // First, as pdf.js takes the data away.
       const trims = await pdfTrims(new Uint8Array(data))
-      return { document: await getPdfDocument(data, { hasPrintColours: true, isLayered: true }), trims }
+      return { document: await getPdfDocument(data, { hasPrintColours: true, isLayered: true, isWatched: true }), trims }
     }
     catch (error) { throw isPdfRefused(error) ? new InddPdfError(pdfFailure(error)) : error }
+  }
+
+  /** The PDFs of the book, each opened anew where a file for it was missing. */
+  async function wholePdfs() {
+    const own = readWith
+    const documents = []
+    for (const file of own) {
+      documents.push((await files.pdf(file)).document)
+      // Closed or replaced meanwhile.
+      if (readWith !== own) { return null }
+    }
+    return documents.length ? documents : null
   }
 
   /** Looks over the files of a book in several, for whoever makes it to see their order and pairs. */
@@ -147,7 +159,7 @@ export function useInddToEpub() {
         }
         inddStep = 'read'
         fileInHand.value = null
-        opened = sources
+        readWith = pairs.map(({ pdf }) => pdf!)
         const { hasChapterSequence, imprintOf, joinIdml, pagesOfFiles, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
         const own = entries.length > 1 ? entries.map(({ name, pdfPages, likeness }): BookFile => ({ name: stemOf(name), pages: pdfPages, likeness })) : []
         const idml = await joinIdml(converted.map(one => one.idml))
@@ -168,7 +180,7 @@ export function useInddToEpub() {
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))
-        await pictures.reset(read, pdfSource(sources.map(({ document }) => document)))
+        await pictures.reset(read)
         if (!isCurrent()) { return }
         book.value = read
       })
@@ -183,8 +195,7 @@ export function useInddToEpub() {
 
   async function runBuild() {
     const read = book.value
-    const documents = opened.map(({ document }) => document)
-    if (!read || !documents.length) { return }
+    if (!read || !readWith.length) { return }
     const isCurrent = buildGeneration.start()
     inddStep = 'build'
     fileInHand.value = null
@@ -194,8 +205,9 @@ export function useInddToEpub() {
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
       const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
-      // The PDF may have been closed meanwhile.
-      if (!isCurrent()) { return null }
+      const documents = await wholePdfs()
+      // The PDFs may have been closed meanwhile.
+      if (!documents || !isCurrent()) { return null }
       return buildIdml({
         book: read,
         pdf: pdfSource(documents),

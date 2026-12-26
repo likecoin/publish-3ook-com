@@ -1,11 +1,15 @@
 import type { IdmlBook, JudgedPage, PageCandidates, PictureItem, PictureJudgement } from '@likecoin/docx-to-epub/idml'
-import type { PdfSource } from '@likecoin/docx-to-epub'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { createGeneration } from '~/utils/docxToEpub'
 import type { JudgeFailure } from '~/utils/inddToEpub'
 import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
+import { pdfSource } from '~/utils/pdf'
 
-/** The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so. */
-export function usePictureJudging(progress: Ref<string>) {
+/**
+ * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so.
+ * `wholePdfs` gives the PDFs of the book, or null once they are closed.
+ */
+export function usePictureJudging(progress: Ref<string>, wholePdfs: () => Promise<PDFDocumentProxy[] | null>) {
   const { t: $t } = useI18n()
   const apiFetch = useLikeCoApiFetch()
 
@@ -14,19 +18,19 @@ export function usePictureJudging(progress: Ref<string>) {
   const answers = shallowRef(new Map<number, JudgedPage | null>())
   const isSkipped = ref(false)
   const failure = ref<JudgeFailure | null>(null)
-  let read: { book: IdmlBook, pdf: PdfSource } | null = null
+  let read: IdmlBook | null = null
   let controller: AbortController | null = null
   const isStoppable = ref(false)
   const generation = createGeneration()
 
-  async function reset(book?: IdmlBook, pdf?: PdfSource) {
+  async function reset(book?: IdmlBook) {
     // A run under way is of another book from here on, so it no longer clears up after itself.
     generation.bump()
     controller?.abort()
     if (isStoppable.value) { progress.value = '' }
     isStoppable.value = false
     const isCurrent = generation.start()
-    read = book && pdf ? { book, pdf } : null
+    read = book ?? null
     pages.value = []
     answers.value = new Map()
     isSkipped.value = false
@@ -51,20 +55,22 @@ export function usePictureJudging(progress: Ref<string>) {
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
 
   async function run() {
-    const source = read
+    const book = read
     const numbers = pending.value
-    if (!source || !numbers.length) { return }
+    if (!book || !numbers.length) { return }
     const isCurrent = generation.start()
     controller = new AbortController()
     const { signal } = controller
     const total = numbers.length
-    const { book, pdf } = source
     isSkipped.value = false
     failure.value = null
     isStoppable.value = true
     progress.value = $t('indd_to_epub.progress_judge', { current: 1, total })
     try {
       const { pageToJudge } = await import('@likecoin/docx-to-epub/idml')
+      const documents = await wholePdfs()
+      if (!documents || !isCurrent()) { return }
+      const pdf = pdfSource(documents)
       const stopped = await judgePages<PageCandidates, PictureItem>(numbers, {
         prepare: number => pageToJudge({ book, pdf, number }),
         ask: ({ image, items }, askSignal) => apiFetch<PictureJudgement>('/likernft/book/indd/pictures', {

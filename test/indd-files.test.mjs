@@ -66,6 +66,7 @@ test('pages in a report go by file and printed number', () => {
   assert.equal(nameFilePages('PDF 第 3 頁：晨霧\nPDF 第 1 頁之後：鐘聲', places), '01 山林，第 2 頁：晨霧\n00 序，第 i 頁之後：鐘聲')
   assert.equal(nameFilePages('PDF 第 1、2、3 頁：同一幅圖', places), '00 序，第 i 頁；01 山林，第 1、2 頁：同一幅圖')
   assert.equal(nameFilePages('PDF page 2, 3: a picture', places), '01 山林, page 1, 2: a picture')
+  assert.equal(nameFilePages('At most 80. PDF pages 2, 5 will not be', places), 'At most 80. 01 山林, page 1; 02 木橋, page 3 will not be')
   assert.equal(nameFilePages('INDD 第 2 頁：晨霧', places), '01 山林，第 2 頁：晨霧')
   // No such page in InDesign.
   assert.equal(nameFilePages('PDF 第 4 頁：晨霧', places), 'PDF 第 4 頁：晨霧')

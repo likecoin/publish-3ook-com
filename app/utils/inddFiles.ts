@@ -100,7 +100,7 @@ export function fileNotes(rows: FileRow[]): FileNote[] {
   const between = rows.flatMap((row, i): FileNote[] => {
     const next = rows[i + 1]
     const [own, after] = [spanOf(row), next && spanOf(next)]
-    if (!next || !own || !after || own[0] < 0 !== after[0] < 0) { return [] }
+    if (!next || !own || !after || (own[0] < 0) !== (after[0] < 0)) { return [] }
     // Each chapter may begin at 1.
     if (after[0] === 1 && own[0] === 1) { return row.pages.length === next.pages.length && row.pdfPages === next.pdfPages && row.pdf === next.pdf ? [{ problem: 'same-pages', name: row.name, other: next.name }] : [] }
     if (after[0] <= own[1]) { return after[0] === own[0] && after[1] === own[1] ? [{ problem: 'same-pages', name: row.name, other: next.name }] : after[0] === 1 ? [] : [{ problem: 'pages-overlap', name: row.name, other: next.name }] }
@@ -121,7 +121,7 @@ const NAMED = {
   zh: (file: string, pages: string[]) => `${file}，第 ${pages.join('、')} 頁`,
   en: (file: string, pages: string[]) => `${file}, page ${pages.join(', ')}`,
 }
-const PAGES = /(?<![\p{L}])(PDF|INDD)(?: 第 ([\d、]+) 頁| page (\d+(?:, \d+)*))/gu
+const PAGES = /(?<![\p{L}])(PDF|INDD)(?: 第 ([\d、]+) 頁| pages? (\d+(?:, \d+)*))/gu
 const INDD_PAGES = /(?<![\p{L}])INDD(?: 第 ([\p{L}\d]+) 頁| page ([\p{L}\d]+)\b)/gu
 
 /** The pages of a text by the name of their file and the number printed on them, for a book in several files. */
