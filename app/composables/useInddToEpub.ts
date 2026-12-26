@@ -180,6 +180,8 @@ export function useInddToEpub() {
         }
         const paired: (PairPages | null)[] = []
         for (const { indd, pdf, range } of pairs) {
+          inddStep = 'pdf'
+          fileInHand.value = pdf!
           paired.push(range ? null : await files.align(indd!, pdf!, isCurrent))
           if (!isCurrent()) { return }
         }
