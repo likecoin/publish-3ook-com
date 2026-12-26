@@ -425,7 +425,7 @@ const { showErrorToast } = useToastComposable()
 
 const {
   step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
-  runCheck, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+  runCheck, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
 useSeoMeta({
@@ -539,10 +539,11 @@ const wording = computed(() => {
 const failure = shallowRef<Failure | null>(null)
 /** The file that stopped a book in several. */
 const failedFile = ref('')
-watch([indds, pdfs], () => {
+function clearFailure() {
   failure.value = null
   failedFile.value = ''
-})
+}
+watch([indds, pdfs], clearFailure)
 
 function showFailure(error: unknown) {
   if (error instanceof InddPdfError) {
@@ -556,14 +557,13 @@ function showFailure(error: unknown) {
 
 async function pairFile(at: number, file: File) {
   if (isBusy.value) { return }
-  failure.value = null
-  try { await files.pair(at, file) }
+  clearFailure()
+  try { await runPair(at, file) }
   catch (error) { showFailure(error) }
 }
 
 async function goNext() {
-  failure.value = null
-  failedFile.value = ''
+  clearFailure()
   try {
     if (step.value === 1 && !book.value) {
       // What the last try said of the same files no longer holds.
@@ -592,7 +592,7 @@ async function askAi(options: Parameters<typeof headings.runAi>[0]) {
 
 async function judgePictures() {
   if (isBusy.value) { return }
-  failure.value = null
+  clearFailure()
   try { await pictures.run() }
   catch (error) {
     if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
@@ -601,7 +601,7 @@ async function judgePictures() {
 }
 
 async function applyChoices() {
-  failure.value = null
+  clearFailure()
   try { await runBuild() }
   catch (error) { showFailure(error) }
 }

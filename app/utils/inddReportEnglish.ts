@@ -22,6 +22,7 @@ const MESSAGES: Record<string, string> = {
   'tables-as-text': '$1 tables are given as lines of text without rules. Please check the order',
   'tables-pictured': '$1 tables are pictures taken from the PDF, with all their text in the description',
   'table-notes': '$1 notes belong to numbers inside table pictures and cannot be linked. They follow the table with their numbers. Please check',
+  'picture-beside-text': 'There may be letters of the text beside them at the edges of $1 pictures, as the PDF has the two in one layer. Please check, and replace them if you have the originals',
   'picture-low-resolution': '$1 pictures have a low resolution and will not be sharp when enlarged. Replace them if you have the originals',
   'judged-low-resolution': '$1 pictures chosen by AI have a low resolution and will not be sharp when enlarged. Replace them if you have the originals',
   'picture-blank': '$1 pictures are blank at their place in the PDF and are not in the EPUB. Please check',

@@ -1,4 +1,5 @@
 import type { ReportItem } from '@likecoin/docx-to-epub'
+import { parseChineseNumber } from '@likecoin/docx-to-epub/rules'
 
 /** What is known of an INDD file and the PDF it is taken with, for the order and the pairs to be told and corrected. */
 export interface FileRow {
@@ -7,6 +8,8 @@ export interface FileRow {
   pages: string[]
   pdf: string | null
   pdfPages: number
+  /** The bytes of the INDD and of the PDF, by which a copy of both is told. */
+  sizes?: string
   /** The share of its text that the PDF has, null where that is not known. */
   likeness: number | null
 }
@@ -18,7 +21,7 @@ export interface FileNote { problem: FileProblem, name: string, other?: string }
 /** Nothing is read with one of these. */
 export const BLOCKING_PROBLEMS: ReadonlySet<FileProblem> = new Set(['no-pdf', 'wrong-pdf'])
 /** Below this a PDF is of something else, and below the next one maybe of another version. */
-const WRONG = 0.5
+export const WRONG = 0.5
 export const UNLIKE = 0.8
 
 const COVER_NAME = /cover|jacket|封面|封底|書衣|书衣/i
@@ -27,7 +30,11 @@ const COVER_PAGES_MAX = 4
 const COVER_WIDER = 1.5
 
 export const stemOf = (name: string) => name.replace(/\.[^.]*$/, '').trim()
-export const byName = (a: string, b: string) => stemOf(a).localeCompare(stemOf(b), 'zh-Hant', { numeric: true })
+const CHINESE = '[〇零一二兩两三四五六七八九十百千廿卅]+'
+const COUNTED = new RegExp(`(?<=第\\s*)${CHINESE}|^${CHINESE}(?=$|[\\s\\p{P}章部卷篇回冊册輯辑節节集])|(?<=[卷篇冊册輯辑])${CHINESE}(?=$|[\\s\\p{P}])`, 'gu')
+/** A name with the numbers it is counted by in digits, as 第十一章 comes after 第二章. */
+const inDigits = (name: string) => name.replace(COUNTED, one => String(parseChineseNumber(one) ?? one))
+export const byName = (a: string, b: string) => inDigits(stemOf(a)).localeCompare(inDigits(stemOf(b)), 'zh-Hant', { numeric: true })
 
 const ROMAN: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }
 /** Where a page number stands: those in Roman numerals, as of prefaces, come before the rest. */
@@ -103,10 +110,15 @@ export function fileNotes(rows: FileRow[]): FileNote[] {
     const next = rows[i + 1]
     const [own, after] = [spanOf(row), next && spanOf(next)]
     if (!next || !own || !after || (own[0] < 0) !== (after[0] < 0)) { return [] }
-    // Each chapter may begin at 1.
-    if (after[0] === 1 && own[0] === 1) { return row.pages.length === next.pages.length && row.pdfPages === next.pdfPages && row.pdf === next.pdf ? [{ problem: 'same-pages', name: row.name, other: next.name }] : [] }
-    if (after[0] <= own[1]) { return after[0] === own[0] && after[1] === own[1] ? [{ problem: 'same-pages', name: row.name, other: next.name }] : after[0] === 1 ? [] : [{ problem: 'pages-overlap', name: row.name, other: next.name }] }
-    return after[0] > own[1] + 1 ? [{ problem: 'pages-missing', name: row.name, other: next.name }] : []
+    const note = (problem: FileProblem): FileNote[] => [{ problem, name: row.name, other: next.name }]
+    // Each chapter may begin at 1, so that only a copy of both files tells.
+    if (own[0] === 1 && after[0] === 1) {
+      const isCopy = row.pages.length === next.pages.length && row.pdfPages === next.pdfPages && row.sizes !== undefined && row.sizes === next.sizes
+      return isCopy ? note('same-pages') : []
+    }
+    if (after[0] === own[0] && after[1] === own[1]) { return note('same-pages') }
+    if (after[0] <= own[1]) { return after[0] === 1 ? [] : note('pages-overlap') }
+    return after[0] > own[1] + 1 ? note('pages-missing') : []
   })
   return [...pairs, ...between].sort((a, b) => Number(BLOCKING_PROBLEMS.has(b.problem)) - Number(BLOCKING_PROBLEMS.has(a.problem)))
 }

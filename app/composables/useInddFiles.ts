@@ -2,7 +2,8 @@ import type { PdfSource } from '@likecoin/docx-to-epub'
 import type { FilePair } from '@likecoin/docx-to-epub/idml'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRow } from '~/utils/inddFiles'
-import { BLOCKING_PROBLEMS, UNLIKE, fileNotes, inOrder, isCoverFile, suggestPairs } from '~/utils/inddFiles'
+import { BLOCKING_PROBLEMS, WRONG, fileNotes, inOrder, isCoverFile, suggestPairs } from '~/utils/inddFiles'
+import { moveItem } from '~/utils/docxToEpub'
 import { isPdfIncomplete, pdfSource } from '~/utils/pdf'
 
 export interface OpenedPdf { document: PDFDocumentProxy, trims: Map<number, number[]> }
@@ -18,10 +19,11 @@ export interface FileEntry {
 }
 
 const NO_PAGES: PdfSource = { numPages: 0, page: () => Promise.reject(new Error('No page')), render: () => Promise.reject(new Error('No page')) }
-const middleOf = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)] ?? 0
+// Of two, the lower, as the jacket is the wider.
+const middleOf = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor((all.length - 1) / 2)] ?? 0
 
 /** The files of a book in several: what each is, their order and their pairs, to be looked over before they are read as one. */
-export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => Promise<ReadIndd>, openPdf: (file: File) => Promise<OpenedPdf> }) {
+export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file: File) => Promise<ReadIndd>, openPdf: (file: File) => Promise<OpenedPdf>, onCompare: (indd: File) => void }) {
   // Kept by file, so that adding one more does not read the rest again.
   const indds = new Map<File, ReadIndd>()
   const pdfs = new Map<File, OpenedPdf>()
@@ -32,8 +34,6 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
   const plan = shallowRef<FileEntry[] | null>(null)
   /** The PDFs that are of the cover, which need no INDD. */
   const coverPdfs = shallowRef(new Set<File>())
-  // Not of the plan, so that it is told anew once a pair was compared.
-  const compared = ref(0)
 
   async function indd(file: File) {
     const known = indds.get(file) ?? await readIndd(file)
@@ -61,9 +61,14 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
     const known = own.get(pdfFile)
     if (known) { return known }
     const { comparePair } = await import('@likecoin/docx-to-epub/idml')
-    const found = await comparePair({ idml: (await indd(inddFile)).idml, pdf: pdfFile ? sourceOf(await pdf(pdfFile)) : NO_PAGES })
+    const { idml } = await indd(inddFile)
+    const source = pdfFile ? sourceOf(await pdf(pdfFile)) : NO_PAGES
+    // Both are open, so what fails from here on is the reading of the INDD.
+    onCompare(inddFile)
+    const found = await comparePair({ idml, pdf: source })
     own.set(pdfFile, found)
-    compared.value += 1
+    // The fonts and pages of every PDF would be kept until the book is made.
+    if (pdfFile) { await pdfs.get(pdfFile)?.document.cleanup() }
     return found
   }
 
@@ -106,7 +111,7 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
     const likeness = async (at: number, file: File) => (await compare(inddFiles[at]!, file)).likeness
     for (const [at, file] of proposed.entries()) {
       onStep('compare', inddFiles[at]!, at + 1, inddFiles.length)
-      if (file && (await likeness(at, file) ?? 1) < UNLIKE / 2) { proposed[at] = null }
+      if (file && (await likeness(at, file) ?? 1) < WRONG) { proposed[at] = null }
       if (!isCurrent()) { return }
     }
     for (const [at, file] of proposed.entries()) {
@@ -115,7 +120,7 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
       for (const other of pdfFiles.filter(one => !proposed.includes(one))) { found.push({ file: other, likeness: await likeness(at, other) ?? 0 }) }
       if (!isCurrent()) { return }
       const best = found.sort((a, b) => b.likeness - a.likeness)[0]
-      if (best && best.likeness >= UNLIKE / 2) { proposed[at] = best.file }
+      if (best && best.likeness >= WRONG) { proposed[at] = best.file }
     }
     const entries = inddFiles.map((file, at): FileEntry => {
       const own = proposed[at]!
@@ -129,10 +134,9 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
 
   function rowOf({ indd: file, pdf: other }: FileEntry): FileRow {
     const own = pairs.get(file)
-    return { name: file.name, pages: own?.get(null)?.pages ?? [], pdf: other?.name ?? null, pdfPages: other ? pdfs.get(other)?.document.numPages ?? 0 : 0, likeness: own?.get(other)?.likeness ?? null }
+    return { name: file.name, pages: own?.get(null)?.pages ?? [], pdf: other?.name ?? null, sizes: other ? `${file.size}/${other.size}` : undefined, pdfPages: other ? pdfs.get(other)?.document.numPages ?? 0 : 0, likeness: own?.get(other)?.likeness ?? null }
   }
   const rows = computed(() => {
-    void compared.value
     return plan.value?.map(entry => ({ ...entry, ...rowOf(entry), file: entry.indd, pdfFile: entry.pdf })) ?? []
   })
   const taken = computed(() => rows.value.filter(({ isLeftOut }) => !isLeftOut))
@@ -146,9 +150,7 @@ export function useInddFiles({ readIndd, openPdf }: { readIndd: (file: File) => 
   }
   function move(at: number, to: number) {
     if (!plan.value || to < 0 || to >= plan.value.length) { return }
-    const entries = [...plan.value]
-    entries.splice(to, 0, ...entries.splice(at, 1))
-    plan.value = entries
+    plan.value = moveItem(plan.value, at, to)
   }
   /** Gives a file another PDF; the file that had it gets the one given up. */
   async function pair(at: number, file: File) {

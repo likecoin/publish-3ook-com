@@ -42,7 +42,14 @@ export function useInddToEpub() {
   const headings = useHeadingReview(progress)
   const pictures = usePictureJudging(progress, wholePdfs)
 
-  const files = useInddFiles({ readIndd, openPdf })
+  const files = useInddFiles({
+    readIndd,
+    openPdf,
+    onCompare: (file) => {
+      inddStep = 'read'
+      fileInHand.value = file
+    },
+  })
   /** One of each is read as it is; more are looked over first. */
   const isInFiles = computed(() => indds.value.length > 1 || pdfs.value.length > 1)
   /** The PDFs that the book was read with. */
@@ -207,6 +214,9 @@ export function useInddToEpub() {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
       const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
       const documents = await wholePdfs()
+      // One of them may have been opened anew.
+      inddStep = 'build'
+      fileInHand.value = null
       // The PDFs may have been closed meanwhile.
       if (!documents || !isCurrent()) { return null }
       return buildIdml({
@@ -231,6 +241,12 @@ export function useInddToEpub() {
     if (!result.value) { confirmed.value = new Set() }
     result.value = built
     builtChoices.value = chosen
+  }
+
+  /** Nothing else is to change the files meanwhile, as the text of a whole PDF is read for it. */
+  async function runPair(at: number, file: File) {
+    const name = files.plan.value?.[at]?.indd.name ?? ''
+    await withProgress($t('indd_to_epub.files_progress_compare', { name, current: 1, total: 1 }), () => files.pair(at, file))
   }
 
   function reportFailure(error: unknown) {
@@ -270,6 +286,6 @@ export function useInddToEpub() {
 
   return {
     step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
-    runCheck, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+    runCheck, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }

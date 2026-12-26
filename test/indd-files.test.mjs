@@ -23,6 +23,13 @@ test('files stand in the order of their page numbers, prefaces in Roman numerals
 
 test('files that each begin at page 1 stand in the order of the numbers in their names', () => {
   assert.deepEqual(inOrder(['10', '2', '1'].map(name => row(name, numbers(1, 20)))).map(({ name }) => name), ['1.indd', '2.indd', '10.indd'])
+  const chapters = ['一', '二', '三', '四', '五', '六', '九', '十', '十一', '二十', '二十一', '一百零二']
+  for (const nameOf of [one => `第${one}章`, one => `${one}、山林`, one => `卷${one}`]) {
+    const names = chapters.map(nameOf)
+    assert.deepEqual(inOrder([...names].reverse().map(name => row(name, numbers(1, 20)))).map(({ name }) => name), names.map(name => `${name}.indd`))
+  }
+  // What only begins with such a sign is no number.
+  assert.deepEqual(inOrder(['一個人', '2'].map(name => row(name, numbers(1, 20)))).map(({ name }) => name), ['2.indd', '一個人.indd'])
   assert.deepEqual(problems([row('1', numbers(1, 20)), row('2', numbers(1, 24)), row('3', numbers(1, 20))]), [])
 })
 
@@ -45,6 +52,10 @@ test('files out of order, twice there, or not there are told of by the names on 
   assert.deepEqual(problems([first, second, third]), [])
   assert.deepEqual(problems([first, third]), [['pages-missing', '01.indd', '03.indd']])
   assert.deepEqual(problems([second, { ...second, name: '02 copy.indd' }, third]), [['same-pages', '02.indd', '02 copy.indd']])
+  // Where each begins at 1, only a copy of both files tells.
+  const [one, two] = ['03.indd', '03 copy.indd'].map(name => ({ ...second, name, pages: numbers(1, second.pages.length), pdf: name.replace('indd', 'pdf'), sizes: '4096/900' }))
+  assert.deepEqual(problems([one, two]), [['same-pages', '03.indd', '03 copy.indd']])
+  assert.deepEqual(problems([one, { ...two, sizes: '4096/901' }]), [])
   assert.deepEqual(problems([first, third, second]), [['pages-missing', '01.indd', '03.indd'], ['pages-overlap', '03.indd', '02.indd']])
 })
 
