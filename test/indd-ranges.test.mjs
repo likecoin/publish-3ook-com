@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { findRanges, idmlText, isInSpreads, isWithoutText, overlapping, pageGaps, pageLines, sparePages, withBlanks } from '../app/utils/inddRanges.ts'
+import { findRanges, idmlText, isBlankImage, isInSpreads, isWithoutText, overlapping, pageGaps, pageLines, sparePages, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -141,6 +141,22 @@ test('the text of an IDML, story by story', async () => {
   const zip = new JSZip()
   zip.file('Stories/Story_a.xml', '<Content>甲乙</Content><Br/><Content>丙&amp;丁</Content>')
   zip.file('Stories/Story_b.xml', '<Content>戊</Content>')
+  const frame = (x, inside) => `<Rectangle ItemTransform="1 0 0 1 ${x} 0"><PathPointType Anchor="0 0" /><PathPointType Anchor="50 80" />${inside}</Rectangle>`
+  const page = x => `<Page GeometricBounds="0 0 600 400" ItemTransform="1 0 0 1 ${x} 0" />`
+  zip.file('designmap.xml', '<idPkg:Spread src="Spreads/1.xml" /><idPkg:Spread src="Spreads/2.xml" />')
+  zip.file('Spreads/1.xml', `<Spread ItemTransform="1 0 0 1 0 0">${page(0)}${frame(100, '')}</Spread>`)
+  zip.file('Spreads/2.xml', `<Spread ItemTransform="1 0 0 1 0 900">${page(-400)}${page(0)}<Group ItemTransform="1 0 0 1 300 0">${frame(-200, '<Image Name="a" />')}</Group></Spread>`)
   zip.file('Resources/Preferences.xml', '<DocumentPreference PageHeight="600" PageWidth="425.2"/>')
-  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2 })
+  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, pictured: new Set([2]) })
+})
+
+test('a page of one colour is empty, whatever the printer has beside it', () => {
+  const image = (dark) => {
+    const data = new Uint8ClampedArray(100 * 100 * 4).fill(255)
+    for (const [x, y] of dark) { data.fill(0, (y * 100 + x) * 4, (y * 100 + x) * 4 + 3) }
+    return { data, width: 100, height: 100 }
+  }
+  const trim = [0.1, 0.1, 0.9, 0.9]
+  assert.equal(isBlankImage(image([[5, 50], [50, 95]]), trim), true)
+  assert.equal(isBlankImage(image([[50, 80]]), trim), false)
 })

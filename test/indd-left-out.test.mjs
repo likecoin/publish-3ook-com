@@ -36,7 +36,7 @@ test('pages of no file are to be confirmed only where they have text', () => {
   assert.match(inEnglish(one).message, /^1 page of the PDF belongs .*\. Page 9 has text/)
   assert.equal(inEnglish(one).detail, 'Page 9 of the whole PDF')
   // These numbers are of the whole PDF, not of the files' pages.
-  assert.equal(nameItemPages(one, new Map([[9, { file: '02', page: '5' }]])).detail, '全書 PDF 的第 9 頁')
+  assert.equal(nameItemPages(one, { files: ['02'], pages: new Map([[9, { file: '02', page: '5' }]]) }).detail, '全書 PDF 的第 9 頁')
 })
 
 test('a cover is told of by its name, and the image only where there is one', () => {

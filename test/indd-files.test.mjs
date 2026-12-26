@@ -83,3 +83,15 @@ test('pages in a report go by file and printed number', () => {
   assert.equal(nameFilePages('PDF 第 4 頁：晨霧', places), 'PDF 第 4 頁：晨霧')
   assert.equal(nameFilePages('PDF 第 3 頁：晨霧', ONE_FILE), 'PDF 第 3 頁：晨霧')
 })
+
+test('a file with no pages in the PDF of the whole book is told by why', () => {
+  const row = { name: '01.indd', pages: ['1'], pdf: 'book.pdf', pdfPages: 0, likeness: null, range: null }
+  const told = own => fileNotes([{ ...row, ...own }]).map(({ problem }) => problem)
+  assert.deepEqual(told({}), ['no-range'])
+  assert.deepEqual(told({ isUnreadable: true }), ['unreadable-range'])
+  assert.deepEqual(told({ places: ['3–4'] }), ['unsure-range'])
+  assert.deepEqual(told({ places: ['3–4', '9–10'] }), ['repeated-range'])
+  assert.deepEqual(told({ range: '3', pdfPages: 1, likeness: 1, isOverlapping: true }), ['overlapping-range'])
+  assert.deepEqual(told({ range: '3', pdfPages: 1, likeness: 0.1 }), ['wrong-range'])
+  assert.deepEqual(told({ range: '3', pdfPages: 1, likeness: 0.1, isUnreadable: true }), ['unproved-pdf'])
+})

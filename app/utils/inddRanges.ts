@@ -7,15 +7,59 @@ export interface FileText {
   /** Its text, one string for each story. */
   texts: string[]
 }
-/** The text of an IDML and how wide its first page is, in points; the numbers of its pages come from `comparePair`. */
-export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null }> {
+/** The text of an IDML, how wide its pages are, in points, and which of them, counted from 0, have pictures placed on them. The numbers of its pages come from `comparePair`. */
+export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, pictured: Set<number> }> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(idml)
   const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
   // What stands for a sign in XML breaks the piece it is in, and no more.
   const texts = stories.map(xml => Array.from(xml.matchAll(/<Content>([^<]*)<\/Content>/g), ([, text]) => text!.replace(/&[^;]*;/g, '')).join(''))
   const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
-  return { texts, pageWidth: width ? Number(width) : null }
+  const designmap = await zip.file('designmap.xml')?.async('string') ?? ''
+  const spreads = await Promise.all(Array.from(designmap.matchAll(/<idPkg:Spread src="([^"]+)"/g), ([, src]) => zip.file(src!)?.async('string') ?? ''))
+  let before = 0
+  const pictured = new Set<number>()
+  for (const spread of spreads) {
+    const { count, pages } = picturedOf(spread)
+    for (const page of pages) { pictured.add(before + page) }
+    before += count
+  }
+  return { texts, pageWidth: width ? Number(width) : null, pictured }
+}
+
+type Matrix = [number, number, number, number, number, number]
+const within = ([a, b, c, d, x, y]: Matrix, [e, f, g, h, u, v]: Matrix): Matrix => [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y]
+const numbersIn = (text = '') => text.split(' ').map(Number)
+/** The pages of a spread that a picture is on, by the frames of pictures; one set within text has no place here. */
+function picturedOf(xml: string): { count: number, pages: Set<number> } {
+  const spans: [number, number][] = []
+  const pages = new Set<number>()
+  const open: { name: string, matrix: Matrix, xs: number[] }[] = []
+  for (const [, isEnd, name, attributes, isEmpty] of xml.matchAll(/<(\/?)([\w:]+)([^>]*?)(\/?)>/g)) {
+    if (isEnd) {
+      open.pop()
+      continue
+    }
+    const valueOf = (key: string) => new RegExp(`\\b${key}="([^"]*)"`).exec(attributes!)?.[1]
+    const outer = open.at(-1)
+    const own = numbersIn(valueOf('ItemTransform') ?? '1 0 0 1 0 0') as Matrix
+    // A spread's own place is that among the others.
+    const matrix = outer && name !== 'Spread' ? within(outer.matrix, own) : [1, 0, 0, 1, 0, 0] as Matrix
+    if (name === 'Page') {
+      const [, left, , right] = numbersIn(valueOf('GeometricBounds'))
+      spans.push([left! + matrix[4], right! + matrix[4]])
+    }
+    if (name === 'PathPointType') {
+      const [x, y] = numbersIn(valueOf('Anchor'))
+      open.findLast(({ name }) => /^(?:Rectangle|Oval|Polygon)$/.test(name))?.xs.push(matrix[0] * x! + matrix[2] * y! + matrix[4])
+    }
+    if (/^(?:Image|EPS|PDF|WMF|PICT|ImportedPage)$/.test(name!) && outer?.xs.length) {
+      const [from, to] = [Math.min(...outer.xs), Math.max(...outer.xs)]
+      for (const [i, [left, right]] of spans.entries()) { if (from < right - 1 && to > left + 1) { pages.add(i) } }
+    }
+    if (!isEmpty) { open.push({ name: name!, matrix, xs: [] }) }
+  }
+  return { count: spans.length, pages }
 }
 export interface PageLine { text: string, isEdge: boolean }
 /** The lines of a page of the PDF, those near its edges being where numbers and running heads stand. */
@@ -222,6 +266,28 @@ export function isInSpreads(widths: number[], pageWidth: number): boolean {
 /** The pages with text of their own, counted from 1. */
 export function pagesWithText(printed: PageText[]): number[] {
   return bodyLetters(printed).flatMap((letters, i) => letters.length >= FEW ? [i + 1] : [])
+}
+
+/** The pages that only a look can tell to be empty or not. */
+export function pagesToLookAt(pages: number[], printed: PageText[]): number[] {
+  const withText = new Set(pagesWithText(printed))
+  return pages.filter(page => !withText.has(page))
+}
+
+export const pagesIn = ({ from, to }: PageRange) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+
+/** Whether a page drawn is of one colour, but for the marks of the printer at its edges. */
+export function isBlankImage({ data, width, height }: { data: ArrayLike<number>, width: number, height: number }, [left, top, right, bottom]: number[]): boolean {
+  const at = (x: number, y: number) => (Math.floor(y * height) * width + Math.floor(x * width)) * 4
+  const first = at((left! + right!) / 2, (top! + bottom!) / 2)
+  const [inX, inY] = [(right! - left!) * 0.02, (bottom! - top!) * 0.02]
+  for (let y = Math.ceil((top! + inY) * height); y < (bottom! - inY) * height - 1; y += 1) {
+    for (let x = Math.ceil((left! + inX) * width); x < (right! - inX) * width - 1; x += 1) {
+      const i = (y * width + x) * 4
+      if ([0, 1, 2].some(c => Math.abs(data[i + c]! - data[first + c]!) > 24)) { return false }
+    }
+  }
+  return true
 }
 
 /** Whether a PDF has too little text to tell anything by, as where all of it is outlines. */

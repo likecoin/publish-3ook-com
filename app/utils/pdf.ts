@@ -1,3 +1,4 @@
+import type { PageRange } from './inddRanges'
 import type { PdfSource } from '@likecoin/docx-to-epub'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api'
@@ -138,10 +139,14 @@ export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = fals
 
 /**
  * PDFs as one run of pages, for docx-to-epub to cut the tables out of.
- * `trims` are those of each from `pdfTrims`, as pdf.js does not tell where a page is to be cut.
+ * `trims` are those of each from `pdfTrims`, as pdf.js does not tell where a page is to be cut;
+ * `ranges` are the pages to take of each, all where there is none.
  */
-export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>[]): PdfSource {
-  const pages = documents.flatMap((document, at) => Array.from({ length: document.numPages }, (_, i) => ({ document, number: i + 1, trims: trims?.[at] })))
+export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>[], ranges?: (PageRange | null)[]): PdfSource {
+  const pages = documents.flatMap((document, at) => {
+    const { from, to } = ranges?.[at] ?? { from: 1, to: document.numPages }
+    return Array.from({ length: to - from + 1 }, (_, i) => ({ document, number: from + i, trims: trims?.[at] }))
+  })
   const open = async (number: number) => {
     const page = pages[number - 1]!
     const { PagesMapper } = await loadPdfJs()
