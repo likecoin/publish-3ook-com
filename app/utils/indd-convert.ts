@@ -24,13 +24,23 @@ export function dedupeFileNames(names: string[]): string[] {
   })
 }
 
-export type InddErrorReason = 'not_indd' | 'unsupported' | 'incomplete' | 'other'
+export type InddErrorReason = 'not_indd' | 'unsupported' | 'newer' | 'incomplete' | 'other'
 
 const INDD_SIGNATURE = [
   0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5,
   0xBD, 0x31, 0xEF, 0xE7, 0xFE, 0x74, 0xB7, 0x1D,
 ]
+const BYTE_ORDER_OFFSET = 24 // 1 is little-endian
+const VERSION_OFFSET = 29 // major version of the InDesign that saved the file
+// Files of 22 are read too, but only a few were tried, so some may still fail.
+const NEWEST_PROVEN_VERSION = 21
 const DAMAGED_MESSAGE = /^(?:file truncated|no object database|corrupt database|contiguous object)/
+
+function isNewerIndd(bytes: Uint8Array): boolean {
+  if (bytes.length < VERSION_OFFSET + 4) return false
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return view.getUint32(VERSION_OFFSET, bytes[BYTE_ORDER_OFFSET] === 1) > NEWEST_PROVEN_VERSION
+}
 
 /**
  * Why a conversion failed. The signature is checked here because the
@@ -42,7 +52,9 @@ export function getInddErrorReason(message: string, bytes?: Uint8Array): InddErr
   if (bytes && INDD_SIGNATURE.slice(0, bytes.length).some((byte, index) => bytes[index] !== byte)) {
     return 'not_indd'
   }
-  return DAMAGED_MESSAGE.test(message) ? 'incomplete' : 'other'
+  if (!DAMAGED_MESSAGE.test(message)) return 'other'
+  // A format we cannot read yet looks the same to the converter as damage.
+  return bytes && isNewerIndd(bytes) ? 'newer' : 'incomplete'
 }
 
 // Most serious first; this is also the display order.
