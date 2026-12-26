@@ -1,10 +1,13 @@
 import type { ReportItem } from '@likecoin/docx-to-epub'
 import { leftOutInEnglish } from './inddLeftOut.ts'
+import { pairLineInEnglish } from './inddPairPages.ts'
 
 // The converter writes its report in Chinese. Each message here is by the item's code, with $1, $2… for
 // the numbers of the Chinese one in order.
 const MESSAGES: Record<string, string> = {
   'versions-differ': 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two were matched again by the text of the chapters. The EPUB takes its text from the INDD and its pictures from the PDF',
+  'pdf-pages-paired': '$1 INDD files have another number of pages than their PDFs, and were put together page by page. Please check the pages that were not matched',
+  'pdf-pages-unpaired': '$1 INDD files have another number of pages than their PDFs, so their pictures may be out of place. Please check each of these pictures',
   'file-end-open': 'The last paragraphs of $1 files have no closing punctuation, so each may run on into the first paragraph of the next file. The EPUB has not joined them; please check',
   'file-pair-differs': 'Most of the text of $1 INDD files differs from that of their PDFs. Please go back and check the pairs',
   'left-out-master': 'Left out of the EPUB: text of master pages (running heads, page numbers), $1 paragraphs, $2 characters',
@@ -167,6 +170,6 @@ export function inEnglish(item: ReportItem): ReportItem {
   return {
     ...item,
     message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!) : item.message,
-    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(lineInEnglish).map(line => item.code === 'contents-differs' ? line.replace('」，正文是「', '」, in the text「') : line).join('\n') }),
+    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => item.code === 'contents-differs' ? line.replace('」，正文是「', '」, in the text「') : line).join('\n') }),
   }
 }

@@ -3,6 +3,7 @@ import type { FilePair } from '@likecoin/docx-to-epub/idml'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRow } from '~/utils/inddFiles'
 import { BLOCKING_PROBLEMS, WRONG, byName, fileNotes, inOrder, isCounted, isCoverFile, suggestPairs } from '~/utils/inddFiles'
+import type { PairPages } from '~/utils/inddPairPages'
 import type { PageRange } from '~/utils/inddRanges'
 import { overlapping, rangeSpan } from '~/utils/inddRanges'
 import type { LeftOut } from '~/utils/inddLeftOut'
@@ -83,6 +84,22 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     // The fonts and pages of every PDF would be kept until the book is made.
     if (pdfFile && !range) { await pdfs.get(pdfFile)?.document.cleanup() }
     return found
+  }
+
+  /** How the pages of a file and those of its own PDF go together, where their counts differ. */
+  async function align(inddFile: File, pdfFile: File, isCurrent: () => boolean): Promise<PairPages | null> {
+    // What is in a row needs nothing told, and `aligned` is null where nothing is known.
+    const { pages } = await compare(inddFile, null)
+    const source = sourceOf(await pdf(pdfFile))
+    if (!isCurrent() || source.numPages === pages.length) { return null }
+    const inPdf = useWholePdf()
+    await inPdf.read(source, new Map([[inddFile, (await indd(inddFile)).idml]]), { isCurrent, onPage: () => {} })
+    if (!isCurrent() || !inPdf.whole.value) { return null }
+    const counts = { name: inddFile.name, pages, pdfPages: source.numPages }
+    if (inPdf.whole.value.refusal) { return { ...counts, aligned: null } }
+    await inPdf.look(source, [{ file: inddFile, pages, range: { from: 1, to: source.numPages } }])
+    const { isInRow, aligned } = inPdf.inPlaceOf(inddFile, pages)
+    return isCurrent() && !isInRow ? { ...counts, aligned } : null
   }
 
   /** Lets go of the files that are no longer among those chosen, and of the plan made of them. */
@@ -231,6 +248,12 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
       textPages: pages.filter(page => inWhole.whole.value!.withText.has(page)),
     }
   })
+  /** The same where the pages within the range of a file were all read with it after all. */
+  const leftOutInRows = computed(() => {
+    const isWithin = (page: number) => taken.value.some(({ pageRange }) => pageRange && page >= pageRange.from && page <= pageRange.to)
+    const { pages, textPages, ...others } = leftOut.value
+    return { ...others, pages: pages.filter(page => !isWithin(page)), textPages: textPages.filter(page => !isWithin(page)), unsurePages: [] }
+  })
   const isReady = computed(() => questions.value.every(({ key }) => inWhole.answered.value.has(key)) && taken.value.length > 0 && !taken.value.some(({ file }) => mistyped.value.has(file)) && !notes.value.some(({ problem }) => BLOCKING_PROBLEMS.has(problem)))
 
   function change(at: number, entry: Partial<FileEntry>) {
@@ -281,7 +304,7 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   }
 
   return {
-    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOut, pagesTaken,
+    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOut, leftOutInRows, pagesTaken, align,
     indd, pdf, keep, check, change, move, pair, unusedOf, answer: inWhole.answer, putInOrder, setRange, setMistyped, drawPage,
   }
 }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { alignPages, findRanges, idmlText, isBlankImage, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
+import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -150,7 +150,7 @@ test('the text of an IDML, story by story', async () => {
   zip.file('Spreads/1.xml', `<Spread ItemTransform="1 0 0 1 0 0">${page(0)}${frame(100, '')}</Spread>`)
   zip.file('Spreads/2.xml', `<Spread ItemTransform="1 0 0 1 0 900">${page(-400)}${page(0)}<Group ItemTransform="1 0 0 1 300 0">${frame(-200, '<Image Name="a" />')}</Group></Spread>`)
   zip.file('Resources/Preferences.xml', '<DocumentPreference PageHeight="600" PageWidth="425.2"/>')
-  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, count: 3, pictured: new Set([2]), filled: new Set([0, 2]) })
+  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, widths: [400, 400, 400], count: 3, pictured: new Set([2]), filled: new Set([0, 2]) })
 })
 
 test('a page of one colour is empty, whatever the printer has beside it', () => {
@@ -225,4 +225,14 @@ test('a plate that bears the number of the next page does not take its place', (
 test('pages beside one that the PDF lacks are told of, as they are not read', () => {
   const bare = A.printed.map((lines, i) => i > 1 && i < 5 ? lines.filter(({ isEdge }) => !isEdge) : lines)
   assert.deepEqual(alignPages({ from: 1, to: 7 }, FILES[0], without(bare, 3)), { own: [1, 2, null, null, null, 5, 6, 7], added: [], unsure: [3, 4] })
+})
+
+test('pages one after another need nothing told, but for a title page that the PDF lacks', () => {
+  const widths = [300, 300, 300, 300]
+  assert.equal(isInRow([3, 4, 5, 6], widths), true)
+  assert.equal(isInRow([1, 2, 5, 6], widths), false)
+  assert.equal(isInRow([1, null, 2, 3], widths), false)
+  assert.equal(isInRow([null, 1, 2, 3], widths), false)
+  assert.equal(isInRow([null, 1, 2, 3], [700, 300, 300, 300]), true)
+  assert.equal(isInRow([null, null], [300, 300]), false)
 })

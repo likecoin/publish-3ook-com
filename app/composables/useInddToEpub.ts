@@ -9,7 +9,10 @@ import { InddConversionError, runInddConversion } from '~/utils/indd-worker-run'
 import type { BuildChoices } from '~/utils/docxToEpub'
 import { canDownload, canDownloadPreview, cleanMeta, coverMediaType, createGeneration, isPdfRefused, isSameChoices, pdfFailure, sleep } from '~/utils/docxToEpub'
 import { leftOutItems } from '~/utils/inddLeftOut'
+import type { PairPages } from '~/utils/inddPairPages'
+import { isInPlace, pairedItems, unpairedItems } from '~/utils/inddPairPages'
 import type { PageRange } from '~/utils/inddRanges'
+import { pagesIn } from '~/utils/inddRanges'
 import { ONE_FILE, nameItemPages, stemOf } from '~/utils/inddFiles'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
@@ -56,6 +59,8 @@ export function useInddToEpub() {
   const isInFiles = computed(() => indds.value.length > 1 || pdfs.value.length > 1)
   /** The PDFs that the book was read with, and which pages of them, null for all. */
   let readWith: { file: File, taken: (number | null)[] | null }[] = []
+  /** The files whose PDFs have another number of pages; `isRetold` where what their numbers told was not so by their text. */
+  let pairPages: { uneven: (PairPages & { file?: number })[], isRetold: boolean } = { uneven: [], isRetold: false }
   /** Where each page of the PDFs is printed, empty for a book in one file. */
   const places = shallowRef(ONE_FILE)
   const controller = new AbortController()
@@ -158,7 +163,7 @@ export function useInddToEpub() {
 
   async function runRead() {
     const entries = isInFiles.value ? files.rows.value.filter(({ isLeftOut }) => !isLeftOut) : []
-    const pairs = isInFiles.value ? entries.map(row => ({ indd: row.indd, pdf: row.pdfFile, taken: files.pagesTaken(row) })) : [{ indd: indds.value[0], pdf: pdfs.value[0], taken: null }]
+    const pairs = isInFiles.value ? entries.map(row => ({ indd: row.indd, pdf: row.pdfFile, taken: files.pagesTaken(row), range: row.pageRange ?? null })) : [{ indd: indds.value[0], pdf: pdfs.value[0], taken: null, range: null }]
     if (!pairs.length || pairs.some(({ indd, pdf }) => !indd || !pdf)) { return }
     const isCurrent = readGeneration.start()
     try {
@@ -173,27 +178,51 @@ export function useInddToEpub() {
           sources.push(await files.pdf(pdf!))
           if (!isCurrent()) { return }
         }
+        const paired: (PairPages | null)[] = []
+        for (const { indd, pdf, range } of pairs) {
+          paired.push(range ? null : await files.align(indd!, pdf!, isCurrent))
+          if (!isCurrent()) { return }
+        }
         inddStep = 'read'
         fileInHand.value = null
-        const taken = pairs.map(one => one.taken)
-        readWith = pairs.map(one => ({ file: one.pdf!, taken: one.taken }))
         const { hasChapterSequence, imprintOf, joinIdml, pagesOfFiles, readIdml, titleInfos } = await import('@likecoin/docx-to-epub/idml')
         const own = entries.length > 1 ? entries.map(({ name, pdfPages, likeness }): BookFile => ({ name: stemOf(name), pages: pdfPages, likeness })) : []
         const idml = await joinIdml(converted.map(one => one.idml))
         if (!isCurrent()) { return }
-        const pdf = pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims), taken)
-        const read = await readIdml({
-          idml,
-          files: own,
-          pdf,
-          onPage: (current) => {
-            if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total: pdf.numPages }) }
-          },
-        })
+        const readAs = (taken: ((number | null)[] | null)[]) => {
+          const pdf = pdfSource(sources.map(({ document }) => document), sources.map(({ trims }) => trims), taken)
+          return readIdml({
+            idml,
+            files: own.map((file, i) => ({ ...file, pages: taken[i]?.length ?? file.pages })),
+            pdf,
+            onPage: (current) => {
+              if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total: pdf.numPages }) }
+            },
+          })
+        }
+        let taken = pairs.map((one, i) => one.taken ?? paired[i]?.aligned?.own ?? null)
+        let read = await readAs(taken)
         if (!isCurrent()) { return }
+        // The numbers of an INDD that pages were taken out of may be those of others in print, which its text tells.
+        const inRows = pairs.map(({ range }) => range && pagesIn(range))
+        const isRetold = taken.some((pages, i) => pages && pages.join() !== inRows[i]?.join()) && !isInPlace(read)
+        if (isRetold) {
+          taken = inRows
+          read = await readAs(taken)
+          if (!isCurrent()) { return }
+        }
+        readWith = pairs.map((one, i) => ({ file: one.pdf!, taken: taken[i]! }))
+        const uneven = paired.flatMap((pair, i) => {
+          const file = pairs.length > 1 ? i + 1 : undefined
+          if (pair) { return [{ ...pair, file, aligned: isRetold ? null : pair.aligned }] }
+          const { name, pages, pageRange } = entries[i] ?? {}
+          const pdfPages = inRows[i]?.length
+          return isRetold && pageRange && pdfPages !== pages!.length ? [{ name: name!, pages: pages!, pdfPages: pdfPages!, file, aligned: null }] : []
+        })
+        pairPages = { uneven, isRetold }
         if (read.print.every(({ letters }) => !letters)) { throw new InddPdfError('scan') }
         warnings.value = groupInddWarnings(converted.flatMap(one => one.warnings))
-        places.value = { files: own.map(({ name }) => name), pages: own.length ? pagesOfFiles(read) : new Map(), ...(files.isWhole.value && { whole: taken.flatMap(pages => pages!) }) }
+        places.value = { files: own.map(({ name }) => name), pages: own.length ? pagesOfFiles(read) : new Map(), ...((files.isWhole.value || (pairs.length === 1 && taken[0])) && { whole: taken.flatMap(pages => pages!) }) }
         const titles = titleInfos(read)
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read))
@@ -248,8 +277,10 @@ export function useInddToEpub() {
     if (!built || !isCurrent()) { return }
     // Only other choices build over a result, and an item they leave as it was needs no second look.
     if (!result.value) { confirmed.value = new Set() }
-    const leftOut = isInFiles.value ? leftOutItems({ ...files.leftOut.value, hasCover: !!coverFile }) : []
-    result.value = { ...built, report: [...leftOut, ...built.report] }
+    const leftOut = isInFiles.value ? leftOutItems({ ...(pairPages.isRetold ? files.leftOutInRows.value : files.leftOut.value), hasCover: !!coverFile }) : []
+    const { uneven } = pairPages
+    const ofPages = [...unpairedItems(uneven.filter(({ aligned }) => !aligned), read, built.report), ...pairedItems(uneven)]
+    result.value = { ...built, report: [...leftOut, ...ofPages, ...built.report] }
     builtChoices.value = chosen
   }
 
