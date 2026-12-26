@@ -1,5 +1,6 @@
-import type { InddErrorReason, InddWarningGroup } from '~/utils/indd-convert'
+import type { InddWarningGroup } from '~/utils/indd-convert'
 import type { InddConvertResponse } from '~/utils/indd-worker-run'
+import type { InddFailure } from './useInddFailure'
 
 export type InddItemStatus = 'queued' | 'converting' | 'done' | 'failed'
 
@@ -10,7 +11,7 @@ export interface InddItem {
   idml?: Blob
   idmlName: string
   warningGroups: InddWarningGroup[]
-  errorReason?: InddErrorReason
+  failure?: InddFailure
   /** The converter's own English messages. */
   details: string[]
 }
@@ -18,6 +19,7 @@ export interface InddItem {
 export function useInddConvert() {
   const items = ref<InddItem[]>([])
   const controller = new AbortController()
+  const { report, noteUntested } = useInddFailure('indd-to-idml')
 
   function createWorker() {
     return new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
@@ -29,10 +31,11 @@ export function useInddConvert() {
       item.idml = response.idml
       item.warningGroups = groupInddWarnings(response.warnings)
       item.details = markRaw(response.warnings)
+      noteUntested(item.file)
     }
     else {
       item.status = 'failed'
-      item.errorReason = response.reason ?? 'other'
+      item.failure = report(new InddConversionError(response), { step: 'convert', indd: item.file })
       item.details = [response.error]
     }
     convertNext()
@@ -45,7 +48,7 @@ export function useInddConvert() {
     if (!next) return
     next.status = 'converting'
     runInddConversion(createWorker, next.file, controller.signal)
-      .then(response => applyResult(next, response))
+      .then((response) => { if (!controller.signal.aborted) { applyResult(next, response) } })
   }
 
   /** Queues the INDD files among `files` and returns how many were rejected. */
