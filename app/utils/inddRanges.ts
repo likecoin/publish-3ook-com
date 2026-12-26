@@ -219,7 +219,12 @@ export function isInSpreads(widths: number[], pageWidth: number): boolean {
   return widths.filter(width => width >= pageWidth * 1.6).length > widths.length / 2
 }
 
+/** The pages with text of their own, counted from 1. */
+export function pagesWithText(printed: PageText[]): number[] {
+  return bodyLetters(printed).flatMap((letters, i) => letters.length >= FEW ? [i + 1] : [])
+}
+
 /** Whether a PDF has too little text to tell anything by, as where all of it is outlines. */
 export function isWithoutText(printed: PageText[]): boolean {
-  return bodyLetters(printed).filter(letters => letters.length >= FEW).length < printed.length * 0.1
+  return pagesWithText(printed).length < printed.length * 0.1
 }
