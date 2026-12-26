@@ -45,3 +45,9 @@ test('inEnglish says what is told of a book in several files', () => {
   assert.equal(inEnglish(item('pictures-skipped', '', 'INDD 第 2#iv 頁：整頁圖（a.jpg）')).detail, 'INDD page 2#iv: a full-page picture（a.jpg）')
   assert.match(inEnglish(item('file-pair-differs', '有 1 份 INDD 和所配的 PDF 文字大部分不同')).message, /of 1 INDD files differs/)
 })
+
+test('inEnglish says which pictures are kept that AI took for decoration', () => {
+  const { message, detail } = inEnglish(item('pictures-overruled', '有 2 張圖片 AI 認為是裝飾或沒有把握，但看來是相片或有圖說，所以仍放入 EPUB', 'PDF 第 60 頁：約佔版面 18%'))
+  assert.match(message, /^AI took 2 pictures for decoration/)
+  assert.equal(detail, 'PDF page 60: about 18% of the page')
+})
