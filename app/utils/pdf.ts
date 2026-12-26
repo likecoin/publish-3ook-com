@@ -1,5 +1,5 @@
 import type { PdfSource } from '@likecoin/docx-to-epub'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api'
 import { PDF_FILE_MISSING } from './indd-convert'
 
@@ -56,6 +56,33 @@ class LayeredCanvasFactory {
     own.canvas = null
     own.context = null
   }
+}
+
+type Steps = { fnArray: number[], argsArray: unknown[] }
+
+/**
+ * Whether pdf.js is to take a step as it draws a page without its text, which it is not where that shows through letters alone.
+ * Its steps are not those `getOperatorList` tells, some of which it joins, so they are read from the drawing at hand.
+ */
+export function withoutLetters(page: PDFPageProxy, find: (steps: Steps) => Set<number>) {
+  const { _intentStates: drawings } = page as unknown as { _intentStates: Map<string, { operatorList?: Steps, renderTasks?: Set<unknown> }> }
+  let known = 0
+  let ofLetters = new Set<number>()
+  return (step: number) => {
+    if (step >= known) {
+      // More come in while the first are drawn.
+      const steps = [...drawings.values()].find(({ renderTasks }) => renderTasks?.size)?.operatorList
+      if (!steps || steps.fnArray.length <= step) { throw new Error('PDF_STEPS_UNKNOWN') }
+      known = steps.fnArray.length
+      ofLetters = find(steps)
+    }
+    return !ofLetters.has(step)
+  }
+}
+
+async function lettersFilter(page: PDFPageProxy) {
+  const [{ OPS }, { throughLetters }] = await Promise.all([loadPdfJs(), import('@likecoin/docx-to-epub')])
+  return withoutLetters(page, steps => throughLetters(steps, OPS))
 }
 
 let pdfjsLib: typeof import('pdfjs-dist') | null = null
@@ -154,6 +181,8 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     if (isPdfIncomplete(pages[number - 1]!.document)) { throw new Error(PDF_FILE_MISSING) }
     return result
   }
+  /** The pages known to have nothing that shows through letters alone. */
+  const plain = new Set<number>()
   const drawPage = async (number: number, scale: number, without?: Without) => {
     const page = await open(number)
     const viewport = page.getViewport({ scale })
@@ -162,8 +191,9 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     canvas.height = Math.ceil(viewport.height)
     if (without) { quiet(canvas.getContext('2d', { alpha: false, willReadFrequently: true })!, without) }
     try {
+      const operationsFilter = without && !plain.has(number) ? await lettersFilter(page) : undefined
       // As for print, since the other way waits for frames that a background tab never gets; 0 leaves out comments.
-      await page.render({ canvas, viewport, intent: 'print', annotationMode: 0 }).promise
+      await page.render({ canvas, viewport, intent: 'print', annotationMode: 0, operationsFilter }).promise
       return checked(number, canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height))
     }
     finally {
@@ -186,8 +216,10 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
       return checked(number, { view: page.view, trim: pages[number - 1]!.trims?.get(page.ref?.num ?? -1), rotate: page.rotate, items: items.filter(item => 'str' in item) })
     },
     async pictures(number) {
-      const [page, { OPS }, { pdfPictures }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
-      const found = pdfPictures(await page.getOperatorList({ annotationMode: 0 }), OPS)
+      const [page, { OPS }, { pdfPictures, throughLetters }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
+      const list = await page.getOperatorList({ annotationMode: 0 })
+      if (!throughLetters(list, OPS).size) { plain.add(number) }
+      const found = pdfPictures(list, OPS)
       // The page's images stay in memory otherwise, a gigabyte over a whole book.
       page.cleanup()
       return checked(number, found)
