@@ -181,7 +181,7 @@ export function useInddToEpub() {
 
   const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))
   // Asked once pages were kept as pictures, and as long as the answer is that they are not to be.
-  const hasOpeners = computed(() => !!builtChoices.value.hasTextOpeners || !!result.value?.report.some(({ code }) => code === 'opener-pages'))
+  const hasOpeners = computed(() => !!builtChoices.value.hasTextOpeners || !!result.value?.counts.openers)
   const baseName = computed(() => meta.value.title.trim() || 'book')
   const fileName = computed(() => `${baseName.value}.epub`)
   const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
