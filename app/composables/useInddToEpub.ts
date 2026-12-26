@@ -162,7 +162,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        options: { splitLevels: headings.splitLevels.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing },
+        options: { splitLevels: headings.splitLevels.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
         },
@@ -180,6 +180,8 @@ export function useInddToEpub() {
   }
 
   const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))
+  // Asked once pages were kept as pictures, and as long as the answer is that they are not to be.
+  const hasOpeners = computed(() => !!builtChoices.value.hasTextOpeners || !!result.value?.counts.openers)
   const baseName = computed(() => meta.value.title.trim() || 'book')
   const fileName = computed(() => `${baseName.value}.epub`)
   const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
@@ -208,7 +210,7 @@ export function useInddToEpub() {
   }
 
   return {
-    step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings, pictures,
+    step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
     runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }

@@ -208,7 +208,7 @@
         <template v-else-if="step === 3 && result">
           <p
             class="text-sm"
-            v-text="$t('indd_to_epub.summary', { ...result.counts, contents: result.contents.length, chapters: result.outline.length })"
+            v-text="$t(result.outline.length > 1 ? 'indd_to_epub.summary' : 'indd_to_epub.summary_undivided', { ...result.counts, contents: result.contents.length, chapters: result.outline.length })"
           />
           <UAlert
             v-if="warnings.length"
@@ -224,6 +224,7 @@
             :blank-lines="result.blankLines"
             :paragraphs="book?.infos"
             keeps-blank-space
+            :has-openers="hasOpeners"
             :is-changed="hasUnappliedChoices"
             :disabled="isBusy"
             @apply="applyChoices"
@@ -372,7 +373,7 @@ const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
 
 const {
-  step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings, pictures,
+  step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
   runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
