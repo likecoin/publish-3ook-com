@@ -25,6 +25,7 @@ applies `patches/` in order. The crate is never taken from a fork.
 | `0001` | Endnotes with mixed character formatting lost their `EndnoteRange` link | [indd-utils#22](https://github.com/storytold/indd-utils/pull/22) at `6a2063e`, by RealThanhNguyxn, unmerged | the pinned revision includes #22 |
 | `0002` | False text direction warning when a frame's matrix is off by floating-point rounding | [indd-utils#14](https://github.com/storytold/indd-utils/pull/14) at `598a40d`, by andeecollard, unmerged draft | the pinned revision includes #14 |
 | `0003` | On top of `0001`: leaves out, with a warning, an endnote link that partly overlaps a hyperlink or tracked insertion (it would take in other text) or is empty | ours | upstream handles both cases |
+| `0004` | Some files saved by InDesign 22 could not be converted (`list of … is too long`): in them a list has a sort key after it for each entry. Earlier versions are read as before | ours; [indd-utils#21](https://github.com/storytold/indd-utils/pull/21), unmerged, handles one of these lists | upstream reads such files |
 
 The patches keep indd-utils' licence (MIT OR Apache-2.0).
 

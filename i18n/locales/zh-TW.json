@@ -650,6 +650,7 @@
   "indd_to_idml.download_all": "全部下載（zip）",
   "indd_to_idml.drop_hint": "把 InDesign 檔（.indd、.indt）拖到此處，可一次選取多個",
   "indd_to_idml.error_incomplete": "這個 InDesign 檔不完整或已損壞。請重新下載或複製，或用 InDesign 開啟後另存新檔再試。",
+  "indd_to_idml.error_newer": "這個檔案由較新版本的 InDesign 儲存，暫時未能讀取，檔案本身未必損壞。請先確認檔案完整，再在 InDesign 匯出 IDML；如果需要 .indd，請用較舊版本的 InDesign 開啟該 IDML，再另存新檔。",
   "indd_to_idml.error_not_indd": "這不是 InDesign 檔，只是副檔名為 .indd 或 .indt。請檢查有沒有選錯檔案。",
   "indd_to_idml.error_other": "未能轉換這個檔案。請再試一次；如仍失敗，請改用 InDesign 匯出 IDML。",
   "indd_to_idml.error_unsupported": "這個檔案由太舊的 InDesign 版本製作，未能轉換。請用較新的 InDesign 開啟後另存新檔再試。",

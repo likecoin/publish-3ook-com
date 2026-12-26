@@ -650,6 +650,7 @@
   "indd_to_idml.download_all": "Download all (zip)",
   "indd_to_idml.drop_hint": "Drop InDesign files (.indd, .indt) here; you can add several at once",
   "indd_to_idml.error_incomplete": "This InDesign file is incomplete or damaged. Download or copy it again, or open it in InDesign and save a new copy.",
+  "indd_to_idml.error_newer": "This file was saved by a newer version of InDesign and cannot be read yet; the file itself may be fine. Check that it is complete, then export IDML from InDesign. If you need an .indd, open that IDML in an older InDesign and save it again.",
   "indd_to_idml.error_not_indd": "This is not an InDesign file, even though its name ends in .indd or .indt. Check that you picked the right file.",
   "indd_to_idml.error_other": "This file could not be converted. Try again; if it still fails, export IDML from InDesign instead.",
   "indd_to_idml.error_unsupported": "This file was made by a version of InDesign that is too old to convert. Open it in a newer InDesign and save it again.",
