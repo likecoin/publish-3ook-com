@@ -53,3 +53,10 @@ test('inEnglish says which pictures are kept that AI took for decoration', () =>
   assert.match(message, /^AI took 2 pictures for decoration/)
   assert.equal(detail, 'PDF page 60: about 18% of the page')
 })
+
+test('inEnglish says what differs in the imprint, line by line, and what print does not show', () => {
+  const { message, detail } = inEnglish(item('imprint-differs', '版權頁的文字在 INDD 和 PDF 不同', '兩邊不同：INDD「編輯：甲」，PDF「編輯：乙」\n只在 INDD，已保留：「電子版」\n只在 PDF，沒有放入：「承印：丙」'))
+  assert.match(message, /line by line$/)
+  assert.equal(detail, 'Different: INDD「編輯：甲」, PDF「編輯：乙」\nOnly in the INDD, kept: 「電子版」\nOnly in the PDF, left out: 「承印：丙」')
+  assert.equal(inEnglish(item('unpainted-letters', '有 1 段內有沒有填色的字', 'PDF 第 2 頁：作者：甲（沒有放入「者者」）')).detail, 'PDF page 2: 作者：甲 (left out: 「者者」)')
+})

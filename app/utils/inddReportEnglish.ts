@@ -45,7 +45,11 @@ const MESSAGES: Record<string, string> = {
   'chapter-tail': '$1 chapters end in a title or a number alone, which may belong to the next chapter. Please check',
   'imprint-unsure': 'No page is certain to be the imprint, so it is not a chapter of its own. Please check',
   'imprint-chapter': 'The imprint is a chapter of its own and is in the table of contents',
-  'imprint-differs': 'The imprint differs between the INDD and the PDF. The EPUB follows the INDD. Please decide which to use',
+  'imprint-differs': 'The imprint differs between the INDD and the PDF. The EPUB has the text of the INDD, without what only the PDF has. Please decide line by line',
+  'imprint-moved': 'The imprint, which print has before or within the text, is now at the end of the book',
+  'unpainted-letters': '$1 paragraphs have letters without a colour, which print does not show. They are not in the EPUB',
+  'unpainted-unsure': '$1 paragraphs have letters without a colour. They are not in the EPUB, but the PDF could not prove that print does not show them. Please check',
+  'copyright-restored': 'The sign © of $1 paragraphs has no code in the INDD. It is put in by the words around it',
   'title-signs-dropped': 'The ornaments before $1 titles are not in the EPUB',
   'conservation-failed': 'The text of the EPUB does not match the INDD. Please check',
   'note-mismatch': '$1 note numbers do not match their notes. Please check',
@@ -148,6 +152,15 @@ const phrase = (text: string) => {
 }
 const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.replaceAll('、', ', ')}`
 
+const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
+// Each keeps the words of the book between its brackets.
+const DETAILS: Record<string, [RegExp, string][]> = {
+  'contents-differs': [[/」，正文是「/, '」, in the text「']],
+  'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
+  'unpainted-letters': UNPAINTED,
+  'unpainted-unsure': UNPAINTED,
+}
+
 // Words of the book, which follow a page, stay as they are.
 function lineInEnglish(line: string): string {
   const after = /^(PDF|INDD) 第 ([^ ]+) 頁(的目次)?(：?)(.*)$/.exec(line)
@@ -172,6 +185,6 @@ export function inEnglish(item: ReportItem): ReportItem {
   return {
     ...item,
     message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!) : item.message,
-    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => item.code === 'contents-differs' ? line.replace('」，正文是「', '」, in the text「') : line).join('\n') }),
+    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => (DETAILS[item.code] ?? []).reduce((said, [pattern, english]) => said.replace(pattern, english), line)).join('\n') }),
   }
 }
