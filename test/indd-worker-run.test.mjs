@@ -49,3 +49,15 @@ test('aborting ends the worker at once', async () => {
   assert.equal((await pending).ok, false)
   assert.equal(worker.terminated, true)
 })
+
+test('no worker starts once aborted', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let isStarted = false
+  const response = await runInddConversion(() => {
+    isStarted = true
+    return fakeWorker()
+  }, file, controller.signal)
+  assert.equal(response.ok, false)
+  assert.equal(isStarted, false)
+})
