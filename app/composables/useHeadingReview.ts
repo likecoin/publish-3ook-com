@@ -11,9 +11,9 @@ import {
   outlineFromLabels,
   paragraphsForAi,
   roleOfLevel,
-  suggestSplitLevel,
 } from '~/utils/docxToEpub'
-import { confirmedTitles, keptEdits, possibleTitles, reviewTitles } from '~/utils/inddToEpub'
+import type { SplitLevel } from '~/utils/inddToEpub'
+import { confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = StructureLabel['role']
 
@@ -36,7 +36,7 @@ export function useHeadingReview(progress: Ref<string>) {
   let settled = new Set<number>()
   // Of these, the titles that AI no longer names, which stay in the list and the book.
   const confirmed = shallowRef<HeadingCandidate[]>([])
-  const splitChoice = ref<1 | 2 | null>(null)
+  const splitChoice = ref<SplitLevel[] | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
   const aiResume = ref<{ current: number, total: number } | null>(null)
@@ -117,11 +117,10 @@ export function useHeadingReview(progress: Ref<string>) {
   const rows = computed(() => applyEditsToRows(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
-  const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
-  // Follows the ticked titles until the author picks a level.
-  const splitLevel = computed({
-    get: () => splitChoice.value ?? suggestedSplitLevel.value,
-    set: (level: 1 | 2) => { splitChoice.value = level },
+  // Follows the ticked titles until the author picks the levels.
+  const splitLevels = computed({
+    get: () => splitChoice.value ?? suggestSplitLevels(rows.value, paragraphs.value),
+    set: (levels: SplitLevel[]) => { splitChoice.value = levels },
   })
   // Suggestions reach the book only through the author's own ticks.
   const structure = computed(() => applyUserEdits(reviewed.value.labels, edits.value))
@@ -146,6 +145,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setAll,
-    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, suggestedSplitLevel, splitLevel, structure,
+    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, splitLevels, structure,
   }
 }

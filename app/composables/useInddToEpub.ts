@@ -63,7 +63,7 @@ export function useInddToEpub() {
     buildGeneration.bump()
     result.value = null
   }
-  watch([book, cover, headings.structure, headings.splitLevel, pictures.judged], dropResult, { flush: 'sync' })
+  watch([book, cover, headings.structure, headings.splitLevels, pictures.judged], dropResult, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
   // Other titles leave other blank lines, so the author is asked again.
   watch(headings.structure, () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
@@ -162,7 +162,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        options: { splitLevel: headings.splitLevel.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing },
+        options: { splitLevels: headings.splitLevels.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
         },

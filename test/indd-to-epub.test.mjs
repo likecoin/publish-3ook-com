@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles } from '../app/utils/inddToEpub.ts'
+import { confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -256,4 +256,30 @@ test('judgePages draws one page at a time and tells of one that cannot be drawn'
   }
   await judge([1, 2, 3, 4], async () => 'ok', { prepare })
   await assert.rejects(judge([4, 5], async () => 'ok', { prepare }), /no memory/)
+})
+
+const TEXT = '晨霧籠罩山谷，牧人趕着羊群走過木橋。'.repeat(20)
+// "1" for a title of that level, "/2" for one that opens a page, "-" for text, "~" for a line or two.
+const splitLevels = (spec) => {
+  const paragraphs = spec.split(' ').map((one, index) => ({ index, level: Number(one.replace('/', '')) || 0, text: one === '-' ? TEXT : one === '~' ? '牧人的山谷' : '木橋', pageBreakBefore: one.startsWith('/') }))
+  return suggestSplitLevels(paragraphs.filter(({ level }) => level).map(({ index, level }) => ({ index, level, checked: true })), paragraphs)
+}
+
+test('suggestSplitLevels takes the level of the chapters, and what stands over them', () => {
+  // The title page is no chapter.
+  assert.deepEqual(splitLevels('1 ~ /2 - /2 - /2 -'), [2])
+  assert.deepEqual(splitLevels('1 ~ /2 - 3 - 3 - /2 - 3 -'), [2])
+  assert.deepEqual(splitLevels('2 - 2 - 2 -'), [2])
+  assert.deepEqual(splitLevels('3 - 3 -'), [3])
+  // Parts with nothing in them but their pieces, and pieces that each open a page.
+  assert.deepEqual(splitLevels('/1 ~ 2 - 2 - /1 ~ 2 - 2 -'), [1, 2])
+  assert.deepEqual(splitLevels('/1 - /2 - /2 - /1 - /2 -'), [1, 2])
+  assert.deepEqual(splitLevels('/1 - 2 - 2 - /1 - 2 -'), [1])
+  assert.deepEqual(splitLevels('/1 - /1 - /1 -'), [1])
+  assert.deepEqual(splitLevels('-'), [1])
+})
+
+test('suggestSplitLevels leaves out what is not ticked', () => {
+  const paragraphs = [0, 1, 2, 3].map(index => ({ index, text: index % 2 ? TEXT : '木橋', pageBreakBefore: true }))
+  assert.deepEqual(suggestSplitLevels([{ index: 0, level: 1, checked: false }, { index: 2, level: 2, checked: true }], paragraphs), [2])
 })

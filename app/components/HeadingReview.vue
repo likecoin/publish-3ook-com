@@ -1,19 +1,12 @@
 <template>
   <div class="flex flex-col gap-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <span
-          class="text-sm"
-          v-text="$t('docx_to_epub.split_level')"
-        />
-        <UTabs
-          v-model="splitLevel"
-          :items="splitLevelItems"
-          :content="false"
-          variant="pill"
-          size="sm"
-        />
-      </div>
+      <UCheckboxGroup
+        v-model="splitValues"
+        :legend="$t('indd_to_epub.split_levels')"
+        :items="splitLevelItems"
+        orientation="horizontal"
+      />
       <UButton
         color="neutral"
         variant="outline"
@@ -24,6 +17,18 @@
       />
     </div>
 
+    <p
+      class="text-sm text-muted"
+      v-text="$t('indd_to_epub.split_levels_help')"
+    />
+
+    <UAlert
+      v-if="isUnsplit"
+      color="warning"
+      variant="subtle"
+      icon="i-heroicons-information-circle"
+      :title="$t('indd_to_epub.split_levels_unused')"
+    />
     <UAlert
       v-if="gaps.length"
       color="warning"
@@ -32,13 +37,6 @@
       :title="$t('docx_to_epub.gaps_title', { n: gaps.length })"
       :description="gapsDescription"
       :ui="{ description: 'whitespace-pre-line' }"
-    />
-    <UAlert
-      v-if="suggestedSplitLevel === 2"
-      :color="splitLevel === 2 ? 'neutral' : 'warning'"
-      variant="subtle"
-      icon="i-heroicons-information-circle"
-      :title="$t(`docx_to_epub.only_h2_split_${splitLevel}`)"
     />
     <UAlert
       v-if="aiFailure === 'permission'"
@@ -170,13 +168,14 @@
 
 <script setup lang="ts">
 import { roleOfLevel } from '~/utils/docxToEpub'
+import { SPLIT_LEVELS } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const { headings, disabled } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, disabled?: boolean }>()
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }] }>()
-const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevel, suggestedSplitLevel, setRole, setAll } = headings
+const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setAll } = headings
 
 const LEVEL_ITEMS = [
   { label: 'H1', value: 1 },
@@ -185,7 +184,20 @@ const LEVEL_ITEMS = [
 ]
 const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
 
-const splitLevelItems = computed(() => ([1, 2] as const).map(value => ({ label: $t(`docx_to_epub.split_h${value}`), value, disabled })))
+const ticked = computed(() => rows.value.filter(row => row.checked))
+const splitLevelItems = computed(() => SPLIT_LEVELS.map(value => ({
+  label: $t('indd_to_epub.split_levels_item', { level: `H${value}`, n: ticked.value.filter(row => row.level === value).length }),
+  value: String(value),
+  // The book is split at one level at least.
+  disabled: disabled || (splitLevels.value.length === 1 && splitLevels.value[0] === value),
+})))
+// A checkbox group takes its values as text.
+const splitValues = computed({
+  get: () => splitLevels.value.map(String),
+  set: (values: string[]) => { splitLevels.value = SPLIT_LEVELS.filter(level => values.includes(String(level))) },
+})
+// Titles may be unticked or moved to other levels after the choice.
+const isUnsplit = computed(() => ticked.value.length > 1 && !ticked.value.some(row => splitLevels.value.includes(row.level)))
 
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.

@@ -229,3 +229,50 @@ export async function judgePages<Page, Item>(
   if (lost && !failure) { throw lost.error }
   return failure
 }
+
+export type SplitLevel = HeadingRow['level']
+export const SPLIT_LEVELS: SplitLevel[] = [1, 2, 3]
+
+// A part that only names what is in it may still have a line or two under its name.
+const DIVIDER_CHARS = 100
+const DIVIDER_CHILDREN = 2
+const NEW_PAGE_SHARE = 0.8
+
+const median = (numbers: number[]) => [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? 0
+
+/**
+ * The levels whose titles are chapters, or parts of several chapters, each of which starts a page. The level of the chapters is the highest there is,
+ * or a lower one where the titles above only divide the book, or where print starts nearly all of its titles on a new page.
+ */
+export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'checked'>[], paragraphs: Pick<ParaInfo, 'index' | 'text' | 'pageBreakBefore'>[]): SplitLevel[] {
+  const ticked = rows.filter(({ checked }) => checked)
+  const isTitlePage = ticked[0]?.level === 1 && ticked.slice(1).every(({ level }) => level > 1)
+  const titles = isTitlePage ? ticked.slice(1) : ticked
+  if (!titles.length) { return [1] }
+  const opensPage = new Set(paragraphs.filter(({ pageBreakBefore }) => pageBreakBefore).map(({ index }) => index))
+  // How much text each title has before the next one.
+  const lengths = new Map<number, number>()
+  let at = -1
+  for (const { index, text } of paragraphs) {
+    while (titles[at + 1] && titles[at + 1]!.index <= index) { at += 1 }
+    const own = titles[at]?.index
+    if (own !== undefined && own !== index) { lengths.set(own, (lengths.get(own) ?? 0) + Array.from(text.trim()).length) }
+  }
+  const top = Math.min(...titles.map(({ level }) => level)) as SplitLevel
+  const levels = [top]
+  for (const level of SPLIT_LEVELS.filter(one => one > top)) {
+    const own = titles.filter(one => one.level === level)
+    if (!own.length) { break }
+    const parents = titles.flatMap((one, i) => {
+      if (one.level >= level) { return [] }
+      const end = titles.findIndex((other, j) => j > i && other.level <= one.level)
+      const children = titles.slice(i + 1, end < 0 ? undefined : end).filter(other => other.level === level).length
+      return children ? [{ children, length: lengths.get(one.index) ?? 0 }] : []
+    })
+    const isDivided = median(parents.map(({ length }) => length)) <= DIVIDER_CHARS && own.length >= parents.length * DIVIDER_CHILDREN
+    const isOnNewPage = own.filter(({ index }) => opensPage.has(index)).length >= own.length * NEW_PAGE_SHARE
+    if (!isDivided && !isOnNewPage) { break }
+    levels.push(level)
+  }
+  return levels
+}
