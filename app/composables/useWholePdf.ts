@@ -17,6 +17,8 @@ export interface PageQuestion {
   kind: 'text' | 'between' | 'outside' | 'inside' | 'unsure' | 'missing'
   /** Pages of the PDF, for those that go with no file. */
   pages: number[]
+  /** The file whose pages they are among, where they are within its range. */
+  name?: string
   /** How many empty pages are among them, which `pages` leaves out. */
   blanks: number
   /** For a file that the PDF lacks pages of. */
@@ -80,14 +82,14 @@ export function useWholePdf() {
     return known
   }
   /** The pages that are read with no file, those within the range of one last. Those of a file left out are of no other. */
-  function sparesOf(files: OwnRange[]): { kind: PageQuestion['kind'], pages: number[] }[] {
+  function sparesOf(files: OwnRange[]): { kind: PageQuestion['kind'], pages: number[], name?: string }[] {
     if (!whole.value) { return [] }
-    const own = files.filter(({ isLeftOut }) => !isLeftOut).map(takenBy)
+    const own = files.filter(({ isLeftOut }) => !isLeftOut).map(one => ({ ...takenBy(one), name: one.file.name }))
     const read = new Set(own.flatMap(({ own }) => own))
     return [
       ...sparePages(files.map(({ range }) => range), whole.value.count).map(range => ({ kind: range.kind, pages: pagesIn(range) })),
-      ...own.flatMap(({ added, unsure }) => [{ kind: 'inside' as const, pages: added }, { kind: 'unsure' as const, pages: unsure.filter(page => !blank.value.has(page)) }]),
-    ].map(({ kind, pages }) => ({ kind, pages: pages.filter(page => !read.has(page)) }))
+      ...own.flatMap(({ added, unsure, name }) => [{ kind: 'inside' as const, name, pages: added }, { kind: 'unsure' as const, name, pages: unsure.filter(page => !blank.value.has(page)) }]),
+    ].map(spare => ({ ...spare, pages: spare.pages.filter(page => !read.has(page)) }))
   }
 
   /** Looks at the pages of no file that have next to no text, to tell those that are empty. */
@@ -140,15 +142,18 @@ export function useWholePdf() {
   function questionsOf(files: OwnRange[]): PageQuestion[] {
     if (!whole.value) { return [] }
     const { lines, withText } = whole.value
-    const spare = sparesOf(files).flatMap(({ kind: own, pages }) => {
+    const spare = sparesOf(files).flatMap(({ kind: own, pages, name }) => {
       // The pages of a file that is not among those chosen are told of as one, its pictures with its text.
       const kind = own !== 'inside' && own !== 'unsure' && pages.some(page => withText.has(page)) ? 'text' : own
-      return pages.map(page => ({ page, kind }))
+      return pages.map(page => ({ page, kind, name }))
     })
     const groups = (['text', 'inside', 'unsure', 'between', 'outside'] as const).flatMap((kind): PageQuestion[] => {
-      const all = spare.filter(one => one.kind === kind).map(({ page }) => page)
-      const pages = all.filter(page => !blank.value.has(page))
-      return pages.length ? [{ key: `${kind}:${pages}`, kind, pages, blanks: all.length - pages.length }] : []
+      const own = spare.filter(one => one.kind === kind)
+      return [...new Set(own.map(({ name }) => name))].flatMap((name) => {
+        const all = own.filter(one => one.name === name).map(({ page }) => page)
+        const pages = all.filter(page => !blank.value.has(page))
+        return pages.length ? [{ key: `${kind}:${pages}`, kind, pages, name, blanks: all.length - pages.length }] : []
+      })
     })
     const missing = files.filter(({ isLeftOut }) => !isLeftOut).flatMap(({ file, pages, range }): PageQuestion[] => {
       const gaps = range ? pageGaps(range, { pages }, lines) : []

@@ -10,7 +10,7 @@
       />
       <p
         class="text-sm text-muted"
-        v-text="$t(isWhole ? 'indd_to_epub.files_description_whole' : 'indd_to_epub.files_description')"
+        v-text="$t(isWhole ? `indd_to_epub.files_description_whole${orders?.chosen ? `_${orders.chosen}` : ''}` : 'indd_to_epub.files_description')"
       />
     </div>
 
@@ -128,7 +128,7 @@ import { BLOCKING_PROBLEMS, UNLIKE, pageSpan } from '~/utils/inddFiles'
 
 const { files, pdfs, disabled } = defineProps<{ files: ReturnType<typeof useInddFiles>, pdfs: File[], disabled?: boolean }>()
 const emit = defineEmits<{ pair: [at: number, file: File], range: [at: number, range: PageRange] }>()
-const { rows, notes, move, change, isWhole } = files
+const { rows, notes, move, change, isWhole, orders } = files
 const { t: $t } = useI18n()
 
 // Below the fields, which grow with the files in them.

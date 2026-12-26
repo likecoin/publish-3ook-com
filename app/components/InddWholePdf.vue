@@ -92,16 +92,16 @@ const SHOWN_MAX = 12
 const HEIGHT = 224
 const separator = computed(() => $t('docx_to_epub.list_separator'))
 
-function wordsOf({ kind, pages, blanks, missing }: PageQuestion): string {
+function wordsOf({ kind, pages, name, blanks, missing }: PageQuestion): string {
   if (!missing) {
-    const said = $t(`indd_to_epub.files_spare_${kind}`, { pages: pageList(pages, separator.value) })
+    const said = $t(`indd_to_epub.files_spare_${kind}`, { pages: pageList(pages, separator.value), name })
     return blanks ? said + $t('indd_to_epub.files_spare_blank', { n: blanks }) : said
   }
-  const { name, count, pictured } = missing
+  const { count, pictured } = missing
   const own = missing.pages.join(separator.value)
   return [
     // Where the pages beside them have no number, only how many are missing is known.
-    count === missing.pages.length ? $t('indd_to_epub.files_missing', { name, pages: own }) : $t('indd_to_epub.files_missing_among', { name, pages: own, n: count }),
+    count === missing.pages.length ? $t('indd_to_epub.files_missing', { name: missing.name, pages: own }) : $t('indd_to_epub.files_missing_among', { name: missing.name, pages: own, n: count }),
     pictured.length ? $t('indd_to_epub.files_missing_pictured', { pages: pictured.join(separator.value) }) : '',
     $t('indd_to_epub.files_missing_unmarked'),
   ].join('')
