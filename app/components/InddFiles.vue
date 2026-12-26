@@ -105,7 +105,7 @@
       icon="i-heroicons-x-circle"
       :title="$t('indd_to_epub.files_blocked')"
       :description="blocking.join('\n')"
-      :ui="{ description: 'whitespace-pre-line break-words text-default' }"
+      :ui="{ title: 'text-highlighted', description: 'whitespace-pre-line break-words text-default' }"
       role="alert"
     />
     <UAlert
@@ -115,7 +115,7 @@
       icon="i-heroicons-exclamation-triangle"
       :title="$t('indd_to_epub.files_look')"
       :description="warnings.join('\n')"
-      :ui="{ description: 'whitespace-pre-line break-words text-default' }"
+      :ui="{ title: 'text-highlighted', description: 'whitespace-pre-line break-words text-default' }"
       role="status"
     />
   </section>

@@ -6,7 +6,7 @@
       variant="subtle"
       icon="i-heroicons-arrows-up-down"
       :title="$t('indd_to_epub.files_orders_title')"
-      :ui="{ description: 'text-default' }"
+      :ui="{ title: 'text-highlighted', description: 'text-default' }"
       role="status"
     >
       <template #description>
