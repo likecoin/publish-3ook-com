@@ -376,10 +376,13 @@ export function overlapping(ranges: (PageRange | null)[]): number[] {
 
 /** Whether most pages are as wide as two of the book. */
 export function isInSpreads(widths: number[], pageWidth: number): boolean {
-  return widths.filter(width => isSpread(width, pageWidth)).length > widths.length / 2
+  return widths.filter(width => width >= pageWidth * 1.6).length > widths.length / 2
 }
-/** Whether a page of a PDF is two of the book side by side, which the converter takes apart by itself. */
-export const isSpread = (width: number, pageWidth: number) => width >= pageWidth * 1.6
+/** How many pages of a PDF are two of the book side by side, which the converter takes apart from this width on; the file may have pages as wide. */
+export function spreadCount(widths: number[], pageWidth: number, ofFile: number[]): number {
+  const countOf = (all: number[]) => all.filter(width => width >= pageWidth * 1.9).length
+  return Math.max(0, countOf(widths) - countOf(ofFile))
+}
 
 /** The pages with text of their own, counted from 1. */
 export function pagesWithText(printed: PageText[]): number[] {

@@ -1,7 +1,7 @@
 import type { PdfPage, PdfSource } from '@likecoin/docx-to-epub'
 import type { PairPages } from '~/utils/inddPairPages'
 import type { AlignedPages, PageRange, PageText } from '~/utils/inddRanges'
-import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, isSpread, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, usualWidth, withBlanks } from '~/utils/inddRanges'
+import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, spreadCount, usualWidth, withBlanks } from '~/utils/inddRanges'
 
 interface Whole {
   count: number
@@ -74,8 +74,8 @@ export function useWholePdf() {
 
   /** How many pages of a range are two of the file side by side. */
   function spreadsIn(file: File, range: PageRange): number {
-    const { pageWidth } = texts.get(file)!
-    return pageWidth ? pagesIn(range).filter(page => isSpread(whole.value!.widths[page - 1]!, pageWidth)).length : 0
+    const { pageWidth, widths } = texts.get(file)!
+    return pageWidth ? spreadCount(pagesIn(range).map(page => whole.value!.widths[page - 1]!), pageWidth, widths) : 0
   }
   /** Which pages of the PDF a file is read with, and those within its range that are not its own or may not be. */
   function takenBy({ file, pages, range, isInRow }: OwnRange): AlignedPages {

@@ -27,7 +27,7 @@ test('files put together page by page are told of, with the pages that were not 
     'a.indd：INDD 有 4 頁，PDF 有 6 頁',
     '只在 PDF 的頁，內容沒有放入電子書：PDF 的第 3 頁',
     '未能確定屬於哪一頁，沒有用來核對文字和擷取圖片：PDF 的第 4–5 頁',
-    '在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 13 頁',
+    '在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 13 頁。請核對前後的圖片位置',
   ])
   assert.doesNotMatch(inEnglish(item).message + inEnglish(item).detail, /\p{Script=Han}/u)
 })
@@ -57,6 +57,8 @@ test('each file is read with the pages it goes with, and told of where they are 
 
   // Two pages side by side are taken apart by the converter.
   assert.deepEqual(told([{ ...whole, taken: [1], inRow: [1], printed: 2 }], [[1]]), [])
+  assert.deepEqual(told([{ ...whole, pages: ['1', '2', '3'], taken: [1, 2, 3], printed: 4 }], [[1, 2, 3]]), [['e', undefined, false]])
+  assert.equal(unevenPairs([{ ...gap, isDoubtful: true }], [[1, 3, 4]], inStep)[0].aligned.isDoubtful, true)
   assert.deepEqual(told([{ ...whole, isDoubtful: true }], [[1, 3]]), [['e', undefined, false]])
   assert.deepEqual(told([{ ...whole, taken: [1, 2, 3] }], [[1, 2, 3]]), [['e', undefined, false]])
 
@@ -70,7 +72,9 @@ test('other pages are read only where more of the stories go by them', () => {
   const of = (votes, cast) => ({ match: { ...match, votes, cast } })
   assert.equal(isBetter(of(6, 6), of(4, 6)), true)
   assert.equal(isBetter(of(5, 6), of(5, 6)), false)
-  assert.equal(isBetter(of(10, 12), of(5, 6)), false)
+  assert.equal(isBetter(of(4, 6), of(5, 6)), false)
+  // Pages all shifted alike agree among themselves, but those at the end are not read.
+  assert.equal(isBetter(of(10, 10), of(8, 8)), true)
 })
 
 test('files put together by numbers that may be of others have their pictures told of, and the pages with no match', () => {

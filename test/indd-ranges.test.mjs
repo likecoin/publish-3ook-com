@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
+import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, spreadCount, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -244,4 +244,9 @@ test('pages numbered anew after some were taken out are told by the text left ov
   const { own, isDoubtful } = alignPages({ from: 1, to: 12 }, cut, printed)
   assert.deepEqual([own.at(-1), isDoubtful], [10, true])
   assert.equal('isDoubtful' in alignPages({ from: 1, to: 13 }, file, [...printed.slice(0, 4), page('彩頁'), ...printed.slice(4)]), false)
+})
+
+test('pages side by side are counted from the width at which they are taken apart, but for those as wide in the file', () => {
+  assert.equal(spreadCount([300, 600, 510], 300, [300, 300, 300]), 1)
+  assert.equal(spreadCount([700, 300, 300], 300, [700, 300, 300]), 0)
 })

@@ -218,7 +218,10 @@ export function useInddToEpub() {
           if (isInPlace(alone)) { continue }
           const other = await readAs(inRows, at)
           if (!isCurrent()) { return }
-          if (!isBetter(other, alone)) { continue }
+          if (!isBetter(other, alone)) {
+            byFile[at]!.isDoubtful = true
+            continue
+          }
           taken[at] = inRows[at]!
           retold.add(pairs[at]!.indd!)
           if (pairs.length === 1) { read = other }

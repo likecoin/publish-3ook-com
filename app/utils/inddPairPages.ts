@@ -47,9 +47,10 @@ export function pagesToRead(files: FilePages[]): Taken[] {
   })
 }
 
-/** Whether a file read by other pages keeps better in step with its PDF. */
+/** Whether a file read by other pages keeps better in step with its PDF, or as well by more of its stories. */
 export function isBetter({ match: other }: Pick<IdmlBook, 'match'>, { match }: Pick<IdmlBook, 'match'>): boolean {
-  return other.votes * match.cast > match.votes * other.cast
+  const gain = other.votes * match.cast - match.votes * other.cast
+  return gain > 0 || (gain === 0 && other.votes > match.votes)
 }
 
 /** The files whose PDFs have another number of pages and that are to be told of, by the pages `read` was read with. */
@@ -57,12 +58,12 @@ export function unevenPairs(files: FilePages[], taken: Taken[], read: Pick<IdmlB
   return files.flatMap(({ name, pages, inRow, printed, isDoubtful, pair }, i): PairPages[] => {
     const file = files.length > 1 ? i + 1 : undefined
     if (pair) {
-      if (taken[i]) { return [{ ...pair, file }] }
+      if (taken[i]) { return [{ ...pair, file, aligned: pair.aligned && { ...pair.aligned, ...(isDoubtful && { isDoubtful }) } }] }
       // What a lone PDF has at its ends is told of by the converter.
       return pair.aligned?.isInRow && isInStep(read) ? [] : [{ ...pair, file, aligned: null }]
     }
-    // One lined up has as many as the file.
-    return inRow && (taken[i]?.length === pages.length ? isDoubtful : printed !== pages.length) ? [{ name, pages, pdfPages: inRow.length, file, aligned: null }] : []
+    const isByRange = taken[i]?.join() === inRow?.join()
+    return inRow && (isByRange ? printed !== pages.length : isDoubtful) ? [{ name, pages, pdfPages: inRow.length, file, aligned: null }] : []
   })
 }
 
@@ -75,7 +76,7 @@ function linesOf({ name, pages, pdfPages, aligned }: PairPages): string[] {
     `${name}：INDD 有 ${pages.length} 頁，PDF 有 ${pdfPages} 頁`,
     ...(added.length ? [`只在 PDF 的頁，內容沒有放入電子書：PDF 的第 ${pageList(added)} 頁`] : []),
     ...(unsure.length ? [`未能確定屬於哪一頁，沒有用來核對文字和擷取圖片：PDF 的第 ${pageList(unsure)} 頁`] : []),
-    ...(lacks.length ? [`在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 ${lacks.join('、')} 頁`] : []),
+    ...(lacks.length ? [`在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 ${lacks.join('、')} 頁。請核對前後的圖片位置`] : []),
   ]
 }
 
@@ -113,7 +114,7 @@ const LINES: [RegExp, (...found: string[]) => string][] = [
   [/^(.*)：INDD 有 (\d+) 頁，PDF 有 (\d+) 頁$/, (name, indd, pdf) => `${name}: the INDD has ${indd} pages and the PDF ${pdf}`],
   [/^只在 PDF 的頁，.*：PDF 的第 (.*) 頁$/, pages => `Only in the PDF, so not in the ebook: ${pagesInEnglish(pages!)} of the PDF`],
   [/^未能確定屬於哪一頁，.*：PDF 的第 (.*) 頁$/, pages => `Not certain which page each is, so no text was checked and no picture was taken there: ${pagesInEnglish(pages!)} of the PDF`],
-  [/^在 PDF 找不到，.*：INDD 的第 (.*) 頁$/, pages => `Not found in the PDF, so the text is kept but not checked, and no picture was taken: ${pagesInEnglish(pages!)} of the INDD`],
+  [/^在 PDF 找不到，.*：INDD 的第 (.*) 頁。/, pages => `Not found in the PDF, so the text is kept but not checked, and no picture was taken: ${pagesInEnglish(pages!)} of the INDD. Please check the places of the pictures near there`],
 ]
 /** A line of these items in English, null for any other. */
 export function pairLineInEnglish(line: string): string | null {
