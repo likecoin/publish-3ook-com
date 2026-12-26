@@ -1,0 +1,517 @@
+<template>
+  <PageContainer>
+    <PageHeader :title="$t('indd_to_epub.page_title')">
+      <!-- Desktop only: at 390px the title and two buttons crowd the bar,
+         so phones get the same buttons in each card's footer. -->
+      <template #right>
+        <div class="hidden sm:flex items-center gap-2">
+          <UButton
+            v-if="step > 1"
+            v-bind="backButton"
+          />
+          <UButton
+            v-if="step < 4"
+            v-bind="nextButton"
+          />
+        </div>
+      </template>
+    </PageHeader>
+
+    <div class="sticky top-16 z-[9] bg-default border-b border-default">
+      <UStepper
+        :model-value="step - 1"
+        :items="steps"
+        :linear="false"
+        :disabled="isBusy"
+        class="w-full max-w-5xl mx-auto px-4 py-3"
+        @update:model-value="goToStep"
+      />
+    </div>
+
+    <PageBody class="flex flex-col items-stretch grow">
+      <UCard
+        class="w-full max-w-5xl mx-auto"
+        :ui="{ body: 'flex flex-col gap-6' }"
+      >
+        <template #header>
+          <h3
+            class="font-bold"
+            v-text="cardTitle"
+          />
+        </template>
+
+        <p
+          v-if="progress"
+          class="flex items-center gap-2 text-sm text-muted"
+          role="status"
+        >
+          <UIcon
+            name="i-heroicons-arrow-path"
+            class="animate-spin shrink-0"
+          />
+          <span v-text="progress" />
+        </p>
+
+        <!-- ① 上載 -->
+        <template v-if="step === 1">
+          <div class="grid sm:grid-cols-3 gap-4">
+            <UFormField
+              v-for="field in uploads"
+              :key="field.key"
+              :label="$t(field.label)"
+              :error="errors[field.key] || undefined"
+              :ui="{ error: 'whitespace-pre-line break-words' }"
+              required
+            >
+              <UFileUpload
+                :model-value="field.file"
+                :accept="field.accept"
+                :disabled="isBusy"
+                :icon="field.icon"
+                :layout="field.key === 'cover' ? 'grid' : 'list'"
+                :label="$t(field.drop)"
+                :description="$t(field.hint)"
+                class="w-full min-h-40"
+                @update:model-value="selectFile(field.key, $event)"
+              />
+            </UFormField>
+          </div>
+          <UAlert
+            v-if="sizeNotice"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :description="sizeNotice"
+          />
+
+          <div class="grid sm:grid-cols-2 gap-4">
+            <UFormField
+              :label="$t('docx_to_epub.title_label')"
+              required
+            >
+              <UInput
+                v-model="meta.title"
+                :disabled="isBusy"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              :label="$t('docx_to_epub.author_label')"
+              required
+            >
+              <UInput
+                v-model="meta.author"
+                :disabled="isBusy"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+
+          <UCollapsible>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              trailing-icon="i-heroicons-chevron-down"
+              class="self-start"
+            >
+              {{ $t('docx_to_epub.optional_meta') }}
+              <span
+                class="text-xs text-muted font-normal"
+                v-text="$t('docx_to_epub.optional_meta_hint')"
+              />
+            </UButton>
+            <template #content>
+              <div class="grid sm:grid-cols-2 gap-4 pt-4">
+                <UFormField :label="$t('docx_to_epub.publisher_label')">
+                  <UInput
+                    v-model="meta.publisher"
+                    :disabled="isBusy"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField :label="$t('docx_to_epub.language_label')">
+                  <USelect
+                    v-model="meta.lang"
+                    :disabled="isBusy"
+                    :items="LANGUAGE_ITEMS"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="ISBN">
+                  <UInput
+                    v-model="meta.isbn"
+                    :disabled="isBusy"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  :label="$t('docx_to_epub.description_label')"
+                  class="sm:col-span-2"
+                >
+                  <UTextarea
+                    v-model="meta.description"
+                    :disabled="isBusy"
+                    :rows="3"
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+            </template>
+          </UCollapsible>
+
+          <UAlert
+            color="neutral"
+            variant="subtle"
+            icon="i-heroicons-information-circle"
+            :description="$t('indd_to_epub.privacy_note')"
+          />
+
+          <div class="rounded-lg bg-elevated/50 ring ring-default p-4 text-sm">
+            <p class="flex items-center gap-1.5 font-semibold">
+              <UIcon
+                name="i-heroicons-document-text"
+                class="text-primary"
+              />
+              {{ $t('indd_to_epub.requirements_title') }}
+            </p>
+            <ul class="mt-2 flex flex-col gap-1.5">
+              <li
+                v-for="key in REQUIREMENT_KEYS"
+                :key="key"
+                class="flex items-start gap-2"
+              >
+                <UIcon
+                  name="i-heroicons-check-circle"
+                  class="text-primary shrink-0 mt-0.5"
+                />
+                <span v-text="$t(`indd_to_epub.${key}`)" />
+              </li>
+            </ul>
+          </div>
+        </template>
+
+        <!-- ② 確認章名 -->
+        <template v-else-if="step === 2">
+          <PictureJudging
+            :pictures="pictures"
+            :disabled="isBusy"
+            @judge="judgePictures"
+          />
+          <HeadingReview
+            :headings="headings"
+            :disabled="isBusy"
+            @ai="askAi"
+          />
+        </template>
+
+        <!-- ③ 預覽及報告 -->
+        <template v-else-if="step === 3 && result">
+          <p
+            class="text-sm"
+            v-text="$t('indd_to_epub.summary', { ...result.counts, contents: result.contents.length, chapters: result.outline.length })"
+          />
+          <UAlert
+            v-if="warnings.length"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('indd_to_epub.warnings_title')"
+            :description="warnings.map(({ kind, count }) => $t(`indd_to_idml.warning_${kind}`, count)).join('\n')"
+            :ui="{ description: 'whitespace-pre-line' }"
+          />
+          <DocxToEpubChoices
+            v-model="choices"
+            :blank-lines="result.blankLines"
+            :paragraphs="book?.infos"
+            keeps-blank-space
+            :is-changed="hasUnappliedChoices"
+            :disabled="isBusy"
+            @apply="applyChoices"
+          />
+          <div class="grid lg:grid-cols-2 gap-6">
+            <DocxToEpubReport
+              v-model:confirmed="confirmed"
+              :report="result.report"
+              :paragraphs="book?.infos"
+            />
+            <DocxToEpubOutline :entries="result.contents" />
+          </div>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-heroicons-arrow-down-tray"
+            class="self-start"
+            :label="$t('indd_to_epub.download_report')"
+            @click="downloadReport"
+          />
+        </template>
+
+        <!-- ④ 下載 -->
+        <template v-else-if="step === 4 && result">
+          <div class="flex items-center gap-3 p-3 rounded-lg ring ring-default">
+            <UIcon
+              name="i-heroicons-document-text"
+              class="size-6 text-primary shrink-0"
+            />
+            <div class="min-w-0">
+              <p
+                class="font-medium truncate"
+                v-text="fileName"
+              />
+              <p
+                class="text-xs text-muted"
+                v-text="fileSummary"
+              />
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-2 p-4 rounded-lg bg-elevated/50 ring ring-default">
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                :to="readerPreviewUrl"
+                target="_blank"
+                external
+                icon="i-heroicons-book-open"
+                trailing-icon="i-heroicons-arrow-top-right-on-square"
+                :label="$t('docx_to_epub.preview_reader')"
+              />
+              <UButton
+                color="neutral"
+                variant="outline"
+                icon="i-heroicons-arrow-down-tray"
+                :label="$t('docx_to_epub.preview_download')"
+                :disabled="!isPreviewDownloadable"
+                @click="downloadPreview"
+              />
+            </div>
+            <p
+              v-if="!isPreviewDownloadable"
+              class="text-xs text-error"
+              v-text="$t('docx_to_epub.preview_blocked')"
+            />
+            <p
+              class="text-xs text-muted"
+              v-text="$t('docx_to_epub.preview_hint')"
+            />
+          </div>
+
+          <UAlert
+            v-if="!isDownloadable"
+            color="error"
+            variant="subtle"
+            icon="i-heroicons-x-circle"
+            :title="blockedTitle"
+            :description="$t('docx_to_epub.blocked_description')"
+            :actions="[{
+              label: $t('docx_to_epub.back_to_report'),
+              color: 'neutral',
+              variant: 'outline',
+              icon: 'i-heroicons-chevron-left',
+              onClick: () => { step = 3 },
+            }]"
+          />
+
+          <div class="flex flex-col items-start gap-1">
+            <UButton
+              size="lg"
+              icon="i-heroicons-arrow-down-tray"
+              :label="$t('docx_to_epub.download')"
+              :disabled="!isDownloadable"
+              @click="download"
+            />
+            <p
+              v-if="!isDownloadable"
+              class="text-xs text-muted"
+              v-text="$t('docx_to_epub.download_blocked_hint')"
+            />
+          </div>
+        </template>
+
+        <template #footer>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <p
+              v-if="step === 4"
+              class="text-sm text-muted text-right"
+              v-text="$t('docx_to_epub.create_book_hint')"
+            />
+            <UButton
+              v-if="step > 1"
+              v-bind="backButton"
+              class="sm:hidden"
+            />
+            <UButton
+              v-if="step === 4"
+              variant="outline"
+              trailing-icon="i-heroicons-arrow-right"
+              :to="localeRoute({ name: 'new-book' })"
+              :label="$t('docx_to_epub.create_book')"
+            />
+            <UButton
+              v-else
+              v-bind="nextButton"
+            />
+          </div>
+        </template>
+      </UCard>
+    </PageBody>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { InddFileError } from '~/composables/useInddToEpub'
+import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
+import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from '~/utils/indd-convert'
+import { INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isPdfFileName } from '~/utils/inddToEpub'
+
+type Step = 1 | 2 | 3 | 4
+type UploadKey = 'indd' | 'pdf' | 'cover'
+
+const { t: $t } = useI18n()
+const localeRoute = useLocaleRoute()
+const { BOOK3_URL } = useRuntimeConfig().public
+const { showErrorToast } = useToastComposable()
+
+const {
+  step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, result, confirmed, progress, headings, pictures,
+  runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+} = useInddToEpub()
+
+useSeoMeta({
+  title: () => $t('indd_to_epub.page_title'),
+  ogTitle: () => $t('indd_to_epub.page_title'),
+})
+
+const REQUIREMENT_KEYS = ['requirement_book', 'requirement_pdf', 'requirement_pictures', 'requirement_tables', 'requirement_direction', 'requirement_browser'] as const
+const LANGUAGE_ITEMS = [
+  { label: '繁體中文', value: 'zh-TW' },
+  { label: '简体中文', value: 'zh-CN' },
+  { label: 'English', value: 'en' },
+]
+const STEP_TITLE_KEYS: Record<Step, string> = {
+  1: 'indd_to_epub.upload_title',
+  2: 'docx_to_epub.step_headings',
+  3: 'docx_to_epub.preview_title',
+  4: 'docx_to_epub.download_title',
+}
+
+const isBusy = computed(() => !!progress.value)
+const cardTitle = computed(() => $t(STEP_TITLE_KEYS[step.value]))
+// UStepper reads a numeric model value as a 0-based index, not as an item value.
+const steps = computed(() => (['upload', 'headings', 'preview', 'download'] as const).map((key, index) => ({
+  title: $t(`docx_to_epub.step_${key}`),
+  disabled: index + 1 > step.value,
+})))
+
+// Takes UStepper's 0-based index. Only backwards: going forward runs the analysis or build that the next button owns.
+function goToStep(index: string | number | undefined) {
+  const target = (Number(index) + 1) as Step
+  if (target < step.value) { step.value = target }
+}
+
+const files = { indd, pdf, cover }
+const errors = reactive<Record<UploadKey, string>>({ indd: '', pdf: '', cover: '' })
+const uploads = computed(() => [
+  { key: 'indd' as const, file: indd.value, accept: INDD_ACCEPT_ATTRIBUTE, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.indd_label', drop: 'indd_to_epub.indd_drop', hint: 'indd_to_epub.indd_hint' },
+  { key: 'pdf' as const, file: pdf.value, accept: PDF_ACCEPT, icon: 'i-heroicons-document-arrow-up', label: 'indd_to_epub.pdf_label', drop: 'indd_to_epub.pdf_drop', hint: 'indd_to_epub.pdf_hint' },
+  { key: 'cover' as const, file: cover.value, accept: COVER_ACCEPT, icon: 'i-heroicons-photo', label: 'docx_to_epub.cover_label', drop: 'docx_to_epub.cover_drop', hint: 'docx_to_epub.cover_hint' },
+])
+const isAccepted = {
+  indd: (file: File) => isInddFileName(file.name),
+  pdf: (file: File) => isPdfFileName(file.name),
+  cover: (file: File) => !!coverMediaType(file),
+}
+const REJECTED_KEYS = { indd: 'indd_to_idml.error_not_indd', pdf: 'indd_to_epub.pdf_rejected', cover: 'docx_to_epub.cover_rejected' } as const
+
+// The dropzone ignores `accept`, so other files dropped on it are refused here.
+function selectFile(key: UploadKey, file: File | null | undefined) {
+  const isRefused = !!file && !isAccepted[key](file)
+  errors[key] = isRefused ? $t(REJECTED_KEYS[key]) : ''
+  files[key].value = file && !isRefused ? file : null
+}
+
+const sizeNotice = computed(() => {
+  const isLarge = (indd.value?.size ?? 0) > INDD_SIZE_ADVISED || (pdf.value?.size ?? 0) > PDF_SIZE_ADVISED
+  return isLarge ? $t('indd_to_epub.size_notice') : ''
+})
+
+const canGoNext = computed(() => {
+  switch (step.value) {
+    case 1: return !!(indd.value && pdf.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
+    case 2: return !!book.value
+    default: return !!result.value && !hasUnappliedChoices.value
+  }
+})
+
+function showFailure(error: unknown) {
+  if (error instanceof InddFileError) {
+    errors[error.file] = $t(error.file === 'indd' ? `indd_to_idml.error_${error.reason}` : `indd_to_epub.pdf_${error.reason}`)
+    return
+  }
+  showErrorToast($t(step.value === 1 ? 'indd_to_epub.read_failed' : 'docx_to_epub.build_failed'), { description: (error as Error)?.message })
+}
+
+async function goNext() {
+  try {
+    if (step.value === 1 && !book.value) {
+      // What the last try said of the same files no longer holds.
+      Object.assign(errors, { indd: '', pdf: '' })
+      await runRead()
+    }
+    if (step.value === 2 && !result.value) { await runBuild() }
+  }
+  catch (error) {
+    showFailure(error)
+    return
+  }
+  // Recheck after the await: a run whose inputs changed discards its result, and a required field may now be empty.
+  const isStepDone = canGoNext.value && (step.value !== 1 || !!book.value) && (step.value !== 2 || !!result.value)
+  if (isStepDone && step.value < 4) { step.value = (step.value + 1) as Step }
+}
+
+// Signing for permission can outlast the start of a build, which new titles would throw away.
+async function askAi(options: Parameters<typeof headings.runAi>[0]) {
+  if (!isBusy.value) { await headings.runAi(options) }
+}
+
+async function judgePictures() {
+  if (isBusy.value) { return }
+  try { await pictures.run() }
+  catch (error) { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
+}
+
+async function applyChoices() {
+  try { await runBuild() }
+  catch (error) { showFailure(error) }
+}
+
+const backButton = computed(() => ({
+  variant: 'outline' as const,
+  color: 'neutral' as const,
+  disabled: isBusy.value,
+  label: $t('publish_wizard.back'),
+  onClick: () => goToStep(step.value - 2),
+}))
+const nextButton = computed(() => ({
+  label: $t('publish_wizard.next'),
+  loading: isBusy.value,
+  disabled: isBusy.value || !canGoNext.value,
+  onClick: goNext,
+}))
+
+const readerPreviewUrl = `${BOOK3_URL}/reader/epub?standalone=1`
+
+const fileSummary = computed(() => [
+  meta.value.author.trim(),
+  $t('indd_to_epub.contents_count', { n: result.value?.contents.length ?? 0 }),
+  formatBytes(result.value?.epub.byteLength ?? 0),
+].join(' · '))
+
+const blockedTitle = computed(() => {
+  const { red, yellow } = groupReport(blockingItems(result.value?.report ?? [], confirmed.value))
+  const parts = [
+    red.length && $t('docx_to_epub.blocked_red', { n: red.length }),
+    yellow.length && $t('docx_to_epub.blocked_yellow', { n: yellow.length }),
+  ].filter(Boolean)
+  return $t('docx_to_epub.blocked_title', { items: parts.join($t('docx_to_epub.list_separator')) })
+})
+</script>

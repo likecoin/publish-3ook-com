@@ -1,6 +1,7 @@
-import type { AnalyzeResult, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
+import type { AnalyzeResult, BookMeta, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
+import { FetchError } from 'ofetch'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -167,7 +168,8 @@ export function aiFailureOf(error: unknown): AiFailure {
   switch (getApiErrorCode(error)) {
     case 'DAILY_QUOTA_EXCEEDED': return 'quota'
     case 'INSUFFICIENT_PERMISSION': return 'permission'
-    default: return 'failed'
+    // Signing in again mends a login too old, as it does one without the permission.
+    default: return error instanceof FetchError && error.statusCode === 401 ? 'permission' : 'failed'
   }
 }
 
@@ -176,7 +178,7 @@ type StructureRequest = ReturnType<typeof toStructureRequest>
 // The endpoint allows 10 calls per wallet per minute; without a readable header, wait out a whole window.
 const RATE_LIMIT_WINDOW_MS = 60 * 1000
 const RATE_LIMIT_MARGIN_MS = 1000
-const MAX_RATE_LIMIT_RETRIES = 2
+export const MAX_RATE_LIMIT_RETRIES = 2
 
 export function rateLimitDelayMs(error: unknown): number {
   const headers = (error as { response?: { headers?: Headers } } | undefined)?.response?.headers
@@ -538,6 +540,11 @@ export function pdfFailure(error: unknown): 'locked' | 'damaged' {
   return (error as Error)?.name === 'PasswordException' ? 'locked' : 'damaged'
 }
 
+/** Whether pdf.js itself refused a PDF, rather than its files failing to load or the memory running out. */
+export function isPdfRefused(error: unknown): boolean {
+  return /Exception$/.test((error as Error)?.name ?? '')
+}
+
 // By extension, not file.type: browsers leave HEIC untyped or call it image/heic inconsistently.
 export function coverMediaType(file: File): 'image/jpeg' | 'image/png' | null {
   if (/\.png$/i.test(file.name)) { return 'image/png' }
@@ -555,4 +562,12 @@ export function createGeneration() {
       return () => token === current
     },
   }
+}
+
+/** The details of a book without the fields left empty. */
+export function cleanMeta(meta: BookMeta): BookMeta {
+  const entries = Object.entries(meta)
+    .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+    .filter(([, value]) => value !== '' && value !== undefined)
+  return Object.fromEntries(entries) as BookMeta
 }
