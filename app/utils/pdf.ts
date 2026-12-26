@@ -1,5 +1,5 @@
 import type { PdfSource } from '@likecoin/docx-to-epub'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api'
 import { PDF_FILE_MISSING } from './indd-convert'
 
@@ -136,6 +136,26 @@ export async function getPdfDocument(data: ArrayBuffer, { hasPrintColours = fals
   return isWatched ? openWatched(pdfjs, options) : pdfjs.getDocument(options).promise
 }
 
+/** A page as large as another, with nothing on it. */
+function emptyPage(like: PDFPageProxy): PDFPageProxy {
+  const own = {
+    view: like.view,
+    rotate: like.rotate,
+    ref: like.ref,
+    getViewport: (options: Parameters<PDFPageProxy['getViewport']>[0]) => like.getViewport(options),
+    getTextContent: async () => ({ items: [] }),
+    getOperatorList: async () => ({ fnArray: [], argsArray: [] }),
+    render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      return { promise: Promise.resolve() }
+    },
+    cleanup: () => like.cleanup(),
+  }
+  return own as unknown as PDFPageProxy
+}
+
 /**
  * PDFs as one run of pages, for docx-to-epub to cut the tables out of.
  * `trims` are those of each from `pdfTrims`, as pdf.js does not tell where a page is to be cut;
@@ -153,7 +173,8 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     const { PagesMapper } = await loadPdfJs()
     // pdf.js keeps one count of pages for all its documents, that of the last one opened, and refuses the pages past it.
     PagesMapper.instance.pagesNumber = page.document.numPages
-    return page.document.getPage(page.number)
+    const own = await page.document.getPage(page.number)
+    return page.isEmpty ? emptyPage(own) : own
   }
   // What was read may lack letters or colours, which nobody could tell from what the page has.
   const checked = <T>(number: number, result: T): T => {
@@ -168,12 +189,6 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     canvas.height = Math.ceil(viewport.height)
     if (without) { quiet(canvas.getContext('2d', { alpha: false, willReadFrequently: true })!, without) }
     try {
-      if (pages[number - 1]!.isEmpty) {
-        const context = canvas.getContext('2d')!
-        context.fillStyle = '#fff'
-        context.fillRect(0, 0, canvas.width, canvas.height)
-        return context.getImageData(0, 0, canvas.width, canvas.height)
-      }
       // As for print, since the other way waits for frames that a background tab never gets; 0 leaves out comments.
       await page.render({ canvas, viewport, intent: 'print', annotationMode: 0 }).promise
       return checked(number, canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height))
@@ -194,12 +209,12 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     numPages: pages.length,
     async page(number) {
       const page = await open(number)
-      const items = pages[number - 1]!.isEmpty ? [] : (await page.getTextContent()).items
+      const { items } = await page.getTextContent()
       return checked(number, { view: page.view, trim: pages[number - 1]!.trims?.get(page.ref?.num ?? -1), rotate: page.rotate, items: items.filter(item => 'str' in item) })
     },
     async pictures(number) {
       const [page, { OPS }, { pdfPictures }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
-      const found = pdfPictures(pages[number - 1]!.isEmpty ? { fnArray: [], argsArray: [] } : await page.getOperatorList({ annotationMode: 0 }), OPS)
+      const found = pdfPictures(await page.getOperatorList({ annotationMode: 0 }), OPS)
       // The page's images stay in memory otherwise, a gigabyte over a whole book.
       page.cleanup()
       return checked(number, found)

@@ -64,7 +64,9 @@ export function leftOutItems({ files, pages, textPages, unsurePages, hasCover }:
   ]
 }
 
-const wholePagesInEnglish = (detail?: string) => detail?.replace(/^全書 PDF 的第 ([\d–、]+) 頁$/, (_, pages: string) => `${/\D/.test(pages) ? 'Pages' : 'Page'} ${pages.replaceAll('、', ', ')} of the whole PDF`)
+/** Page 5, or Pages 5–6, 9. */
+const pagesInEnglish = (pages: string) => `${/\D/.test(pages) ? 'Pages' : 'Page'} ${pages.replaceAll('、', ', ')}`
+const wholePagesInEnglish = (detail?: string) => detail?.replace(/^全書 PDF 的第 ([\d–、]+) 頁$/, (_, pages: string) => `${pagesInEnglish(pages)} of the whole PDF`)
 
 const ENGLISH: Record<string, (item: ReportItem) => Partial<ReportItem> | null> = {
   'files-left-out': ({ message, detail }) => {
@@ -82,10 +84,9 @@ const ENGLISH: Record<string, (item: ReportItem) => Partial<ReportItem> | null> 
     const found = /有 (\d+) 頁不屬於.*?(?:其中第 ([\d–、]+) 頁有正文.*)?$/.exec(message)
     if (!found) { return null }
     const [, count, text] = found
-    const textPages = text?.replaceAll('、', ', ')
     const own = isOne(count!) ? '1 page of the PDF belongs to no InDesign file, so its content is not in the ebook' : `${count} pages of the PDF belong to no InDesign file, so their content is not in the ebook`
     return {
-      message: textPages ? `${own}. ${/\D/.test(textPages) ? `Pages ${textPages} have` : `Page ${textPages} has`} text, so an InDesign file may be missing` : own,
+      message: text ? `${own}. ${pagesInEnglish(text)} ${/\D/.test(text) ? 'have' : 'has'} text, so an InDesign file may be missing` : own,
       detail: wholePagesInEnglish(detail),
     }
   },

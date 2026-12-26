@@ -10,7 +10,7 @@ interface Whole {
   refusal: 'spreads' | 'scan' | null
   boxes: Pick<PdfPage, 'view' | 'trim' | 'rotate'>[]
 }
-export interface OwnRange { file: File, pages: string[], range: PageRange | null }
+export interface OwnRange { file: File, pages: string[], range: PageRange | null, isLeftOut?: boolean }
 /** What whoever makes the book is to say yes to before it is read; `key` changes with the pages it is of. */
 export interface PageQuestion {
   key: string
@@ -31,8 +31,7 @@ export function useWholePdf() {
   const blank = shallowRef(new Set<number>())
   const looked = new Set<number>()
   let texts = new Map<File, Awaited<ReturnType<typeof idmlText>>>()
-  let aligned = new Map<string, AlignedPages>()
-  let ids = new Map<File, number>()
+  let aligned = new Map<File, Map<string, AlignedPages>>()
 
   function reset() {
     whole.value = null
@@ -41,7 +40,6 @@ export function useWholePdf() {
     looked.clear()
     texts = new Map()
     aligned = new Map()
-    ids = new Map()
   }
 
   /** Reads the text of the PDF; a PDF of spreads is not read further, as a page of it may be of two files. */
@@ -73,30 +71,31 @@ export function useWholePdf() {
   /** Which pages of the PDF a file is read with, and those within its range that are not its own or may not be. */
   function takenBy({ file, pages, range }: OwnRange): AlignedPages {
     if (!range) { return { own: [], added: [], unsure: [] } }
-    if (!ids.has(file)) { ids.set(file, ids.size) }
     // Pages found to be empty tell more of the others.
-    const key = `${ids.get(file)}:${rangeSpan(range)}:${blank.value.size}`
+    const key = `${rangeSpan(range)}:${blank.value.size}`
     const { texts: own, pictured } = texts.get(file)!
-    const known = aligned.get(key) ?? alignPages(range, { pages, texts: own }, whole.value!.lines, { pictured, blank: blank.value }) ?? { own: pagesIn(range), added: [], unsure: [] }
-    aligned.set(key, known)
+    const ofFile = aligned.get(file) ?? new Map<string, AlignedPages>()
+    const known = ofFile.get(key) ?? alignPages(range, { pages, texts: own }, whole.value!.lines, { pictured, blank: blank.value }) ?? { own: pagesIn(range), added: [], unsure: [] }
+    aligned.set(file, ofFile.set(key, known))
     return known
   }
-  /** The pages that are read with no file, those within the range of one last. `all` has the files left out too, as their pages are of no other. */
-  function sparesOf(files: OwnRange[], all: OwnRange[]): { kind: PageQuestion['kind'], pages: number[] }[] {
+  /** The pages that are read with no file, those within the range of one last. Those of a file left out are of no other. */
+  function sparesOf(files: OwnRange[]): { kind: PageQuestion['kind'], pages: number[] }[] {
     if (!whole.value) { return [] }
-    const own = files.map(takenBy)
+    const own = files.filter(({ isLeftOut }) => !isLeftOut).map(takenBy)
     const read = new Set(own.flatMap(({ own }) => own))
     return [
-      ...sparePages(all.map(({ range }) => range), whole.value.count).map(range => ({ kind: range.kind, pages: pagesIn(range) })),
+      ...sparePages(files.map(({ range }) => range), whole.value.count).map(range => ({ kind: range.kind, pages: pagesIn(range) })),
       ...own.flatMap(({ added, unsure }) => [{ kind: 'inside' as const, pages: added }, { kind: 'unsure' as const, pages: unsure }]),
     ].map(({ kind, pages }) => ({ kind, pages: pages.filter(page => !read.has(page)) }))
   }
 
   /** Looks at the pages of no file that have next to no text, to tell those that are empty. */
-  async function look(source: PdfSource, files: OwnRange[], all: OwnRange[]) {
+  async function look(source: PdfSource, files: OwnRange[]) {
     const own = whole.value!
     const { withText, boxes } = own
-    for (const number of sparesOf(files, all).flatMap(({ pages }) => pages)) {
+    const empty = new Set(blank.value)
+    for (const number of sparesOf(files).flatMap(({ pages }) => pages)) {
       if (withText.has(number) || looked.has(number)) { continue }
       const { view: [x0, y0, x1, y1], trim, rotate } = boxes[number - 1]!
       const [left, bottom, right, top] = trim && !rotate ? trim : [x0, y0, x1, y1]
@@ -105,17 +104,17 @@ export function useWholePdf() {
       const image = await source.render(number, Math.min(1, 300 / height))
       // Other files may have been chosen since.
       if (whole.value !== own) { return }
-      if (isBlankImage(image, box)) { blank.value = new Set([...blank.value, number]) }
+      if (isBlankImage(image, box)) { empty.add(number) }
       looked.add(number)
     }
+    blank.value = empty
   }
 
   /** The pages of each file, null where they are not known. */
   async function find(source: PdfSource, files: { file: File, pages: string[] }[]) {
     const { count, lines } = whole.value!
     const { ranges, places } = findRanges(files.map(({ file, pages }) => ({ pages, texts: texts.get(file)!.texts })), lines)
-    const own = files.map((one, i) => ({ ...one, range: ranges[i]! }))
-    await look(source, own, own)
+    await look(source, files.map((own, i) => ({ ...own, range: ranges[i]! })))
     return { ranges: withBlanks(ranges, count, blank.value), places }
   }
 
@@ -133,10 +132,10 @@ export function useWholePdf() {
     }
   }
 
-  function questionsOf(files: OwnRange[], all: OwnRange[]): PageQuestion[] {
+  function questionsOf(files: OwnRange[]): PageQuestion[] {
     if (!whole.value) { return [] }
     const { lines, withText } = whole.value
-    const spare = sparesOf(files, all).flatMap(({ kind: own, pages }) => {
+    const spare = sparesOf(files).flatMap(({ kind: own, pages }) => {
       // The pages of a file that is not among those chosen are told of as one, its pictures with its text.
       const kind = own !== 'inside' && own !== 'unsure' && pages.some(page => withText.has(page)) ? 'text' : own
       return pages.map(page => ({ page, kind }))
@@ -146,7 +145,7 @@ export function useWholePdf() {
       const pages = all.filter(page => !blank.value.has(page))
       return pages.length ? [{ key: `${kind}:${pages}`, kind, pages, blanks: all.length - pages.length }] : []
     })
-    const missing = files.flatMap(({ file, pages, range }): PageQuestion[] => {
+    const missing = files.filter(({ isLeftOut }) => !isLeftOut).flatMap(({ file, pages, range }): PageQuestion[] => {
       const gaps = range ? pageGaps(range, { pages }, lines) : []
       if (!gaps.length) { return [] }
       const own = gaps.flatMap(gap => gap.pages)

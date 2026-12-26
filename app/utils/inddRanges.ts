@@ -247,17 +247,18 @@ export function withBlanks(ranges: (PageRange | null)[], count: number, blank: R
   })
 }
 
-/** The pages of a range by their numbers, none where no two of them are in step, as a number of the text may stand alone. */
-function surePages(range: PageRange, pages: string[], printed: PageText[]): Step[] {
+/** The pages of a range by their numbers, from before the first to past the last. A number of the text may stand alone, so none are taken where no two are in step. */
+function stepsOf(range: PageRange, pages: string[], printed: PageText[]): Step[] {
   const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
   const line = numberLine(range, pages, numbers)
-  return new Set(line.map(({ page, at }) => page - at)).size < line.length ? line : []
+  const isInStep = new Set(line.map(({ page, at }) => page - at)).size < line.length
+  return [{ page: range.from - 1, at: -1 }, ...(isInStep ? line : []), { page: range.to + 1, at: pages.length }]
 }
 
 /** Where the PDF lacks pages of a file: `count` of those in `pages`. */
 export interface PageGap { pages: string[], count: number }
 export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, printed: PageText[]): PageGap[] {
-  const line = [{ page: range.from - 1, at: -1 }, ...surePages(range, pages, printed), { page: range.to + 1, at: pages.length }]
+  const line = stepsOf(range, pages, printed)
   return line.slice(1).flatMap(({ page, at }, i): PageGap[] => {
     const before = line[i]!
     const count = (at - before.at) - (page - before.page)
@@ -280,9 +281,15 @@ export interface AlignedPages {
 export interface SeenPages { pictured: ReadonlySet<number>, blank: ReadonlySet<number> }
 /** Lines the pages of a file up with those of its range, by their numbers and then their text. Null where too little is known. */
 export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[], { pictured, blank }: SeenPages = { pictured: new Set(), blank: new Set() }): AlignedPages | null {
-  const grams = indexOf([{ pages, texts }])
-  const letters = bodyLetters(printed)
-  const isOfFile = (page: number) => ownerOf(letters[page - 1]!, grams, 1) === 0
+  // Most files have each page in its place, so the text is only read once it is needed.
+  let text: { grams: ReturnType<typeof indexOf>, letters: string[] } | null = null
+  const known = new Map<number, boolean>()
+  function isOfFile(page: number): boolean {
+    text ??= { grams: indexOf([{ pages, texts }]), letters: bodyLetters(printed) }
+    const isOwn = known.get(page) ?? ownerOf(text.letters[page - 1]!, text.grams, 1) === 0
+    known.set(page, isOwn)
+    return isOwn
+  }
   const own: (number | null)[] = pages.map(() => null)
   const added: number[] = []
   const unsure: number[] = []
@@ -291,33 +298,34 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
 
   /** Gives the pages found between two known ones to the `count` pages of the file from `from` on. */
   function settle(found: number[], from: number, count: number) {
+    if (!count) {
+      added.push(...found)
+      return
+    }
     if (found.length === count) { return put(found, from) }
     if (!found.length) { return }
     if (found.length < count) {
       undecided += count
       return
     }
-    const isOwn = found.map(isOfFile)
-    const places = Array.from({ length: count }, (_, i) => from + i)
+    const mine = found.flatMap((page, i) => isOfFile(page) ? [i] : [])
+    const withPicture = [...pictured].filter(at => at >= from && at < from + count).length
     const empty = found.filter(page => blank.has(page))
     const drawn = found.filter(page => !blank.has(page))
-    const chosen = [
-      found.filter((_, i) => isOwn[i]),
-      places.every(at => pictured.has(at)) ? drawn : places.some(at => pictured.has(at)) ? [] : empty,
-    ].find(({ length }) => length === count)
+    const seen = withPicture === count ? drawn : withPicture ? [] : empty
+    const chosen = [mine.map(i => found[i]!), seen].find(({ length }) => length === count)
     if (chosen) {
       put(chosen, from)
       added.push(...found.filter(page => !chosen.includes(page)))
       return
     }
     // One of the file's that can only be at one place parts those before it from those after.
-    for (const [i, page] of found.entries()) {
-      if (!isOwn[i]) { continue }
-      const least = Math.max(isOwn.slice(0, i).filter(Boolean).length, count - (found.length - i))
-      const most = Math.min(i, count - 1 - isOwn.slice(i + 1).filter(Boolean).length)
+    for (const [nth, i] of mine.entries()) {
+      const least = Math.max(nth, count - (found.length - i))
+      const most = Math.min(i, count - mine.length + nth)
       if (least !== most) { continue }
       settle(found.slice(0, i), from, least)
-      own[from + least] = page
+      own[from + least] = found[i]!
       settle(found.slice(i + 1), from + least + 1, count - least - 1)
       return
     }
@@ -325,14 +333,11 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
     unsure.push(...found)
   }
 
-  let before: Step = { page: range.from - 1, at: -1 }
-  for (const step of [...surePages(range, pages, printed), { page: range.to + 1, at: pages.length }]) {
-    const found = pagesIn({ from: before.page + 1, to: step.page - 1 })
-    const count = step.at - before.at - 1
-    if (count) { settle(found, before.at + 1, count) }
-    else { added.push(...found) }
-    if (step.at < pages.length) { own[step.at] = step.page }
-    before = step
+  const steps = stepsOf(range, pages, printed)
+  for (const [i, { page, at }] of steps.slice(1).entries()) {
+    const before = steps[i]!
+    settle(pagesIn({ from: before.page + 1, to: page - 1 }), before.at + 1, at - before.at - 1)
+    if (at < pages.length) { own[at] = page }
   }
   const isTooFew = undecided > Math.max(UNSURE, pages.length * UNSURE_SHARE) || undecided * 2 >= pages.length
   return undecided && isTooFew ? null : { own, added, unsure }
