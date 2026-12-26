@@ -32,6 +32,9 @@ const MESSAGES: Record<string, string> = {
   'picture-between-text': 'Pictures between paragraphs in $1 places are not in the EPUB. Please check the pages, and add the pictures if needed',
   'picture-in-text': 'Small pictures within the text in $1 places may stand for a character or a sign. They are not in the EPUB. Please check',
   'underline-unsure': '$1 paragraphs have a rather thick underline. It is shown as a plain underline, not as a highlighter. Please check',
+  'contents-unmatched': '$1 numbered chapters of the printed table of contents have no title in the EPUB, as their names may have been missed. Please go back to the headings and check',
+  'contents-differs': '$1 chapter names differ between the printed table of contents and the text. The EPUB has them as in the text. Please check',
+  'chapter-tail': '$1 chapters end in a title or a number alone, which may belong to the next chapter. Please check',
   'imprint-unsure': 'No page is certain to be the imprint, so it is not a chapter of its own. Please check',
   'imprint-chapter': 'The imprint is a chapter of its own and is in the table of contents',
   'imprint-differs': 'The imprint differs between the INDD and the PDF. The EPUB follows the INDD. Please decide which to use',
@@ -155,6 +158,6 @@ export function inEnglish(item: ReportItem): ReportItem {
   return {
     ...item,
     message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!) : item.message,
-    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(lineInEnglish).join('\n') }),
+    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(lineInEnglish).map(line => item.code === 'contents-differs' ? line.replace('」，正文是「', '」, in the text「') : line).join('\n') }),
   }
 }

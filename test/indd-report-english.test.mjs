@@ -26,6 +26,12 @@ test('inEnglish says the pages of a detail in English and leaves the words of th
   assert.equal(said('書中的話：PDF 第 3 頁'), '書中的話：PDF 第 3 頁')
 })
 
+test('inEnglish says both names of a chapter that differ', () => {
+  const { message, detail } = inEnglish(item('contents-differs', '印刷目次有 1 個章名和正文不同', 'PDF 第 4 頁「二 沉睡的鐘聲」，正文是「二 睡的鐘聲」'))
+  assert.match(message, /^1 chapter names differ/)
+  assert.equal(detail, 'PDF page 4「二 沉睡的鐘聲」, in the text「二 睡的鐘聲」')
+})
+
 test('inEnglish tells when two versions could not be matched', () => {
   const said = rest => inEnglish(item('versions-differ', `INDD 有 387 頁，PDF 有 400 頁。${rest}`)).message
   assert.match(said('未能重新對位，圖片和獨立文字的位置可能不準'), /387 pages, the PDF has 400.*wrong places/)

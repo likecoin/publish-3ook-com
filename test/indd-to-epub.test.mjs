@@ -276,6 +276,9 @@ test('suggestSplitLevels takes the level of the chapters, and what stands over t
   assert.deepEqual(splitLevels('/1 - /2 - /2 - /1 - /2 -'), [1, 2])
   assert.deepEqual(splitLevels('/1 - 2 - 2 - /1 - 2 -'), [1])
   assert.deepEqual(splitLevels('/1 - /1 - /1 -'), [1])
+  // Chapters that begin with a small title at once are whole, unless each of those has a page too.
+  assert.deepEqual(splitLevels('/1 /2 3 - 3 - /2 3 - 3 - /1 /2 3 - 3 -'), [1, 2])
+  assert.deepEqual(splitLevels('/1 /2 /3 - /3 - /1 /2 /3 - /3 -'), [1, 2, 3])
   assert.deepEqual(splitLevels('-'), [1])
 })
 

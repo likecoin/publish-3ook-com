@@ -260,18 +260,22 @@ export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'c
   }
   const top = Math.min(...titles.map(({ level }) => level)) as SplitLevel
   const levels = [top]
+  let areChapters = false
   for (const level of SPLIT_LEVELS.filter(one => one > top)) {
     const own = titles.filter(one => one.level === level)
     if (!own.length) { break }
     const parents = titles.flatMap((one, i) => {
       if (one.level >= level) { return [] }
       const end = titles.findIndex((other, j) => j > i && other.level <= one.level)
-      const children = titles.slice(i + 1, end < 0 ? undefined : end).filter(other => other.level === level).length
-      return children ? [{ children, length: lengths.get(one.index) ?? 0 }] : []
+      const child = titles.slice(i + 1, end < 0 ? undefined : end).find(other => other.level === level)
+      return child ? [{ length: lengths.get(one.index) ?? 0, isApart: opensPage.has(child.index) }] : []
     })
     const isDivided = median(parents.map(({ length }) => length)) <= DIVIDER_CHARS && own.length >= parents.length * DIVIDER_CHILDREN
+      // Chapters that each open a page may have a small title right under theirs, which parts nothing.
+      && (!areChapters || parents.filter(({ isApart }) => isApart).length * 2 >= parents.length)
     const isOnNewPage = own.filter(({ index }) => opensPage.has(index)).length >= own.length * NEW_PAGE_SHARE
     if (!isDivided && !isOnNewPage) { break }
+    areChapters = isOnNewPage
     levels.push(level)
   }
   return levels
