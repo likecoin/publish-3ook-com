@@ -663,6 +663,7 @@
   "indd_to_epub.files_spare_inside": "PDF pages {pages} are within the pages of one INDD, which does not have them. They may be plates put in, or the PDF may be of another version. What is on them will not be in the ebook.",
   "indd_to_epub.files_spare_outside": "PDF pages {pages} belong to no INDD, and seem to be a cover, advertisements or pictures. What is on them will not be in the ebook.",
   "indd_to_epub.files_spare_text": "PDF pages {pages} belong to no INDD but have text, so a file may be missing. What is on them will not be in the ebook.",
+  "indd_to_epub.files_spare_unsure": "PDF pages {pages} are within the pages of one INDD. Some of them are its own, but which is not certain. No text is checked and no picture is taken there, so please add any picture you need.",
   "indd_to_epub.files_spare_yes": "I have checked, and these pages are not needed",
   "indd_to_epub.files_title": "Check the order and the pairs",
   "indd_to_epub.files_twice": "There is already a file named “{names}”, so it was not added. If it is another file, please rename it first.",

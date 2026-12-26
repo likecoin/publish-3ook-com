@@ -172,16 +172,45 @@ test('the width of the book is that of most pages, not of a cover or a spine', (
 test('each page of a file is lined up with its own in the PDF, over plates put in and pages missing', () => {
   const range = { from: 1, to: 10 }
   const plates = [page('圖一'), page('圖二')]
-  assert.deepEqual(alignPages({ from: 1, to: 8 }, FILES[0], A.printed), { own: [1, 2, 3, 4, 5, 6, 7, 8], added: [] })
-  assert.deepEqual(alignPages(range, FILES[0], [...A.printed.slice(0, 4), ...plates, ...A.printed.slice(4)]), { own: [1, 2, 3, 4, 7, 8, 9, 10], added: [5, 6] })
+  assert.deepEqual(alignPages({ from: 1, to: 8 }, FILES[0], A.printed), { own: [1, 2, 3, 4, 5, 6, 7, 8], added: [], unsure: [] })
+  assert.deepEqual(alignPages(range, FILES[0], [...A.printed.slice(0, 4), ...plates, ...A.printed.slice(4)]), { own: [1, 2, 3, 4, 7, 8, 9, 10], added: [5, 6], unsure: [] })
   assert.deepEqual(alignPages({ from: 1, to: 7 }, FILES[0], without(A.printed, 3)).own.filter(one => one === null).length, 1)
 })
 
 test('of pages that have no number, those with the text of the file are told from plates, and others are not guessed', () => {
   const bare = A.printed.map((lines, i) => i === 4 ? lines.filter(({ isEdge }) => !isEdge) : lines)
-  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], [...bare.slice(0, 4), page('圖一'), ...bare.slice(4)]), { own: [1, 2, 3, 4, 6, 7, 8, 9], added: [5] })
+  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], [...bare.slice(0, 4), page('圖一'), ...bare.slice(4)]), { own: [1, 2, 3, 4, 6, 7, 8, 9], added: [5], unsure: [] })
   const drawn = A.printed.map((lines, i) => i === 4 ? page('圖') : lines)
-  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], [...drawn.slice(0, 4), page('圖一'), ...drawn.slice(4)]), { own: [1, 2, 3, 4, null, 7, 8, 9], added: [5, 6] })
+  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], [...drawn.slice(0, 4), page('圖一'), ...drawn.slice(4)]), { own: [1, 2, 3, 4, null, 7, 8, 9], added: [], unsure: [5, 6] })
   const unnumbered = A.printed.map(lines => lines.filter(({ isEdge }) => !isEdge))
   assert.equal(alignPages({ from: 1, to: 7 }, FILES[0], unnumbered.slice(1)), null)
+})
+
+test('what was seen of the pages tells a picture from an empty page, and a page with text is kept beside those not told apart', () => {
+  const bare = lines => lines.filter(({ isEdge }) => !isEdge)
+  // The file's pages 5 and 6 have no number, the second only a picture; one page is put in between.
+  const printed = [...A.printed.slice(0, 4), bare(A.printed[4]), BLANK, page('圖'), ...A.printed.slice(6)]
+  const range = { from: 1, to: 9 }
+  const own = [1, 2, 3, 4, 5, 7, 8, 9]
+  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set([5]), blank: new Set([6]) }), { own, added: [6], unsure: [] })
+  assert.deepEqual(alignPages(range, FILES[0], printed), { own: own.with(5, null), added: [], unsure: [6, 7] })
+  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set(), blank: new Set([6]) }), { own: own.with(5, 6), added: [7], unsure: [] })
+})
+
+test('a short file is not read with empty pages, nor by one number that stands alone', () => {
+  const short = fileOf(9, 1, 5)
+  const bare = short.printed.map(lines => lines.filter(({ isEdge }) => !isEdge))
+  assert.equal(alignPages({ from: 1, to: 4 }, short.file, without(bare, 2)), null)
+  const contents = bare.map((lines, i) => i === 2 ? [...lines, { text: '第一章 5', isEdge: true }] : lines)
+  assert.deepEqual(alignPages({ from: 1, to: 5 }, short.file, contents), { own: [1, 2, 3, 4, 5], added: [], unsure: [] })
+  assert.deepEqual(pageGaps({ from: 1, to: 5 }, short.file, contents), [])
+})
+
+test('a plate with the running head of the book is not taken for a page of the file', () => {
+  const head = { text: '這是全書每頁都有的書眉', isEdge: true }
+  const file = { pages: A.file.pages, texts: [...A.file.texts, head.text] }
+  const printed = A.printed.map((lines, i) => i === 4 ? [page('')[0], head] : [...lines, head])
+  const plate = [{ text: words(77, 35), isEdge: false }, head]
+  const { unsure } = alignPages({ from: 1, to: 9 }, file, [...printed.slice(0, 5), plate, ...printed.slice(5)])
+  assert.deepEqual(unsure, [5, 6])
 })

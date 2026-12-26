@@ -8,6 +8,8 @@ export interface LeftOut {
   /** Pages of a PDF of the whole book that go with no file, and those of them that have text. */
   pages: number[]
   textPages: number[]
+  /** Pages of it some of which are a file's, with nothing to tell which. */
+  unsurePages: number[]
   hasCover: boolean
 }
 
@@ -25,7 +27,7 @@ export function pageList(pages: number[], separator = '、'): string {
 const isOne = (count: string) => count === '1'
 
 /** Tells what of the files uploaded is not in the book. Names stand in the text, so `leftOutInEnglish` says it all anew. */
-export function leftOutItems({ files, pages, textPages, hasCover }: LeftOut): ReportItem[] {
+export function leftOutItems({ files, pages, textPages, unsurePages, hasCover }: LeftOut): ReportItem[] {
   const covers = files.filter(({ isCover }) => isCover)
   const others = files.filter(({ isCover }) => !isCover)
   return [
@@ -46,6 +48,14 @@ export function leftOutItems({ files, pages, textPages, hasCover }: LeftOut): Re
           detail: `全書 PDF 的第 ${pageList(pages)} 頁`,
         }]
       : []),
+    ...(unsurePages.length
+      ? [{
+          level: 'yellow' as const,
+          code: 'pdf-pages-unsure',
+          message: `全書 PDF 有 ${unsurePages.length} 頁未能跟 INDD 的頁對上，沒有用來核對文字和擷取圖片。請核對這些頁的圖片是否需要補上`,
+          detail: `全書 PDF 的第 ${pageList(unsurePages)} 頁`,
+        }]
+      : []),
     ...covers.map(({ name }) => ({
       level: 'green' as const,
       code: 'cover-file-left-out',
@@ -53,6 +63,8 @@ export function leftOutItems({ files, pages, textPages, hasCover }: LeftOut): Re
     })),
   ]
 }
+
+const wholePagesInEnglish = (detail?: string) => detail?.replace(/^全書 PDF 的第 ([\d–、]+) 頁$/, (_, pages: string) => `${/\D/.test(pages) ? 'Pages' : 'Page'} ${pages.replaceAll('、', ', ')} of the whole PDF`)
 
 const ENGLISH: Record<string, (item: ReportItem) => Partial<ReportItem> | null> = {
   'files-left-out': ({ message, detail }) => {
@@ -74,8 +86,17 @@ const ENGLISH: Record<string, (item: ReportItem) => Partial<ReportItem> | null> 
     const own = isOne(count!) ? '1 page of the PDF belongs to no InDesign file, so its content is not in the ebook' : `${count} pages of the PDF belong to no InDesign file, so their content is not in the ebook`
     return {
       message: textPages ? `${own}. ${/\D/.test(textPages) ? `Pages ${textPages} have` : `Page ${textPages} has`} text, so an InDesign file may be missing` : own,
-      detail: detail?.replace(/^全書 PDF 的第 ([\d–、]+) 頁$/, (_, pages: string) => `${/\D/.test(pages) ? 'Pages' : 'Page'} ${pages.replaceAll('、', ', ')} of the whole PDF`),
+      detail: wholePagesInEnglish(detail),
     }
+  },
+  'pdf-pages-unsure': ({ message, detail }) => {
+    const count = /有 (\d+) 頁/.exec(message)?.[1]
+    return count
+      ? {
+          message: `${count} ${isOne(count) ? 'page' : 'pages'} of the PDF could not be matched with a page of an InDesign file, so no text was checked and no picture was taken there. Please check whether a picture has to be added`,
+          detail: wholePagesInEnglish(detail),
+        }
+      : null
   },
   'cover-file-left-out': ({ message }) => {
     const [, name, cover] = /^(.*) 似是封面，沒有放入正文(；.*)?$/.exec(message) ?? []

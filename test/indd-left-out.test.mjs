@@ -5,7 +5,7 @@ import { leftOutItems, pageList } from '../app/utils/inddLeftOut.ts'
 import { nameItemPages } from '../app/utils/inddFiles.ts'
 import { inEnglish } from '../app/utils/inddReportEnglish.ts'
 
-const NONE = { files: [], pages: [], textPages: [], hasCover: true }
+const NONE = { files: [], pages: [], unsurePages: [], textPages: [], hasCover: true }
 const file = (name, more) => ({ name, pages: 44, isCover: false, isNotFound: false, ...more })
 
 test('pages in a row are told as one', () => {
@@ -48,4 +48,11 @@ test('a cover is told of by its name, and the image only where there is one', ()
   const [without] = leftOutItems({ ...NONE, files, hasCover: false })
   assert.equal(without.message, '00 Cover.indd 似是封面，沒有放入正文')
   assert.equal(inEnglish(without).message, '00 Cover.indd looks like the cover, so it is not in the text')
+})
+
+test('pages of the PDF that could not be matched are told of on their own', () => {
+  const [item, ...others] = leftOutItems({ ...NONE, unsurePages: [5, 6] })
+  assert.deepEqual([item.level, item.code, item.detail, others.length], ['yellow', 'pdf-pages-unsure', '全書 PDF 的第 5–6 頁', 0])
+  assert.match(inEnglish(item).message, /^2 pages of the PDF could not/)
+  assert.equal(inEnglish(item).detail, 'Pages 5–6 of the whole PDF')
 })

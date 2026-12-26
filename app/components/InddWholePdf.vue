@@ -71,7 +71,7 @@
       />
       <UCheckbox
         :model-value="answered.has(question.key)"
-        :label="$t(question.kind === 'missing' ? 'indd_to_epub.files_missing_yes' : 'indd_to_epub.files_spare_yes')"
+        :label="$t(question.kind === 'missing' || question.kind === 'unsure' ? 'indd_to_epub.files_missing_yes' : 'indd_to_epub.files_spare_yes')"
         :disabled="disabled"
         :data-sentry-element="`answer-${question.kind}`"
         @update:model-value="answer(question.key, $event === true)"

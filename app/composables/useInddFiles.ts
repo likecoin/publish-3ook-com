@@ -223,10 +223,13 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   const pagesTaken = (row: Parameters<typeof rangeOf>[0]) => row.pageRange ? inWhole.takenBy(rangeOf(row)).own : null
   /** What of the files is not in the book, for its report. */
   const leftOut = computed((): Omit<LeftOut, 'hasCover'> => {
-    const pages = isWhole.value ? inWhole.sparesOf(allRanges.value).flatMap(({ pages }) => pages).sort((a, b) => a - b) : []
+    const spares = isWhole.value ? inWhole.sparesOf(taken.value.map(rangeOf), allRanges.value) : []
+    const pagesOf = (isUnsure: boolean) => spares.filter(({ kind }) => (kind === 'unsure') === isUnsure).flatMap(({ pages }) => pages).sort((a, b) => a - b)
+    const pages = pagesOf(false)
     return {
       files: rows.value.filter(({ isLeftOut }) => isLeftOut).map(({ name, pages, isCover, range }) => ({ name, pages: pages.length, isCover, isNotFound: range === null })),
       pages,
+      unsurePages: pagesOf(true),
       textPages: pages.filter(page => inWhole.whole.value!.withText.has(page)),
     }
   })
@@ -260,7 +263,8 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     if (!before?.pdf || range.from < 1 || range.to > count || range.from > range.to) { return }
     await compare(before.indd, before.pdf, range)
     const changed = entries!.map((entry, i) => i === at ? { ...entry, range } : entry)
-    await inWhole.look(sourceOf(await pdf(before.pdf)), changed.map(entry => ({ file: entry.indd, pages: knownPair(entry.indd, null)!.pages, range: entry.range ?? null })))
+    const own = changed.map(({ indd: file, range, isLeftOut }) => ({ file, pages: knownPair(file, null)!.pages, range: range ?? null, isLeftOut }))
+    await inWhole.look(sourceOf(await pdf(before.pdf)), own.filter(({ isLeftOut }) => !isLeftOut), own)
     // One that had no pages takes its place among the others.
     if (plan.value === entries) { plan.value = before.range || !isAsInPdf ? changed : inOrderOf('pdf', changed) }
   }

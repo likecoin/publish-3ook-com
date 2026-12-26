@@ -663,6 +663,7 @@
   "indd_to_epub.files_spare_inside": "PDF 第 {pages} 頁夾在一份 INDD 的頁數之內，但 INDD 沒有這些頁，可能是加插的彩頁，或 PDF 是另一個版本。這些頁的內容不會放入電子書。",
   "indd_to_epub.files_spare_outside": "PDF 第 {pages} 頁不屬於任何一份 INDD，似是封面、廣告或圖頁。這些頁的內容不會放入電子書。",
   "indd_to_epub.files_spare_text": "PDF 第 {pages} 頁不屬於任何一份 INDD，當中有正文，可能欠了一份。這些頁的內容不會放入電子書。",
+  "indd_to_epub.files_spare_unsure": "PDF 第 {pages} 頁夾在一份 INDD 的頁數之內，當中有些頁屬於這份 INDD，但未能確定是哪些。這些頁不會用來核對文字和擷取圖片，如有需要的圖片，請自行補上。",
   "indd_to_epub.files_spare_yes": "我已核對，不需要這些頁",
   "indd_to_epub.files_title": "核對檔案次序和配對",
   "indd_to_epub.files_twice": "已有同名檔案「{names}」，沒有再加入。如果是另一份檔案，請先改名。",

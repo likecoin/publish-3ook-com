@@ -247,11 +247,17 @@ export function withBlanks(ranges: (PageRange | null)[], count: number, blank: R
   })
 }
 
+/** The pages of a range by their numbers, none where no two of them are in step, as a number of the text may stand alone. */
+function surePages(range: PageRange, pages: string[], printed: PageText[]): Step[] {
+  const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
+  const line = numberLine(range, pages, numbers)
+  return new Set(line.map(({ page, at }) => page - at)).size < line.length ? line : []
+}
+
 /** Where the PDF lacks pages of a file: `count` of those in `pages`. */
 export interface PageGap { pages: string[], count: number }
 export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, printed: PageText[]): PageGap[] {
-  const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
-  const line = [{ page: range.from - 1, at: -1 }, ...numberLine(range, pages, numbers), { page: range.to + 1, at: pages.length }]
+  const line = [{ page: range.from - 1, at: -1 }, ...surePages(range, pages, printed), { page: range.to + 1, at: pages.length }]
   return line.slice(1).flatMap(({ page, at }, i): PageGap[] => {
     const before = line[i]!
     const count = (at - before.at) - (page - before.page)
@@ -259,41 +265,77 @@ export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, p
   })
 }
 
-/** With more of its pages than this that cannot be told apart, a file is left for the converter to line up. */
+/** With more of its pages than this that cannot be told apart, or half of them, a file is left for the converter to line up. */
 const UNSURE = 4
 const UNSURE_SHARE = 0.1
-/**
- * The page of the PDF for each page of a file, null for one that the PDF lacks or that cannot be told, by the numbers printed.
- * `added` are the pages put in between that the file has none for. Null where too little is known.
- */
-export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[]): { own: (number | null)[], added: number[] } | null {
-  const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
-  const line = [...numberLine(range, pages, numbers), { page: range.to + 1, at: pages.length }]
+export interface AlignedPages {
+  /** For each page of the file, its page of the PDF, null for one that the PDF lacks or that cannot be told. */
+  own: (number | null)[]
+  /** Pages of the PDF put in between, which the file has none for. */
+  added: number[]
+  /** Pages of the PDF some of which are the file's, with nothing to tell which. */
+  unsure: number[]
+}
+/** What was seen of the pages: those of the file with pictures, counted from 0, and the empty ones of the PDF. */
+export interface SeenPages { pictured: ReadonlySet<number>, blank: ReadonlySet<number> }
+/** Lines the pages of a file up with those of its range, by their numbers and then their text. Null where too little is known. */
+export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[], { pictured, blank }: SeenPages = { pictured: new Set(), blank: new Set() }): AlignedPages | null {
   const grams = indexOf([{ pages, texts }])
-  const isOfFile = (page: number) => {
-    const letters = lettersOf(printed[page - 1]!.map(({ text }) => text).join(''))
-    return letters.length >= FEW && ownerOf(letters, grams, 1) === 0
-  }
-  const own: (number | null)[] = []
+  const letters = bodyLetters(printed)
+  const isOfFile = (page: number) => ownerOf(letters[page - 1]!, grams, 1) === 0
+  const own: (number | null)[] = pages.map(() => null)
   const added: number[] = []
-  let [before, unsure] = [range.from - 1, 0]
-  for (const { page, at } of line) {
-    const between = pagesIn({ from: before + 1, to: page - 1 })
-    const count = at - own.length
-    const found = between.length > count ? between.filter(isOfFile) : between
-    if (found.length === count) {
-      own.push(...found)
-      added.push(...between.filter(one => !found.includes(one)))
+  const unsure: number[] = []
+  let undecided = 0
+  const put = (found: number[], from: number) => found.forEach((page, i) => { own[from + i] = page })
+
+  /** Gives the pages found between two known ones to the `count` pages of the file from `from` on. */
+  function settle(found: number[], from: number, count: number) {
+    if (found.length === count) { return put(found, from) }
+    if (!found.length) { return }
+    if (found.length < count) {
+      undecided += count
+      return
     }
-    else {
-      own.push(...Array.from({ length: count }, () => null))
-      if (between.length > count) { added.push(...between) }
-      if (between.length) { unsure += count }
+    const isOwn = found.map(isOfFile)
+    const places = Array.from({ length: count }, (_, i) => from + i)
+    const empty = found.filter(page => blank.has(page))
+    const drawn = found.filter(page => !blank.has(page))
+    const chosen = [
+      found.filter((_, i) => isOwn[i]),
+      places.every(at => pictured.has(at)) ? drawn : places.some(at => pictured.has(at)) ? [] : empty,
+    ].find(({ length }) => length === count)
+    if (chosen) {
+      put(chosen, from)
+      added.push(...found.filter(page => !chosen.includes(page)))
+      return
     }
-    if (page <= range.to) { own.push(page) }
-    before = page
+    // One of the file's that can only be at one place parts those before it from those after.
+    for (const [i, page] of found.entries()) {
+      if (!isOwn[i]) { continue }
+      const least = Math.max(isOwn.slice(0, i).filter(Boolean).length, count - (found.length - i))
+      const most = Math.min(i, count - 1 - isOwn.slice(i + 1).filter(Boolean).length)
+      if (least !== most) { continue }
+      settle(found.slice(0, i), from, least)
+      own[from + least] = page
+      settle(found.slice(i + 1), from + least + 1, count - least - 1)
+      return
+    }
+    undecided += count
+    unsure.push(...found)
   }
-  return unsure > Math.max(UNSURE, pages.length * UNSURE_SHARE) ? null : { own, added }
+
+  let before: Step = { page: range.from - 1, at: -1 }
+  for (const step of [...surePages(range, pages, printed), { page: range.to + 1, at: pages.length }]) {
+    const found = pagesIn({ from: before.page + 1, to: step.page - 1 })
+    const count = step.at - before.at - 1
+    if (count) { settle(found, before.at + 1, count) }
+    else { added.push(...found) }
+    if (step.at < pages.length) { own[step.at] = step.page }
+    before = step
+  }
+  const isTooFew = undecided > Math.max(UNSURE, pages.length * UNSURE_SHARE) || undecided * 2 >= pages.length
+  return undecided && isTooFew ? null : { own, added, unsure }
 }
 
 /** The files whose pages are also given to another. */
