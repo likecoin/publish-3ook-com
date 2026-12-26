@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { inEnglish } from '../app/utils/inddReportEnglish.ts'
+
+const item = (code, message, detail) => ({ level: 'yellow', code, message, ...(detail && { detail }) })
+
+test('inEnglish says the message in English, with its numbers', () => {
+  assert.equal(inEnglish(item('left-out-contents', '沒有放入 EPUB：印刷目次，共 31 段 420 字')).message, 'Left out of the EPUB: the printed table of contents, 31 paragraphs, 420 characters')
+  assert.equal(inEnglish(item('contents-dropped', '已刪去印刷目次，EPUB 有自己的目錄')).message, 'The printed table of contents is removed with any pictures in it, as the EPUB has its own')
+})
+
+test('inEnglish keeps a message that it does not know or that lacks a number', () => {
+  assert.equal(inEnglish(item('something-new', '新的提示')).message, '新的提示')
+  assert.equal(inEnglish(item('picture-order', '版面推斷')).message, '版面推斷')
+})
+
+test('inEnglish says the pages of a detail in English and leaves the words of the book', () => {
+  const { detail } = inEnglish(item('format-not-kept', '', '段落底色：PDF 第 3、12 頁\n字體「淚體」（EPUB 用一般字體）：PDF 第 2 頁'))
+  assert.equal(detail, 'Shaded paragraphs: PDF page 3, 12\nFont “淚體” (an ordinary font in the EPUB): PDF page 2')
+  const said = line => inEnglish(item('x', '', line)).detail
+  assert.equal(said('PDF 第 8 頁「他買了 3 張票：去了 2、3 處」'), 'PDF page 8「他買了 3 張票：去了 2、3 處」')
+  assert.equal(said('PDF 第 5 頁的目次：第一章：山谷'), 'PDF page 5: 第一章：山谷')
+  assert.equal(said('PDF 第 5、6 頁：整頁圖（a.jpg）'), 'PDF page 5, 6: a full-page picture（a.jpg）')
+  assert.equal(said('PDF 第 7 頁：3 張'), 'PDF page 7: 3 pictures')
+  assert.equal(said('書中的話：PDF 第 3 頁'), '書中的話：PDF 第 3 頁')
+})
+
+test('inEnglish says both names of a chapter that differ', () => {
+  const { message, detail } = inEnglish(item('contents-differs', '印刷目次有 1 個章名和正文不同', 'PDF 第 4 頁「二 沉睡的鐘聲」，正文是「二 睡的鐘聲」'))
+  assert.match(message, /^1 chapter names differ/)
+  assert.equal(detail, 'PDF page 4「二 沉睡的鐘聲」, in the text「二 睡的鐘聲」')
+})
+
+test('inEnglish tells when two versions could not be matched', () => {
+  const said = rest => inEnglish(item('versions-differ', `INDD 有 387 頁，PDF 有 400 頁。${rest}`)).message
+  assert.match(said('未能重新對位，圖片和獨立文字的位置可能不準'), /387 pages and the PDF has 400.*wrong places/)
+  assert.match(said('已按各章的文字重新對位'), /matched again by the text/)
+})
+
+test('inEnglish says what is told of a book in several files', () => {
+  const { message, detail } = inEnglish(item('file-end-open', '有 2 份檔案的最後一段沒有句末標點', 'PDF 第 12 頁「晨霧漸散」'))
+  assert.match(message, /^The last paragraphs of 2 files/)
+  assert.equal(detail, 'PDF page 12「晨霧漸散」')
+  assert.match(inEnglish(item('file-pair-differs', '有 1 份 INDD 和所配的 PDF 文字大部分不同')).message, /of 1 INDD files differs/)
+})
