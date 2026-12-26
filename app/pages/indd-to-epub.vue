@@ -52,6 +52,11 @@
           <span v-text="progress" />
         </p>
 
+        <InddFailure
+          v-if="failure"
+          :failure="failure"
+        />
+
         <!-- ① 上載 -->
         <template v-if="step === 1">
           <div class="grid sm:grid-cols-3 gap-4">
@@ -71,6 +76,7 @@
                 :layout="field.key === 'cover' ? 'grid' : 'list'"
                 :label="$t(field.drop)"
                 :description="$t(field.hint)"
+                :file-delete="REMOVE_BUTTON"
                 class="w-full min-h-40"
                 @update:model-value="selectFile(field.key, $event)"
               />
@@ -374,7 +380,8 @@
 </template>
 
 <script setup lang="ts">
-import { InddFileError } from '~/composables/useInddToEpub'
+import { InddPdfError } from '~/composables/useInddToEpub'
+import type { InddFailure as Failure } from '~/composables/useInddFailure'
 import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
 import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from '~/utils/indd-convert'
 import { inEnglish } from '~/utils/inddReportEnglish'
@@ -390,7 +397,7 @@ const { showErrorToast } = useToastComposable()
 
 const {
   step, indd, pdf, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
-  runRead, runBuild, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
+  runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
 useSeoMeta({
@@ -399,6 +406,8 @@ useSeoMeta({
 })
 
 const REQUIREMENT_KEYS = ['requirement_book', 'requirement_pdf', 'requirement_pictures', 'requirement_tables', 'requirement_direction', 'requirement_browser'] as const
+// Sentry then notes a click by this name, and not by the label, which holds the file's name.
+const REMOVE_BUTTON = { 'data-sentry-element': 'remove-file' } as object
 const LANGUAGE_ITEMS = [
   { label: '繁體中文', value: 'zh-TW' },
   { label: '简体中文', value: 'zh-CN' },
@@ -459,19 +468,23 @@ const canGoNext = computed(() => {
   }
 })
 
+const failure = shallowRef<Failure | null>(null)
+watch([indd, pdf], () => { failure.value = null })
+
 function showFailure(error: unknown) {
-  if (error instanceof InddFileError) {
-    errors[error.file] = $t(error.file === 'indd' ? `indd_to_idml.error_${error.reason}` : `indd_to_epub.pdf_${error.reason}`)
+  if (error instanceof InddPdfError) {
+    errors.pdf = $t(`indd_to_epub.pdf_${error.reason}`)
     return
   }
-  showErrorToast($t(step.value === 1 ? 'indd_to_epub.read_failed' : 'docx_to_epub.build_failed'), { description: (error as Error)?.message })
+  failure.value = reportFailure(error)
 }
 
 async function goNext() {
+  failure.value = null
   try {
     if (step.value === 1 && !book.value) {
       // What the last try said of the same files no longer holds.
-      Object.assign(errors, { indd: '', pdf: '' })
+      errors.pdf = ''
       await runRead()
     }
     if (step.value === 2 && !result.value) { await runBuild() }
@@ -497,6 +510,7 @@ async function judgePictures() {
 }
 
 async function applyChoices() {
+  failure.value = null
   try { await runBuild() }
   catch (error) { showFailure(error) }
 }
