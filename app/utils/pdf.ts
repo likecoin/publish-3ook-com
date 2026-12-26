@@ -164,9 +164,9 @@ function emptyPage(like: PDFPageProxy): PDFPageProxy {
 export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, number[]>[], taken?: ((number | null)[] | null)[]): PdfSource {
   const pages = documents.flatMap((document, at) => {
     const numbers = taken?.[at] ?? Array.from({ length: document.numPages }, (_, i) => i + 1)
-    // An empty page is as large as another of the book.
-    const usual = numbers.find(number => number !== null) ?? 1
-    return numbers.map(number => ({ document, number: number ?? usual, isEmpty: number === null, trims: trims?.[at] }))
+    // An empty page is as large as the one before it, or the next, as the first may be wider than the rest.
+    const like = (i: number) => numbers.slice(0, i).findLast(number => number !== null) ?? numbers.find(number => number !== null) ?? 1
+    return numbers.map((number, i) => ({ document, number: number ?? like(i), isEmpty: number === null, trims: trims?.[at] }))
   })
   const open = async (number: number) => {
     const page = pages[number - 1]!

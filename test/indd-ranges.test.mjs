@@ -150,7 +150,7 @@ test('the text of an IDML, story by story', async () => {
   zip.file('Spreads/1.xml', `<Spread ItemTransform="1 0 0 1 0 0">${page(0)}${frame(100, '')}</Spread>`)
   zip.file('Spreads/2.xml', `<Spread ItemTransform="1 0 0 1 0 900">${page(-400)}${page(0)}<Group ItemTransform="1 0 0 1 300 0">${frame(-200, '<Image Name="a" />')}</Group></Spread>`)
   zip.file('Resources/Preferences.xml', '<DocumentPreference PageHeight="600" PageWidth="425.2"/>')
-  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, count: 3, pictured: new Set([2]) })
+  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, count: 3, pictured: new Set([2]), filled: new Set([0, 2]) })
 })
 
 test('a page of one colour is empty, whatever the printer has beside it', () => {
@@ -192,9 +192,11 @@ test('what was seen of the pages tells a picture from an empty page, and a page 
   const printed = [...A.printed.slice(0, 4), bare(A.printed[4]), BLANK, page('圖'), ...A.printed.slice(6)]
   const range = { from: 1, to: 9 }
   const own = [1, 2, 3, 4, 5, 7, 8, 9]
-  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set([5]), blank: new Set([6]) }), { own, added: [6], unsure: [] })
+  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set([5]), filled: new Set([5]), blank: new Set([6]) }), { own, added: [6], unsure: [] })
   assert.deepEqual(alignPages(range, FILES[0], printed), { own: own.with(5, null), added: [], unsure: [6, 7] })
-  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set(), blank: new Set([6]) }), { own: own.with(5, 6), added: [7], unsure: [] })
+  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set(), filled: new Set(), blank: new Set([6]) }), { own: own.with(5, 6), added: [7], unsure: [] })
+  // With a few words or a table on it, the file's page is not the empty one.
+  assert.deepEqual(alignPages(range, FILES[0], printed, { pictured: new Set(), filled: new Set([5]), blank: new Set([6]) }), { own: own.with(5, null), added: [], unsure: [6, 7] })
 })
 
 test('a short file is not read with empty pages, nor by one number that stands alone', () => {
@@ -213,4 +215,14 @@ test('a plate with the running head of the book is not taken for a page of the f
   const plate = [{ text: words(77, 35), isEdge: false }, head]
   const { unsure } = alignPages({ from: 1, to: 9 }, file, [...printed.slice(0, 5), plate, ...printed.slice(5)])
   assert.deepEqual(unsure, [5, 6])
+})
+
+test('a plate that bears the number of the next page does not take its place', () => {
+  const printed = [...A.printed.slice(0, 4), page('圖', '5'), ...A.printed.slice(4)]
+  assert.deepEqual(alignPages({ from: 1, to: 9 }, FILES[0], printed), { own: [1, 2, 3, 4, 6, 7, 8, 9], added: [5], unsure: [] })
+})
+
+test('pages beside one that the PDF lacks are told of, as they are not read', () => {
+  const bare = A.printed.map((lines, i) => i > 1 && i < 5 ? lines.filter(({ isEdge }) => !isEdge) : lines)
+  assert.deepEqual(alignPages({ from: 1, to: 7 }, FILES[0], without(bare, 3)), { own: [1, 2, null, null, null, 5, 6, 7], added: [], unsure: [3, 4] })
 })

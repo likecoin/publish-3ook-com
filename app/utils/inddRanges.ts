@@ -7,8 +7,8 @@ export interface FileText {
   /** Its text, one string for each story. */
   texts: string[]
 }
-/** The text of an IDML, how many pages it has and how wide, in points, and which of them, counted from 0, have pictures placed on them. The numbers of its pages come from `comparePair`. */
-export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, count: number, pictured: Set<number> }> {
+/** The text of an IDML, how many pages it has and how wide, in points, and which of them, counted from 0, have pictures placed on them, or anything at all. The numbers of its pages come from `comparePair`. */
+export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, count: number, pictured: Set<number>, filled: Set<number> }> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(idml)
   const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
@@ -19,25 +19,32 @@ export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pag
   const spreads = await Promise.all(Array.from(designmap.matchAll(/<idPkg:Spread src="([^"]+)"/g), ([, src]) => zip.file(src!)?.async('string') ?? ''))
   let before = 0
   const pictured = new Set<number>()
+  const filled = new Set<number>()
   for (const spread of spreads) {
-    const { count, pages } = picturedOf(spread)
-    for (const page of pages) { pictured.add(before + page) }
+    const { count, ...own } = picturedOf(spread)
+    for (const page of own.pictured) { pictured.add(before + page) }
+    for (const page of own.filled) { filled.add(before + page) }
     before += count
   }
-  return { texts, pageWidth: width ? Number(width) : null, count: before, pictured }
+  return { texts, pageWidth: width ? Number(width) : null, count: before, pictured, filled }
 }
 
 type Matrix = [number, number, number, number, number, number]
 const within = ([a, b, c, d, x, y]: Matrix, [e, f, g, h, u, v]: Matrix): Matrix => [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y]
 const numbersIn = (text = '') => text.split(' ').map(Number)
-/** The pages of a spread that a picture is on, by the frames of pictures; one set within text has no place here. */
-function picturedOf(xml: string): { count: number, pages: Set<number> } {
+/** The pages of a spread that a picture is on, by the frames of pictures, and those with any frame or line; a picture set within text has no place here. */
+function picturedOf(xml: string): { count: number, pictured: Set<number>, filled: Set<number> } {
   const spans: [number, number][] = []
-  const pages = new Set<number>()
+  const pictured = new Set<number>()
+  const filled = new Set<number>()
+  const addPages = (pages: Set<number>, xs: number[]) => {
+    const [from, to] = [Math.min(...xs), Math.max(...xs)]
+    for (const [i, [left, right]] of spans.entries()) { if (from < right - 1 && to > left + 1) { pages.add(i) } }
+  }
   const open: { name: string, matrix: Matrix, xs: number[] }[] = []
   for (const [, isEnd, name, attributes, isEmpty] of xml.matchAll(/<(\/?)([\w:]+)([^>]*?)(\/?)>/g)) {
     if (isEnd) {
-      open.pop()
+      addPages(filled, open.pop()?.xs ?? [])
       continue
     }
     const valueOf = (key: string) => new RegExp(`\\b${key}="([^"]*)"`).exec(attributes!)?.[1]
@@ -51,15 +58,14 @@ function picturedOf(xml: string): { count: number, pages: Set<number> } {
     }
     if (name === 'PathPointType') {
       const [x, y] = numbersIn(valueOf('Anchor'))
-      open.findLast(({ name }) => /^(?:Rectangle|Oval|Polygon)$/.test(name))?.xs.push(matrix[0] * x! + matrix[2] * y! + matrix[4])
+      open.findLast(({ name }) => /^(?:Rectangle|Oval|Polygon|TextFrame|GraphicLine)$/.test(name))?.xs.push(matrix[0] * x! + matrix[2] * y! + matrix[4])
     }
     if (/^(?:Image|EPS|PDF|WMF|PICT|ImportedPage)$/.test(name!) && outer?.xs.length) {
-      const [from, to] = [Math.min(...outer.xs), Math.max(...outer.xs)]
-      for (const [i, [left, right]] of spans.entries()) { if (from < right - 1 && to > left + 1) { pages.add(i) } }
+      addPages(pictured, outer.xs)
     }
     if (!isEmpty) { open.push({ name: name!, matrix, xs: [] }) }
   }
-  return { count: spans.length, pages }
+  return { count: spans.length, pictured, filled }
 }
 export interface PageLine { text: string, isEdge: boolean }
 /** The lines of a page of the PDF, those near its edges being where numbers and running heads stand. */
@@ -154,19 +160,22 @@ function ownerOf(letters: string, index: Map<string, Set<number>>, count: number
 }
 
 interface Step { page: number, at: number }
-/** The pages of a range by their numbers, `at` being their places in the file: the longest line that goes up along with the pages, as numbers of the text seldom do. */
-function numberLine({ from, to }: PageRange, pages: string[], numbers: string[][]): Step[] {
+/** The pages of a range by their numbers, `at` being their places in the file: the longest line that goes up along with the pages, as numbers of the text seldom do.
+ * Of two pages with the same number, `isOfFile` tells the one with text of the file. */
+function numberLine({ from, to }: PageRange, pages: string[], numbers: string[][], isOfFile?: (page: number) => boolean): Step[] {
   const steps = Array.from({ length: to - from + 1 }, (_, i) => from + i).flatMap((page) => {
     return pages.flatMap((own, at) => numbers[page - 1]!.includes(own.toLowerCase()) ? [{ page, at }] : [])
   })
   const best: { length: number, last: number }[] = []
   for (const [i, { page, at }] of steps.entries()) {
-    best.push({ length: 1, last: -1 })
+    // Less than a page in step counts for, so that it only settles what is otherwise even.
+    const own = isOfFile && steps.some((other, j) => j !== i && other.at === at) && isOfFile(page) ? 0.5 : 0
+    best.push({ length: 1 + own, last: -1 })
     for (let j = 0; j < i; j += 1) {
       const before = steps[j]!
       if (before.page >= page || before.at >= at) { continue }
       // Pages in step count for more than some that only go up.
-      const length = best[j]!.length + (page - before.page === at - before.at ? 2 : 1)
+      const length = best[j]!.length + (page - before.page === at - before.at ? 2 : 1) + own
       if (length > best[i]!.length) { best[i] = { length, last: j } }
     }
   }
@@ -248,9 +257,9 @@ export function withBlanks(ranges: (PageRange | null)[], count: number, blank: R
 }
 
 /** The pages of a range by their numbers, from before the first to past the last. A number of the text may stand alone, so none are taken where no two are in step. */
-function stepsOf(range: PageRange, pages: string[], printed: PageText[]): Step[] {
+function stepsOf(range: PageRange, pages: string[], printed: PageText[], isOfFile?: (page: number) => boolean): Step[] {
   const numbers = printed.map((page, i) => i + 1 >= range.from && i + 1 <= range.to ? numbersOf(page) : [])
-  const line = numberLine(range, pages, numbers)
+  const line = numberLine(range, pages, numbers, isOfFile)
   const isInStep = new Set(line.map(({ page, at }) => page - at)).size < line.length
   return [{ page: range.from - 1, at: -1 }, ...(isInStep ? line : []), { page: range.to + 1, at: pages.length }]
 }
@@ -277,10 +286,10 @@ export interface AlignedPages {
   /** Pages of the PDF some of which are the file's, with nothing to tell which. */
   unsure: number[]
 }
-/** What was seen of the pages: those of the file with pictures, counted from 0, and the empty ones of the PDF. */
-export interface SeenPages { pictured: ReadonlySet<number>, blank: ReadonlySet<number> }
+/** What was seen of the pages: those of the file with pictures or with anything at all, counted from 0, and the empty ones of the PDF. */
+export interface SeenPages { pictured: ReadonlySet<number>, filled: ReadonlySet<number>, blank: ReadonlySet<number> }
 /** Lines the pages of a file up with those of its range, by their numbers and then their text. Null where too little is known. */
-export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[], { pictured, blank }: SeenPages = { pictured: new Set(), blank: new Set() }): AlignedPages | null {
+export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[], { pictured, filled, blank }: SeenPages = { pictured: new Set(), filled: new Set(), blank: new Set() }): AlignedPages | null {
   // Most files have each page in its place, so the text is only read once it is needed.
   let text: { grams: ReturnType<typeof indexOf>, letters: string[] } | null = null
   const known = new Map<number, boolean>()
@@ -306,13 +315,15 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
     if (!found.length) { return }
     if (found.length < count) {
       undecided += count
+      unsure.push(...found)
       return
     }
     const mine = found.flatMap((page, i) => isOfFile(page) ? [i] : [])
-    const withPicture = [...pictured].filter(at => at >= from && at < from + count).length
+    const countOf = (pages: ReadonlySet<number>) => [...pages].filter(at => at >= from && at < from + count).length
     const empty = found.filter(page => blank.has(page))
     const drawn = found.filter(page => !blank.has(page))
-    const seen = withPicture === count ? drawn : withPicture ? [] : empty
+    // One with only a table or a few words is not empty, though it has no picture.
+    const seen = countOf(pictured) === count ? drawn : countOf(filled) ? [] : empty
     const chosen = [mine.map(i => found[i]!), seen].find(({ length }) => length === count)
     if (chosen) {
       put(chosen, from)
@@ -333,7 +344,7 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
     unsure.push(...found)
   }
 
-  const steps = stepsOf(range, pages, printed)
+  const steps = stepsOf(range, pages, printed, isOfFile)
   for (const [i, { page, at }] of steps.slice(1).entries()) {
     const before = steps[i]!
     settle(pagesIn({ from: before.page + 1, to: page - 1 }), before.at + 1, at - before.at - 1)

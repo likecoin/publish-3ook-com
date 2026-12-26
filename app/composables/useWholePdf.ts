@@ -73,9 +73,9 @@ export function useWholePdf() {
     if (!range) { return { own: [], added: [], unsure: [] } }
     // Pages found to be empty tell more of the others.
     const key = `${rangeSpan(range)}:${blank.value.size}`
-    const { texts: own, pictured } = texts.get(file)!
+    const { texts: own, pictured, filled } = texts.get(file)!
     const ofFile = aligned.get(file) ?? new Map<string, AlignedPages>()
-    const known = ofFile.get(key) ?? alignPages(range, { pages, texts: own }, whole.value!.lines, { pictured, blank: blank.value }) ?? { own: pagesIn(range), added: [], unsure: [] }
+    const known = ofFile.get(key) ?? alignPages(range, { pages, texts: own }, whole.value!.lines, { pictured, filled, blank: blank.value }) ?? { own: pagesIn(range), added: [], unsure: [] }
     aligned.set(file, ofFile.set(key, known))
     return known
   }
@@ -86,7 +86,7 @@ export function useWholePdf() {
     const read = new Set(own.flatMap(({ own }) => own))
     return [
       ...sparePages(files.map(({ range }) => range), whole.value.count).map(range => ({ kind: range.kind, pages: pagesIn(range) })),
-      ...own.flatMap(({ added, unsure }) => [{ kind: 'inside' as const, pages: added }, { kind: 'unsure' as const, pages: unsure }]),
+      ...own.flatMap(({ added, unsure }) => [{ kind: 'inside' as const, pages: added }, { kind: 'unsure' as const, pages: unsure.filter(page => !blank.value.has(page)) }]),
     ].map(({ kind, pages }) => ({ kind, pages: pages.filter(page => !read.has(page)) }))
   }
 
@@ -94,20 +94,25 @@ export function useWholePdf() {
   async function look(source: PdfSource, files: OwnRange[]) {
     const own = whole.value!
     const { withText, boxes } = own
-    const empty = new Set(blank.value)
-    for (const number of sparesOf(files).flatMap(({ pages }) => pages)) {
-      if (withText.has(number) || looked.has(number)) { continue }
-      const { view: [x0, y0, x1, y1], trim, rotate } = boxes[number - 1]!
-      const [left, bottom, right, top] = trim && !rotate ? trim : [x0, y0, x1, y1]
-      const [width, height] = [x1! - x0!, y1! - y0!]
-      const box = [(left! - x0!) / width, (y1! - top!) / height, (right! - x0!) / width, (y1! - bottom!) / height]
-      const image = await source.render(number, Math.min(1, 300 / height))
-      // Other files may have been chosen since.
-      if (whole.value !== own) { return }
-      if (isBlankImage(image, box)) { empty.add(number) }
-      looked.add(number)
+    const empty = new Set<number>()
+    try {
+      for (const number of sparesOf(files).flatMap(({ pages }) => pages)) {
+        if (withText.has(number) || looked.has(number)) { continue }
+        const { view: [x0, y0, x1, y1], trim, rotate } = boxes[number - 1]!
+        const [left, bottom, right, top] = trim && !rotate ? trim : [x0, y0, x1, y1]
+        const [width, height] = [x1! - x0!, y1! - y0!]
+        const box = [(left! - x0!) / width, (y1! - top!) / height, (right! - x0!) / width, (y1! - bottom!) / height]
+        const image = await source.render(number, Math.min(1, 300 / height))
+        // Other files may have been chosen since.
+        if (whole.value !== own) { return }
+        if (isBlankImage(image, box)) { empty.add(number) }
+        looked.add(number)
+      }
     }
-    blank.value = empty
+    finally {
+      // Those found are kept when a page fails, as they are not looked at again.
+      if (whole.value === own) { blank.value = new Set([...blank.value, ...empty]) }
+    }
   }
 
   /** The pages of each file, null where they are not known. */
