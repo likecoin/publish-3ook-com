@@ -1,0 +1,146 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import JSZip from 'jszip'
+
+import { findRanges, idmlText, isInSpreads, isWithoutText, overlapping, pageGaps, pageLines, sparePages, withBlanks } from '../app/utils/inddRanges.ts'
+
+// Made-up text: each page is a run of characters of its own.
+const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
+const page = (text, ...numbers) => [{ text, isEdge: false }, ...numbers.map(text => ({ text, isEdge: true }))]
+const BLANK = []
+
+/** A file of pages from number `first`; the page at each of `plain` has no text and no number. */
+function fileOf(seed, first, count, plain = []) {
+  const pages = Array.from({ length: count }, (_, i) => String(first + i))
+  const texts = pages.map((_, i) => plain.includes(i) ? '' : words(seed * 100 + i))
+  return { file: { pages, texts }, printed: pages.map((number, i) => plain.includes(i) ? BLANK : page(texts[i], number)) }
+}
+const A = fileOf(1, 1, 8, [7])
+const B = fileOf(2, 9, 6, [0, 5])
+const C = fileOf(3, 15, 5, [0])
+const FILES = [A, B, C].map(({ file }) => file)
+const spans = ({ ranges }) => ranges.map(range => range && [range.from, range.to])
+const without = (all, at) => all.filter((_, i) => i !== at)
+
+test('each file is found, with the empty pages between two by the numbers beside them', () => {
+  const printed = [...A.printed, ...B.printed, ...C.printed]
+  assert.deepEqual(spans(findRanges(FILES, printed)), [[1, 8], [9, 14], [15, 19]])
+  assert.deepEqual(sparePages(findRanges(FILES, printed).ranges, printed.length), [])
+})
+
+test('files in another order are found where they are', () => {
+  assert.deepEqual(spans(findRanges(FILES, [...B.printed, ...A.printed, ...C.printed])), [[7, 14], [1, 6], [15, 19]])
+})
+
+test('a page missing at an edge, or one put in, leaves the pages there to be given', () => {
+  const missing = [...A.printed, ...without(B.printed, 0), ...C.printed]
+  const { ranges } = findRanges(FILES, missing)
+  assert.deepEqual(spans({ ranges }), [[1, 7], [9, 13], [14, 18]])
+  assert.deepEqual(sparePages(ranges, missing.length), [{ from: 8, to: 8, kind: 'between' }])
+  const added = [...A.printed, page('彩頁'), ...B.printed, ...C.printed]
+  assert.deepEqual(sparePages(findRanges(FILES, added).ranges, added.length), [{ from: 8, to: 10, kind: 'between' }])
+})
+
+test('empty pages go to the file before, but not from one that may open the next', () => {
+  const ranges = [{ from: 1, to: 7 }, { from: 11, to: 14 }]
+  assert.deepEqual(withBlanks(ranges, 16, new Set([8, 9, 10, 15])), [{ from: 1, to: 10 }, { from: 11, to: 14 }])
+  assert.deepEqual(withBlanks(ranges, 16, new Set([8, 10])), [{ from: 1, to: 8 }, { from: 11, to: 14 }])
+})
+
+test('a page missing within a file leaves it shorter and the rest where they are, and is told', () => {
+  const printed = [...A.printed, ...without(B.printed, 3), ...C.printed]
+  const { ranges } = findRanges(FILES, printed)
+  assert.deepEqual(spans({ ranges }), [[1, 8], [9, 13], [14, 18]])
+  assert.deepEqual(pageGaps(ranges[1], FILES[1], printed), [{ by: -1, added: null, missing: ['12'] }])
+  assert.deepEqual(pageGaps(ranges[0], FILES[0], printed), [])
+})
+
+test('colour plates put in within a file are told, and the files after are found', () => {
+  const plates = [page('圖一'), page('圖二')]
+  const printed = [...A.printed.slice(0, 4), ...plates, ...A.printed.slice(4), ...B.printed, ...C.printed]
+  const { ranges } = findRanges(FILES, printed)
+  assert.deepEqual(spans({ ranges }), [[1, 10], [11, 16], [17, 21]])
+  assert.deepEqual(pageGaps(ranges[0], FILES[0], printed), [{ by: 2, added: { from: 5, to: 6 }, missing: [] }])
+})
+
+test('a part title without a number goes to the file it opens', () => {
+  const printed = [...A.printed, page('第二部'), ...B.printed.slice(1), ...C.printed]
+  assert.deepEqual(spans(findRanges(FILES, printed)), [[1, 8], [9, 14], [15, 19]])
+})
+
+test('running heads and the names of files on every page say nothing of whose it is', () => {
+  const heads = (printed, name) => printed.map((lines, i) => [...lines, { text: `${name} 內文排版完成檔案最後修訂版本 ${i} 2020/1/1 下午 10:07`, isEdge: true }, { text: '一本書的名字印在每頁的上方作為書眉一本書的名字印在每頁的上方作為書眉一本書的名字', isEdge: true }])
+  const printed = heads([...A.printed, ...B.printed, ...C.printed], '01.indd')
+  const withHead = FILES.map((file, i) => i ? file : { ...file, texts: [...file.texts, '一本書的名字印在每頁的上方作為書眉一本書的名字印在每頁的上方作為書眉一本書的名字'] })
+  assert.deepEqual(spans(findRanges(withHead, printed)), [[1, 8], [9, 14], [15, 19]])
+})
+
+test('covers and pages after the last file are of none', () => {
+  const printed = [page(words(999)), BLANK, ...A.printed, ...B.printed, ...C.printed, BLANK]
+  const { ranges } = findRanges(FILES, printed)
+  assert.deepEqual(spans({ ranges }), [[3, 10], [11, 16], [17, 21]])
+  assert.deepEqual(sparePages(ranges, printed.length), [{ from: 1, to: 2, kind: 'outside' }, { from: 22, to: 22, kind: 'outside' }])
+})
+
+test('a file that is not there, or there twice, is given no pages', () => {
+  assert.deepEqual(spans(findRanges(FILES, [...A.printed, ...C.printed])), [[1, 8], null, [9, 13]])
+  const twice = findRanges(FILES, [...A.printed, ...B.printed, ...C.printed, ...B.printed])
+  assert.deepEqual(spans(twice), [[1, 8], null, [15, 19]])
+  assert.equal(twice.places[1].length, 2)
+})
+
+test('pages that two files have alike are given to neither', () => {
+  // The same glossary is the whole of D, and the end of A.
+  const glossary = fileOf(8, 9, 4)
+  const long = { file: { pages: [...A.file.pages, ...glossary.file.pages], texts: [...A.file.texts, ...glossary.file.texts] } }
+  const printed = [...A.printed, ...glossary.printed, ...glossary.printed]
+  const found = findRanges([long.file, glossary.file], printed)
+  assert.equal(found.ranges[1], null)
+  assert.ok(sparePages(found.ranges, printed.length).length)
+  assert.deepEqual(spans(findRanges([glossary.file, glossary.file], [...glossary.printed, ...glossary.printed])), [null, null])
+})
+
+test('pages alike within a file that is then too long are not taken as its own', () => {
+  const shared = fileOf(8, 1, 4)
+  const own = { pages: A.file.pages, texts: [...A.file.texts, ...shared.file.texts] }
+  const printed = [...A.printed.slice(0, 4), ...shared.printed, ...A.printed.slice(4)]
+  assert.deepEqual(spans(findRanges([own, shared.file], printed)), [null, null])
+})
+
+test('numbers within the text do not pass for those of the pages', () => {
+  const printed = [...A.printed, ...B.printed, ...C.printed]
+  printed[9] = page(printed[9][0].text, '12', '10')
+  printed[6] = page(printed[6][0].text, '3')
+  assert.deepEqual(spans(findRanges(FILES, printed)), [[1, 8], [9, 14], [15, 19]])
+})
+
+test('chapters that each begin at 1, and roman numbers', () => {
+  const [one, two] = [fileOf(4, 1, 6, [5]), fileOf(5, 1, 6, [0])]
+  assert.deepEqual(spans(findRanges([two.file, one.file], [...one.printed, ...two.printed])), [[7, 12], [1, 6]])
+  const front = fileOf(6, 1, 4, [3])
+  const roman = ['i', 'ii', 'iii', 'iv']
+  const printed = [...front.printed.map((lines, i) => lines.length ? page(lines[0].text, roman[i]) : lines), ...two.printed]
+  assert.deepEqual(spans(findRanges([{ ...front.file, pages: ['I', 'II', 'III', 'IV'] }, two.file], printed)), [[1, 4], [5, 10]])
+})
+
+test('ranges that share pages, and PDFs of spreads, are told', () => {
+  assert.deepEqual(overlapping([{ from: 1, to: 5 }, { from: 5, to: 8 }, null, { from: 9, to: 9 }]), [0, 1])
+  assert.equal(isInSpreads([148, 296, 296, 296], 148), true)
+  assert.equal(isInSpreads([450, 148, 148, 154], 148), false)
+})
+
+test('the lines of a page, and a PDF without text', () => {
+  const item = (str, x, y) => ({ str, transform: [10, 0, 0, 10, x, y] })
+  const lines = pageLines({ view: [0, 0, 400, 600], items: [item('正文', 100, 300), item('第二', 130, 300.4), item('48', 200, 20)] })
+  assert.deepEqual(lines, [{ text: '正文第二', isEdge: false }, { text: '48', isEdge: true }])
+  assert.equal(isWithoutText(A.printed), false)
+  assert.equal(isWithoutText(A.printed.map(() => page('', '1'))), true)
+})
+
+test('the text of an IDML, story by story', async () => {
+  const zip = new JSZip()
+  zip.file('Stories/Story_a.xml', '<Content>甲乙</Content><Br/><Content>丙&amp;丁</Content>')
+  zip.file('Stories/Story_b.xml', '<Content>戊</Content>')
+  zip.file('Resources/Preferences.xml', '<DocumentPreference PageHeight="600" PageWidth="425.2"/>')
+  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2 })
+})

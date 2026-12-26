@@ -1,0 +1,225 @@
+import type { PdfPage } from '@likecoin/docx-to-epub/idml'
+
+/** What a file of a book has, for its pages to be found in a PDF of the whole book. */
+export interface FileText {
+  /** The numbers of its pages, as InDesign has them. */
+  pages: string[]
+  /** Its text, one string for each story. */
+  texts: string[]
+}
+/** The text of an IDML and how wide its first page is, in points; the numbers of its pages come from `comparePair`. */
+export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null }> {
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(idml)
+  const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
+  // What stands for a sign in XML breaks the piece it is in, and no more.
+  const texts = stories.map(xml => Array.from(xml.matchAll(/<Content>([^<]*)<\/Content>/g), ([, text]) => text!.replace(/&[^;]*;/g, '')).join(''))
+  const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
+  return { texts, pageWidth: width ? Number(width) : null }
+}
+export interface PageLine { text: string, isEdge: boolean }
+/** The lines of a page of the PDF, those near its edges being where numbers and running heads stand. */
+export type PageText = PageLine[]
+/** Pages of the PDF, counted from 1, both ends included. */
+export interface PageRange { from: number, to: number }
+
+/** Pages that no file was given: `between` two files, so maybe of either, or `outside`, before the first file or after the last. */
+export interface SparePages extends PageRange { kind: 'between' | 'outside' }
+export interface FoundRanges {
+  /** For each file, null where it was not found, or found in several places. */
+  ranges: (PageRange | null)[]
+  /** For each file, where its text is found, more than one place where it is there twice. */
+  places: PageRange[][]
+}
+
+const GRAM = 8
+/** A page with fewer letters tells nothing of whose it is. */
+const FEW = 40
+/** The least share of a page's letters for it to be of a file, which must have twice as many as any other. */
+const OWN = 0.15
+const CLEARLY = 2
+export const lettersOf = (text: string) => text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')
+
+/** The share of a page's height or width at its edges where numbers and running heads stand. */
+const EDGE = 0.16
+/** A line on so many pages, and so great a share of them, is a running head or a printer's note. */
+const REPEATED = 5
+const REPEATED_SHARE = 0.05
+
+export function pageLines({ items, view }: PdfPage): PageText {
+  const [left, bottom, right, top] = view as [number, number, number, number]
+  const isNear = (at: number, from: number, to: number) => at < from + (to - from) * EDGE || at > to - (to - from) * EDGE
+  const lines: (PageLine & { y: number })[] = []
+  for (const { str, transform } of items) {
+    const [x, y] = [transform[4]!, transform[5]!]
+    const last = lines.at(-1)
+    if (last && Math.abs(last.y - y) < 1) { last.text += str }
+    else { lines.push({ text: str, y, isEdge: isNear(y, bottom, top) || isNear(x, left, right) }) }
+  }
+  return lines.map(({ text, isEdge }) => ({ text, isEdge }))
+}
+
+/** What may be the number of a page: a number at either end of a line near its edge. */
+function numbersOf(page: PageText): string[] {
+  return page.filter(({ isEdge }) => isEdge).flatMap(({ text }) => {
+    const words = text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    return [words[0], words.at(-1)].filter(word => word !== undefined && /^(?:\d{1,4}|[ivxlc]{1,7})$/.test(word)) as string[]
+  })
+}
+
+/** The letters of each page, without the lines that many pages have alike but for their numbers. */
+function bodyLetters(printed: PageText[]): string[] {
+  const nameOf = ({ text }: PageLine) => lettersOf(text).replace(/\p{N}/gu, '')
+  const counts = new Map<string, number>()
+  for (const page of printed) {
+    for (const name of new Set(page.filter(({ isEdge }) => isEdge).map(nameOf))) { counts.set(name, (counts.get(name) ?? 0) + 1) }
+  }
+  const most = Math.max(REPEATED, printed.length * REPEATED_SHARE)
+  return printed.map(page => page.filter(line => !line.isEdge || (counts.get(nameOf(line)) ?? 0) < most).map(({ text }) => lettersOf(text)).join(''))
+}
+
+/** For each piece of the texts, the files that have it. */
+function indexOf(files: FileText[]): Map<string, Set<number>> {
+  const index = new Map<string, Set<number>>()
+  for (const [at, { texts }] of files.entries()) {
+    for (const letters of texts.map(lettersOf)) {
+      for (let i = 0; i + GRAM <= letters.length; i += GRAM) {
+        const gram = letters.slice(i, i + GRAM)
+        index.set(gram, (index.get(gram) ?? new Set()).add(at))
+      }
+    }
+  }
+  return index
+}
+
+/** The one file that a page's text is of, null where it has little text, or more than one file has it. */
+function ownerOf(letters: string, index: Map<string, Set<number>>, count: number): number | null {
+  if (letters.length < FEW) { return null }
+  const found = Array.from({ length: count }, () => 0)
+  for (let i = 0; i + GRAM <= letters.length; i += 1) {
+    for (const file of index.get(letters.slice(i, i + GRAM)) ?? []) { found[file]! += GRAM / letters.length }
+  }
+  const [best, next = 0] = [...found].sort((a, b) => b - a)
+  return best! >= OWN && best! >= next * CLEARLY ? found.indexOf(best!) : null
+}
+
+interface Step { page: number, at: number }
+/** The pages of a range by their numbers, `at` being their places in the file: the longest line that goes up along with the pages, as numbers of the text seldom do. */
+function numberLine({ from, to }: PageRange, pages: string[], numbers: string[][]): Step[] {
+  const steps = Array.from({ length: to - from + 1 }, (_, i) => from + i).flatMap((page) => {
+    return pages.flatMap((own, at) => numbers[page - 1]!.includes(own.toLowerCase()) ? [{ page, at }] : [])
+  })
+  const best: { length: number, last: number }[] = []
+  for (const [i, { page, at }] of steps.entries()) {
+    best.push({ length: 1, last: -1 })
+    for (let j = 0; j < i; j += 1) {
+      const before = steps[j]!
+      if (before.page >= page || before.at >= at) { continue }
+      // Pages in step count for more than some that only go up.
+      const length = best[j]!.length + (page - before.page === at - before.at ? 2 : 1)
+      if (length > best[i]!.length) { best[i] = { length, last: j } }
+    }
+  }
+  const line: Step[] = []
+  for (let i = best.reduce((top, { length }, j) => length > (best[top]?.length ?? 0) ? j : top, -1); i >= 0; i = best[i]!.last) { line.unshift(steps[i]!) }
+  // One number that stands for several pages, with no other to tell which, tells nothing.
+  return line.length === 1 && steps.length > 1 ? [] : line
+}
+
+/** How many pages of a file come before those of a run, and after, null where no number tells. */
+function pagesBeyond(run: PageRange, pages: string[], numbers: string[][]): { before: number | null, after: number | null } {
+  const line = numberLine(run, pages, numbers)
+  const [first, last] = [line[0], line.at(-1)]
+  if (!first || !last) { return { before: null, after: null } }
+  const orNull = (count: number) => count >= 0 ? count : null
+  return { before: orNull(first.at - (first.page - run.from)), after: orNull(pages.length - 1 - last.at - (run.to - last.page)) }
+}
+
+/**
+ * Finds the pages of each file in a PDF of the whole book: by their text, and those between two files, which often have none,
+ * by the numbers on the pages beside them. Where these do not settle it, the pages are left for a person to give.
+ */
+export function findRanges(files: FileText[], printed: PageText[]): FoundRanges {
+  const index = indexOf(files)
+  const owners = bodyLetters(printed).map(letters => letters.length < FEW ? 'few' as const : ownerOf(letters, index, files.length))
+  const numbers = printed.map(numbersOf)
+  const runs: (PageRange & { file: number })[] = []
+  for (const [i, file] of owners.entries()) {
+    if (file === null || file === 'few') { continue }
+    const last = runs.at(-1)
+    if (last?.file === file) { last.to = i + 1 }
+    else { runs.push({ file, from: i + 1, to: i + 1 }) }
+  }
+  // Pages that several files may have were passed over within a run, which then cannot be longer than its file.
+  const isTooLong = ({ file, from, to }: PageRange & { file: number }) => to - from + 1 > files[file]!.pages.length
+    && owners.slice(from - 1, to).includes(null)
+
+  const edges = runs.map(run => pagesBeyond(run, files[run.file]!.pages, numbers))
+  const wide = runs.map(({ from, to }) => ({ from, to }))
+  for (let i = 0; i <= runs.length; i += 1) {
+    const [left, right] = [runs[i - 1], runs[i]]
+    const gap = (right?.from ?? printed.length + 1) - (left?.to ?? 0) - 1
+    const [after, before] = [left ? edges[i - 1]!.after : 0, right ? edges[i]!.before : 0]
+    if (after === null || before === null) { continue }
+    // Before the first file and after the last, pages of none may stand too, or some may be missing.
+    if (left && right && after + before !== gap) { continue }
+    if (left) { wide[i - 1]!.to += Math.min(after, gap) }
+    if (right) { wide[i]!.from -= Math.min(before, gap) }
+  }
+  const places = files.map((_, file) => runs.flatMap((run, i) => run.file === file ? [wide[i]!] : []))
+  return {
+    ranges: places.map((own, file) => own.length === 1 && !runs.some(run => run.file === file && isTooLong(run)) ? own[0]! : null),
+    places,
+  }
+}
+
+/** The pages that are in no range, which are to be given to a file or said not to be needed. */
+export function sparePages(ranges: (PageRange | null)[], count: number): SparePages[] {
+  const given = ranges.filter(range => range !== null).sort((a, b) => a.from - b.from)
+  const spare: SparePages[] = []
+  let next = 1
+  for (const { from, to } of [...given, { from: count + 1, to: count + 1 }]) {
+    if (from > next) { spare.push({ from: next, to: from - 1, kind: next === 1 || from > count ? 'outside' : 'between' }) }
+    next = Math.max(next, to + 1)
+  }
+  return spare
+}
+
+/** Gives the empty pages right after a file to it; one with anything on it may open the next, so it and those after it stay. */
+export function withBlanks(ranges: (PageRange | null)[], count: number, blank: ReadonlySet<number>): (PageRange | null)[] {
+  const spare = sparePages(ranges, count).filter(({ kind }) => kind === 'between')
+  return ranges.map((range) => {
+    const after = range && spare.find(({ from }) => from === range.to + 1)
+    if (!after) { return range }
+    let to = range.to
+    while (to < after.to && blank.has(to + 1)) { to += 1 }
+    return { from: range.from, to }
+  })
+}
+
+/** Where the pages of a file and its range part: `added` are pages of the PDF that it may lack, `missing` its own that the PDF may. */
+export interface PageGap { added: PageRange | null, missing: string[], by: number }
+export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, printed: PageText[]): PageGap[] {
+  const line = [{ page: range.from - 1, at: -1 }, ...numberLine(range, pages, printed.map(numbersOf)), { page: range.to + 1, at: pages.length }]
+  return line.slice(1).flatMap(({ page, at }, i): PageGap[] => {
+    const before = line[i]!
+    const by = (page - before.page) - (at - before.at)
+    if (!by) { return [] }
+    return [{ by, added: by > 0 ? { from: before.page + 1, to: page - 1 } : null, missing: by < 0 ? pages.slice(before.at + 1, at) : [] }]
+  })
+}
+
+/** The files whose pages are also given to another. */
+export function overlapping(ranges: (PageRange | null)[]): number[] {
+  return ranges.flatMap((own, i) => own && ranges.some((other, j) => j !== i && other && other.from <= own.to && own.from <= other.to) ? [i] : [])
+}
+
+/** Whether most pages are as wide as two of the book. */
+export function isInSpreads(widths: number[], pageWidth: number): boolean {
+  return widths.filter(width => width >= pageWidth * 1.6).length > widths.length / 2
+}
+
+/** Whether a PDF has too little text to tell anything by, as where all of it is outlines. */
+export function isWithoutText(printed: PageText[]): boolean {
+  return bodyLetters(printed).filter(letters => letters.length >= FEW).length < printed.length * 0.1
+}
