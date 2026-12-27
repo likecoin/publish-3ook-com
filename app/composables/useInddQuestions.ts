@@ -107,7 +107,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
       // Words that are only found there may as well be the subtitle.
       { key: 'title' as const, printed: fullTitle, uses: [...new Set([title, fullTitle])].filter(text => !!text) as string[], isSame: title || !isSameAs ? isSameAs : null, isFound: !title && !!isSameAs },
       ...(author ? [{ key: 'author' as const, printed: author, uses: [author], isSame: hasAuthors(typed.author, author) }] : []),
-      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? names.join('／'), uses: publisher ? [publisher] : [], company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
+      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? (publishers ?? names).join('／'), uses: publisher ? [publisher] : [], company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
       // Print mostly names the month alone, and the day is for the user to give, who need not.
       ...(date ? [{ key: 'date' as const, printed: date, uses: date.length === FULL_DATE ? [date] : [], isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
     ]

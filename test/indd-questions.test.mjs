@@ -20,7 +20,7 @@ test('letters written in two ways are the same, and what was typed is not change
 
 test('isTitleOf takes the title with its subtitle or without, and not the subtitle alone', () => {
   const of = typed => isTitleOf(typed, '甲乙丙', '甲乙丙──丁的故事（1945–1974）')
-  assert.deepEqual(['甲乙丙', '甲乙丙──丁的故事（1945–1974）', '甲乙丙：丁的故事', '丁的故事（1945–1974）', '丁的故事'].map(of), [true, true, true, false, false])
+  assert.deepEqual(['甲乙丙', '甲乙丙──丁的故事（1945–1974）', '甲乙丙：丁的故事', '丁的故事（1945–1974）', '丁的故事', '甲乙丙：戊的故事'].map(of), [true, true, true, false, false, false])
 })
 
 test('isSameTitle tells other titles apart, one that begins alike among them', () => {
