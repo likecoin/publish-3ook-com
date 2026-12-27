@@ -21,40 +21,45 @@ export function isSameTitle(one: string, other: string): boolean {
 }
 
 /** What parts a subtitle for certain, as a space or a hyphen may be within a title. */
-const SUBTITLE_SURE = /[：:｜|—–（(《〈]/u
+const SUBTITLE_SURE = /[：:｜|—–―（(《〈》〉]/u
 /** Fewer letters than these, Chinese or others, may be in any text. */
 const isTelling = (letters: string, least: [number, number]) => letters.length >= least[/\p{Script=Han}/u.test(letters) ? 0 : 1]
-
-/** Whether any of the pages has a title, or it without its subtitle, null where there is no telling. Where not all is known that they have, `isSure` is false. */
-export function isTitlePrinted(title: string, pages: string[], isSure = true): boolean | null {
-  const printed = pages.map(wordsOf).filter(Boolean)
-  const whole = wordsOf(title)
-  const main = wordsOf(title.trim().split(SUBTITLE_SURE)[0]!)
-  if (!printed.length || !isTelling(whole, [2, 4])) { return null }
-  const names = [whole, ...(isTelling(main, [3, 8]) ? [main] : [])]
-  return printed.some(page => names.some(name => page.includes(name))) || (isSure ? false : null)
-}
-
-/** A title page has fewer letters than this, and an imprint than that. */
-const TITLE_PAGE_LETTERS = 300
-const IMPRINT_LETTERS = 2500
-const BOOK_NUMBER = /isbn|國際書號|国际书号/
-/** Where there is no title to tell the front of the book by, so many pages may be it. */
-const FRONT_PAGES = 6
+const firstPart = (title: string, mark: RegExp) => title.split(mark).map(wordsOf).find(Boolean) ?? ''
 
 /** What a page of the PDF says there and in the INDD. */
-export interface PageText { letters: string, text: string, isContents: boolean, isImprint: boolean, hasLettering: boolean }
+export interface PageText { letters: string, text: string, isContents: boolean, isImprint: boolean, hasArt: boolean }
+/** The texts of the title pages and the imprint, those of all pages at the front, and whether the first are all there is to look at. */
+export interface TitleTexts { own: string[], near: string[], isSure: boolean }
 
-/** The texts that may have the title of the book: of its title pages, those up to its `first` title, and of its imprint. */
-export function titlePagesOf(pages: PageText[], first: number | null): { texts: string[], isSure: boolean } {
-  const isShort = ({ letters, text }: PageText, most: number) => Math.max(letters.length, wordsOf(text).length) <= most
-  const front = pages.slice(0, first === null ? FRONT_PAGES : first + 1).filter(page => !page.isContents && isShort(page, TITLE_PAGE_LETTERS))
-  const own = pages.filter(({ isImprint }) => isImprint)
-  const imprint = own.length ? own : pages.filter(page => isShort(page, IMPRINT_LETTERS) && BOOK_NUMBER.test(wordsOf(page.text)))
+/** A title page has fewer letters than this. */
+const TITLE_PAGE_LETTERS = 300
+/** The title page is among so many pages, even where one before it seems to have a title of the text. */
+const FRONT_PAGES = 6
+
+/** Where the title of the book is to be looked for: on the pages before the `first` title of its text, and in its imprint. */
+export function titleTextsOf(pages: PageText[], first: number | null): TitleTexts {
+  const textsOf = (some: PageText[]) => some.flatMap(({ letters, text }) => [letters, text]).filter(wordsOf)
+  const before = pages.slice(0, first ?? 0).filter(({ isContents }) => !isContents)
+  const front = before.filter(({ letters, text }) => Math.max(letters.length, wordsOf(text).length) <= TITLE_PAGE_LETTERS)
+  const imprint = pages.filter(({ isImprint }) => isImprint)
   return {
-    texts: [...new Set([...front, ...imprint])].flatMap(({ letters, text }) => [letters, text]),
-    isSure: first !== null && front.length > 0 && own.length > 0 && !front.some(({ hasLettering }) => hasLettering),
+    own: textsOf([...new Set([...front, ...imprint])]),
+    near: textsOf(pages.slice(0, Math.max(FRONT_PAGES, first ?? 0))),
+    isSure: textsOf(front).length > 0 && front.length === before.length && imprint.length > 0 && !before.some(({ hasArt }) => hasArt),
   }
+}
+
+/**
+ * Whether a title, or it without its subtitle, is on the title pages or in the imprint. Null where there is no telling:
+ * not all that they have is known, or its letters are at the front in some other order or without the rest.
+ */
+export function isTitlePrinted(title: string, { own, near, isSure }: TitleTexts): boolean | null {
+  const [whole, main, least] = [wordsOf(title), firstPart(title, SUBTITLE_SURE), firstPart(title, SUBTITLE_MARK)]
+  if (!isTelling(whole, [2, 4])) { return null }
+  const names = [whole, ...(isTelling(main, [3, 8]) ? [main] : [])]
+  if (own.map(wordsOf).some(text => names.some(name => text.includes(name)))) { return true }
+  const isNear = [...own, ...near].map(wordsOf).some(text => [...least].every(letter => text.includes(letter)))
+  return isSure && !isNear ? false : null
 }
 
 /** What is said of an author after the name: where they are from, or a name in another language. */

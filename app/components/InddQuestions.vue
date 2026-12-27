@@ -35,7 +35,7 @@
             {{ $t(printed ? 'indd_to_epub.question_names_same' : 'indd_to_epub.question_title_seen') }}
           </span>
           <span
-            v-else
+            v-else-if="isSame === false"
             class="flex flex-wrap items-center gap-2 text-default"
           >
             <UIcon

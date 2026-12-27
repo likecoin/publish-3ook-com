@@ -4,7 +4,7 @@ import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlePagesOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
 
 /**
  * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
@@ -64,12 +64,13 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   })
   const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))
 
-  /** The text of the pages that may have the title of the book. */
-  const titlePages = computed(() => {
-    if (!book.value) { return { texts: [], isSure: false } }
-    const { infos, contents, paragraphs, print, match, lettering } = book.value
-    const drawn = new Set(lettering.map(({ number }) => number))
-    const pages = print.map(({ letters, number }) => ({ letters, text: '', isContents: false, isImprint: false, hasLettering: drawn.has(number) }))
+  /** The texts that may have the title of the book. */
+  const titleTexts = computed(() => {
+    if (!book.value) { return null }
+    const { infos, contents, paragraphs, print, match, lettering, ornaments, stray, pictures } = book.value
+    const drawn = new Set([...lettering, ...ornaments, ...stray].map(({ number }) => number))
+    const pictured = new Set([...pictures.values()].flatMap(({ pages }) => pages.map(page => page + match.offset)))
+    const pages = print.map(({ letters, number }, at) => ({ letters, text: '', isContents: false, isImprint: false, hasArt: drawn.has(number) || pictured.has(at) }))
     paragraphs.forEach(({ page: at, place }, index) => {
       const page = pages[place?.page ?? at + match.offset]
       if (!page) { return }
@@ -78,15 +79,15 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
       page.isImprint ||= headings.imprint.value.has(index)
     })
     const first = infos.find(({ index, headingLevel }) => headingLevel && !contents.has(index) && paragraphs[index]?.place)?.index
-    return titlePagesOf(pages, first === undefined ? null : paragraphs[first]!.place!.page)
+    return titleTextsOf(pages, first === undefined ? null : paragraphs[first]!.place!.page)
   })
-  /** What the imprint has, and whether what was typed goes by it; a title it does not label is only looked for. */
+  /** What the imprint has, and whether what was typed goes by it, null where there is no telling; a title it does not label is only looked for. */
   const named = computed(() => {
-    const { title, author } = book.value?.named ?? {}
-    const isSeen = title ? null : isTitlePrinted(meta.value.title, titlePages.value.texts, titlePages.value.isSure)
+    if (!titleTexts.value) { return [] }
+    const { title = null, author } = book.value?.named ?? {}
+    const typed = meta.value.title
     return [
-      ...(title ? [{ key: 'title' as const, printed: title, isSame: isSameTitle(meta.value.title, title) }] : []),
-      ...(isSeen !== null ? [{ key: 'title' as const, printed: null, isSame: isSeen }] : []),
+      { key: 'title' as const, printed: title, isSame: title ? isSameTitle(typed, title) : isTitlePrinted(typed, titleTexts.value) },
       ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
     ]
   })
@@ -98,7 +99,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => !isSame) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
 
   return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, versions, isAnyUnsure }
 }
