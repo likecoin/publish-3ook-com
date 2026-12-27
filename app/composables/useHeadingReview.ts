@@ -157,6 +157,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setRoles, setAll,
-    isTrusted, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
+    isTrusted, imprint, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }

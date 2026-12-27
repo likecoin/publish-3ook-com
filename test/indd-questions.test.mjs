@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -106,4 +106,11 @@ test('withFound puts a title found later with those set alike, and leaves out on
   // Of two set alike, the one of its level.
   assert.deepEqual(withFound([{ level: 1, own: [0] }, { level: 2, own: [4] }], [{ index: 6, level: 2 }], [...infos, infos[0]]).map(({ own }) => own), [[0], [4, 6]])
   assert.deepEqual(withFound([], found, []), [])
+})
+
+test('isTitlePrinted looks for a title across lines, with or without its subtitle, and tells nothing without text', () => {
+  assert.equal(isTitlePrinted('甲乙丙：丁的故事', ['甲乙丙丁的故事戊著']), true)
+  assert.equal(isTitlePrinted('甲乙丙——丁的故事', ['', '甲乙　丙']), true)
+  assert.equal(isTitlePrinted('甲乙丁', ['甲乙丙']), false)
+  assert.equal(isTitlePrinted('甲乙丙', ['', '　']), null)
 })

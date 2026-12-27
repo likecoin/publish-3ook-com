@@ -20,6 +20,12 @@ export function isSameTitle(one: string, other: string): boolean {
   return titlesOf(one).includes(wordsOf(other)) || titlesOf(other).includes(wordsOf(one))
 }
 
+/** Whether the pages before the text or the imprint have a title, or it without its subtitle, null where they have no letters to tell by. */
+export function isTitlePrinted(title: string, texts: string[]): boolean | null {
+  const printed = texts.map(wordsOf).join('')
+  return printed ? titlesOf(title).some(one => printed.includes(one)) : null
+}
+
 /** What is said of an author after the name: where they are from, or a name in another language. */
 const ASIDE = /[（(《〈「【[][^）)》〉」】\]]*[）)》〉」】\]]|[@＠][^、，,；;／/&\n]*/gu
 const authorsOf = (text: string) => text.replace(ASIDE, '').split(/[、，,；;／/&\n]/).map(wordsOf).filter(Boolean)

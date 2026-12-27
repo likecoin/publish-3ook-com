@@ -4,7 +4,7 @@ import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '~/utils/inddQuestions'
 
 /**
  * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
@@ -64,11 +64,21 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   })
   const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))
 
-  /** What the imprint has, and whether what was typed goes by it. */
+  /** The text of the pages before the first title, and of the imprint, one of which has the title of the book. */
+  const titleTexts = computed(() => {
+    if (!book.value) { return [] }
+    const { infos, contents, paragraphs, print } = book.value
+    const first = infos.find(({ index, headingLevel }) => headingLevel && !contents.has(index))?.index
+    const front = first === undefined ? 0 : paragraphs[first]?.place?.page ?? 0
+    return [...print.slice(0, front).map(({ letters }) => letters), ...[...headings.imprint.value].map(at => infos[at]?.text ?? '')]
+  })
+  /** What the imprint has, and whether what was typed goes by it; a title it does not label is only looked for. */
   const named = computed(() => {
     const { title, author } = book.value?.named ?? {}
+    const isSeen = title ? null : isTitlePrinted(meta.value.title, titleTexts.value)
     return [
       ...(title ? [{ key: 'title' as const, printed: title, isSame: isSameTitle(meta.value.title, title) }] : []),
+      ...(isSeen !== null ? [{ key: 'title' as const, printed: null, isSame: isSeen }] : []),
       ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
     ]
   })
