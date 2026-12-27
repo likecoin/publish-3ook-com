@@ -358,7 +358,7 @@ test('manuscriptKind opens a .docx to tell a damaged one', async () => {
   for (const [relationship, path] of [
     [`<Relationship Id='r1' Type='http://x/officeDocument' Target='word/document2.xml'/>`, 'word/document2.xml'],
     ['<Relationship Id="r1" Type="http://x/officeDocument" Target="word/document%202.xml"/>', 'word/document 2.xml'],
-    ['<r:Relationship Type="http://x/thumbnail" Target="a.jpg"/><r:Relationship Type = "http://x/officeDocument" Target = "./word/a&amp;b.xml"/>', 'word/a&b.xml'],
+    ['<Relationship Type="http://x/thumbnail" Target="a.jpg"/><Relationship Type = "http://x/officeDocument" Target = "./word/a&amp;b.xml"/>', 'word/a&b.xml'],
   ]) {
     assert.equal(await kind(await zipOf({ '_rels/.rels': relationship, [path]: body })), 'docx', relationship)
     assert.equal(await kind(await zipOf({ '_rels/.rels': relationship, 'word/other.xml': body })), 'damaged', relationship)

@@ -528,7 +528,7 @@ export type ManuscriptKind = 'docx' | 'doc' | 'locked' | 'damaged' | 'other'
 const OLE_SIGNATURE = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
 const ENCRYPTED_STREAM = Array.from('EncryptedPackage', char => `${char}\0`).join('')
 
-const RELATIONSHIP = /<(?:[\w.-]+:)?Relationship\b(?:[^>"']|"[^"]*"|'[^']*')*>/g
+const RELATIONSHIP = /<Relationship\b(?:[^>"']|"[^"]*"|'[^']*')*>/g
 const attributeOf = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(["'])(.*?)\\1`))?.[2]?.replaceAll('&amp;', '&') ?? ''
 
 /** Where the text of a .docx is, which need not be the usual place; found as docx-to-epub does. */
