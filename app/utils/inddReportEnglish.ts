@@ -21,7 +21,6 @@ const MESSAGES: Record<string, string> = {
   'left-out-endnote-story': 'Left out of the EPUB: text other than notes in the endnote frame, $1 paragraphs, $2 characters. Please confirm',
   'left-out-contents': 'Left out of the EPUB: the printed table of contents, $1 paragraphs, $2 characters',
   'left-out-note-number': 'Left out of the EPUB: typed note numbers, $1 paragraphs, $2 characters',
-  'left-out-note-title': 'Left out of the EPUB: headings of typed notes, now linked footnotes, $1 paragraphs, $2 characters',
   'left-out-in-picture': 'Left out of the text: words inside pictures, now in the picture descriptions, $1 paragraphs, $2 characters',
   'left-out-title-ornament': 'Left out of the EPUB: ornaments between the parts of a title, $1 paragraphs, $2 characters',
   'picture-order': '$1 pages have more than one picture. Their order and the places of their captions were worked out from the layout. Please check',
