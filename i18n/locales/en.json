@@ -697,6 +697,7 @@
   "indd_to_epub.judge_title": "AI is needed to judge the pictures on {n} pages",
   "indd_to_epub.judge_unavailable": "The AI service is not answering, so this has stopped. Please try again later",
   "indd_to_epub.judge_unanswered": "No answer from AI for PDF pages {pages}; they are skipped for now.",
+  "indd_to_epub.level": "Level {level}",
   "indd_to_epub.level_example": "Such as: {title}",
   "indd_to_epub.levels_change": "Change",
   "indd_to_epub.levels_summary": "The table of contents goes down to level {nav}, and titles of level {split} start a new page.",

@@ -89,7 +89,7 @@
           v-text="$t('docx_to_epub.column_heading')"
         />
         <span
-          class="w-20"
+          class="w-24"
           v-text="$t('docx_to_epub.column_level')"
         />
         <span
@@ -129,7 +129,7 @@
           :aria-label="`${row.text} · ${$t('docx_to_epub.column_level')}`"
           data-sentry-element="heading-level"
           size="sm"
-          class="w-20"
+          class="w-24"
           @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
         />
         <UBadge
@@ -173,11 +173,7 @@ const { headings, navLevel, disabled } = defineProps<{ headings: ReturnType<type
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }], levels: [] }>()
 const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setAll } = headings
 
-const LEVEL_ITEMS = [
-  { label: 'H1', value: 1 },
-  { label: 'H2', value: 2 },
-  { label: 'H3', value: 3 },
-]
+const LEVEL_ITEMS = computed(() => [1, 2, 3].map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })))
 const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
 
 const isShowingOptional = ref(false)
