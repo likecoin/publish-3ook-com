@@ -97,3 +97,34 @@ test('a login that has expired is offered to be signed in again', async () => {
   const { stop } = await refusedForm(refusal(401, 'TOKEN_EXPIRED'))
   stop()
 })
+
+test('signing in leaves what a send made meanwhile came to', async () => {
+  const { state, stop } = await refusedForm()
+  const signing = state.signInAgain()
+  reply = refusal(429, 'DAILY_QUOTA_EXCEEDED')
+  await state.send()
+  await endSignIn(signing)
+  assert.deepEqual([state.failure, state.isSignedInAgain, asked.length], ['quota', false, 2])
+  stop()
+})
+
+test('the form can be closed while the request is handed in, and shows how that ended when opened again', async () => {
+  const { state, stop } = await refusedForm()
+  const handedIn = Promise.withResolvers()
+  // With no address to upload to, the files count as sent.
+  reply = () => (asked.at(-1).endsWith('/complete') ? handedIn.promise : { id: 'A1', uploadUrls: [] })
+  Object.assign(state, { files: [] })
+  const sending = state.send()
+  await new Promise(resolve => setTimeout(resolve, 5))
+  assert.equal(state.isFinishing, true)
+  state.leave()
+  assert.deepEqual([state.isOpen, state.isSending], [false, true])
+  handedIn.resolve()
+  await sending
+  await state.open()
+  assert.deepEqual([state.isOpen, state.sentId], [true, 'A1'])
+  state.leave()
+  await state.open()
+  assert.equal(state.sentId, '')
+  stop()
+})

@@ -410,7 +410,7 @@
   "docx_to_epub.review_failed_wallet": "This account cannot use this feature yet. Please move your account to a new wallet first.",
   "docx_to_epub.review_file_count": "At most 60 Word files can be sent.",
   "docx_to_epub.review_file_size": "Each file must be 300 MB or smaller.",
-  "docx_to_epub.review_finishing": "The files are uploaded and your request is being sent. There is no need to press again; please keep this page open.",
+  "docx_to_epub.review_finishing": "The files are uploaded and your request is being sent, so it can no longer be cancelled. You may close this window, but please stay on this step until it is sent.",
   "docx_to_epub.review_message_label": "What should we look at?",
   "docx_to_epub.review_message_placeholder": "For example: a picture in chapter 3 is out of place; a quotation in chapter 5 is not indented.",
   "docx_to_epub.review_send": "Send",

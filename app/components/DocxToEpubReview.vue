@@ -145,9 +145,8 @@
           <UButton
             color="neutral"
             variant="outline"
-            :label="$t('common.cancel')"
-            :disabled="isFinishing"
-            @click="isSending ? cancel() : isOpen = false"
+            :label="isFinishing ? $t('common.close') : $t('common.cancel')"
+            @click="leave"
           />
           <UButton
             :label="$t('docx_to_epub.review_send')"
@@ -189,6 +188,8 @@ const message = ref('')
 const email = ref('')
 const hasConsent = ref(false)
 const isSignedInAgain = ref(false)
+// Closed while the request was being handed in, so how that ended is still to be shown.
+const isOutcomeUnseen = ref(false)
 
 const problem = computed(() => reviewProblem(files.value))
 const canSend = computed(() => (
@@ -196,6 +197,11 @@ const canSend = computed(() => (
 ))
 
 async function open() {
+  if (isOutcomeUnseen.value) {
+    isOutcomeUnseen.value = false
+    isOpen.value = true
+    return
+  }
   if (sentId.value) { message.value = '' }
   reset()
   isSignedInAgain.value = false
@@ -209,6 +215,16 @@ async function open() {
   }
 }
 
+// Once the files are being handed in it is too late to cancel, but not to close the form.
+function leave() {
+  if (isSending.value && !isFinishing.value) {
+    cancel()
+    return
+  }
+  isOutcomeUnseen.value = isFinishing.value
+  isOpen.value = false
+}
+
 async function send() {
   if (!isOpen.value || !canSend.value) { return }
   isSignedInAgain.value = false
@@ -217,7 +233,7 @@ async function send() {
 
 // Much may change while signing in, so sending is always asked for again.
 async function signInAgain() {
-  if (!await upgradeSessionPermissions() || isSending.value) { return }
+  if (!await upgradeSessionPermissions() || failure.value !== 'permission') { return }
   reset()
   isSignedInAgain.value = true
 }

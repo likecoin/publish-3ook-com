@@ -410,7 +410,7 @@
   "docx_to_epub.review_failed_wallet": "這個帳戶暫時不能使用這項功能，請先把帳戶轉移到新錢包。",
   "docx_to_epub.review_file_count": "Word 檔最多 60 個。",
   "docx_to_epub.review_file_size": "每個檔案不可超過 300 MB。",
-  "docx_to_epub.review_finishing": "檔案已上載，正在送出。請不用再按，也不要關閉此頁。",
+  "docx_to_epub.review_finishing": "檔案已上載，正在送出，不能再取消。你可以先關閉這個視窗，但送出前請留在這一步，不要離開此頁。",
   "docx_to_epub.review_message_label": "具體要求",
   "docx_to_epub.review_message_placeholder": "例如：第三章的圖片位置不對；第五章有一段引文沒有縮排。",
   "docx_to_epub.review_send": "送出",
