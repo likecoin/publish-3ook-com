@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, possibleGroups, possibleRows, reviewTitles, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -27,6 +27,26 @@ test('possibleGroups parts them by group only where there are too many to go thr
   const rowsOf = n => possibleRows([{ id: 0, own: lines(n).map(({ index }) => index).slice(0, -1) }, { id: n - 1, own: [n - 1] }], lines(n), [])
   assert.deepEqual(possibleGroups(rowsOf(30)), [])
   assert.deepEqual(possibleGroups([...rowsOf(31), { index: 50 }]).map(({ id, rows }) => [id, rows.length]), [[0, 30], [30, 1]])
+})
+
+test('addedRows lists what was picked by hand, less what is listed or joined to another since', () => {
+  const rows = addedRows(new Map([[1, 2], [2, 1], [9, 1]]), lines(5), [{ index: 2 }])
+  assert.deepEqual(rows, [{ index: 1, text: '第1行', level: 2, source: 'number', isHeading: true, isAdded: true }])
+})
+
+test('linesWith finds lines whatever their spaces and signs, the short ones first', () => {
+  const text = ['他說起山谷的燈火，'.repeat(9), '山谷　的燈', '山谷的燈', '山谷的燈', 'The Lamp'].map((one, index) => ({ index, text: one, inTable: index === 3 }))
+  assert.deepEqual(linesWith('「山谷的燈」', text, []).map(({ index }) => index), [1, 2, 0])
+  assert.deepEqual(linesWith('山谷的燈', text, [{ index: 1 }]).map(({ index }) => index), [2, 0])
+  assert.deepEqual(linesWith('the lamp', text, []).map(({ index }) => index), [4])
+  assert.deepEqual(linesWith(' 、', text, []), [])
+})
+
+test('levelToStart follows a title set alike, or the one before', () => {
+  const text = [['a', 20], ['b', 14], ['c', 14], ['d', 10], ['b', 14]].map(([styleName, fontSizePt], index) => ({ index, text: '', styleName, fontSizePt, bold: false, centered: false }))
+  const rows = [{ index: 0, level: 1, checked: true }, { index: 1, level: 3, checked: true }, { index: 2, level: 2, checked: false }]
+  assert.deepEqual([4, 3].map(index => levelToStart(index, rows, text)), [3, 3])
+  assert.equal(levelToStart(0, [], text), 1)
 })
 
 test('confirmedTitles keeps what was ticked by hand and AI names no longer', () => {

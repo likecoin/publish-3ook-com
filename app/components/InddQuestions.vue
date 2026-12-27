@@ -156,7 +156,7 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure, jacketChosen, jacketTexts } = questions
+const { named, namesAsked, versions, navLevel, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
 const { rows, levels, splitLevels, splitOffered } = headings
 
 // Such a book cannot be downloaded.
@@ -189,7 +189,7 @@ const navValue = computed({
   set: (value: string) => { navLevel.value = Number(value) as NavLevel },
 })
 const navHelp = computed(() => printedLevel.value
-  ? $t(printedLevel.value === printedLevelGiven.value ? 'indd_to_epub.nav_level_printed' : 'indd_to_epub.nav_level_moved', { level: printedLevel.value })
+  ? $t('indd_to_epub.nav_level_printed', { level: printedLevel.value })
   : $t('indd_to_epub.nav_level_untold'))
 
 const splitItems = computed(() => splitOffered.value.map(level => ({

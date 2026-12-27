@@ -146,7 +146,8 @@ export function titlesToMove<T extends Pick<TitleRow, 'index' | 'checked' | 'isH
 }
 
 type Look = Pick<ParaInfo, 'styleName' | 'fontSizePt' | 'bold' | 'centered'>
-const lookOf = ({ styleName, fontSizePt, bold, centered }: Look) => JSON.stringify([styleName, fontSizePt, bold, centered])
+/** How a line is set. */
+export const lookOf = ({ styleName, fontSizePt, bold, centered }: Look) => JSON.stringify([styleName, fontSizePt, bold, centered])
 /** The groups with the titles that were found later, each in one that has a title set as it is, of its own level if there is any; one like none is left out. */
 export function withFound<G extends { level: Level, own: number[] }>(groups: G[], found: { index: number, level: Level }[], infos: Look[]): G[] {
   const looks = new Map<string, G[]>()
@@ -161,16 +162,8 @@ export function withFound<G extends { level: Level, own: number[] }>(groups: G[]
   return groups.map(group => ({ ...group, own: [...group.own, ...others.filter(one => one.group === group).map(({ index }) => index)].sort((a, b) => a - b) }))
 }
 
-/** A group of titles with the level the file gives it, the one it has now, and how many of its titles the printed contents lists. */
-interface LevelledGroup { given: Level, level: Level | 0, titles: { text: string }[], listed: number }
-
-/** How deep the printed contents goes once groups of titles have other levels: to the deepest of those it lists. */
-export function printedLevelNow(printed: NavLevel | null, groups: LevelledGroup[]): NavLevel | null {
-  if (!printed || groups.every(({ given, level }) => given === level)) { return printed }
-  // One that has its level still speaks for it, however few of its titles were found in the contents.
-  const told = groups.filter(({ given, level, titles, listed }) => given <= printed && (given === level || listed * 2 >= titles.length)).map(({ level }) => level)
-  return (Math.max(0, ...told) || printed) as NavLevel
-}
+/** A group of titles with the level the file gives it and the one it has now. */
+interface LevelledGroup { given: Level, level: Level | 0, titles: { text: string }[] }
 
 const missingIn = (levels: (Level | 0)[], top: number): Level[] =>
   LEVELS.filter(level => !levels.includes(level) && level >= top && level < Math.max(...levels))

@@ -261,6 +261,7 @@
             :headings="headings"
             :nav-level="questions.navLevel.value"
             :publisher="questions.publisherFilled.value"
+            :page-name-of="questions.pageNameOf"
             :disabled="isBusy"
             @ai="askAi"
             @levels="goToStep(1)"

@@ -237,8 +237,10 @@ export function useInddToEpub() {
         warnings.value = groupInddWarnings(converted.flatMap(one => one.warnings))
         places.value = { files: named.map(({ name }) => name), pages: named.length ? pagesOfFiles(read) : new Map(), ...((files.isWhole.value || (pairs.length === 1 && taken[0])) && { whole: taken.flatMap(pages => pages!) }) }
         const titles = titleInfos(read)
+        const titleLines = await titleLinesOf(read)
+        if (!isCurrent()) { return }
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
-        headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read), read.possible)
+        headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read), read.possible, titleLines)
         await pictures.reset(read)
         if (!isCurrent()) { return }
         book.value = read

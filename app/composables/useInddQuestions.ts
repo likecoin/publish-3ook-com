@@ -4,7 +4,7 @@ import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
 
 /** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
 const FULL_DATE = '2026-12-31'.length
@@ -33,7 +33,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     const { titleGroups, infos } = book.value
     const isTitle = (index: number) => rowOf.value.get(index)?.checked || [...dropped.value.values()].some(own => own.has(index))
     // By the levels they were found with, as those chosen since would put them in other groups.
-    return withFound(titleGroups, headings.listed.value.filter(({ index, source }) => source !== 'word' && isTitle(index)), infos)
+    return withFound(titleGroups, headings.listed.value.filter(({ index }) => isTitle(index)), infos)
   })
   /** Each group with the level it has now and how many of its titles the printed contents has. */
   const groups = computed(() => alike.value.flatMap(({ id, level: given, own }) => {
@@ -70,9 +70,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   }
 
   /** How deep the printed list of contents goes, null where there is none to go by. */
-  const printedLevelGiven = computed(() => book.value?.contentsLevel ?? null)
-  /** The same by the levels its titles have now. */
-  const printedLevel = computed(() => printedLevelNow(printedLevelGiven.value, groups.value))
+  const printedLevel = computed(() => book.value?.contentsLevel ?? null)
   const navLevel = computed({
     get: () => navLevelWithin(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value),
     set: (level: NavLevel) => { navChoice.value = level },
@@ -124,5 +122,5 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** Whether any answer is in doubt, without which none is asked. */
   const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
 }

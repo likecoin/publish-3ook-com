@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -82,16 +82,6 @@ test('a group has the level of most of its ticked titles, and moves without thos
   assert.deepEqual(titlesToMove([row(1, 2, false), row(2, 2, false, false)]).map(({ index }) => index), [1])
   // One made text comes back as it was.
   assert.deepEqual(titlesToMove([row(1, 2, false), row(2, 2, false, false)], new Set([2])).map(({ index }) => index), [2])
-})
-
-test('printedLevelNow follows the titles the contents lists to their new level', () => {
-  const group = (given, level, listed = 5) => ({ given, level, titles: Array(5).fill({ text: '' }), listed })
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 2), group(3, 3, 0)]), 2)
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 3), group(2, 4, 0)]), 3)
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 0)]), 1)
-  // A group below that moves changes nothing, though few of the others were found in print.
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 2, 1), group(3, 4, 0)]), 2)
-  assert.equal(printedLevelNow(null, [group(1, 2)]), null)
 })
 
 test('outlineOfParts puts chapters under the title before them, without lower or unticked titles', () => {

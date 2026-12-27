@@ -108,7 +108,11 @@
         :key="row.index"
         :row="row"
         :disabled="disabled"
+        :can-join="joinable.has(row.index)"
+        :is-joined="joined.has(row.index)"
         @role="setRole(row.index, $event)"
+        @join="joinNext(row.index)"
+        @part="part(row.index)"
       />
       <template v-if="possibleLines.length || groups.length">
         <p
@@ -123,13 +127,13 @@
             <UCheckbox
               :model-value="checked"
               :disabled="disabled"
-              :aria-label="sample"
+              :aria-label="unticked.length ? sample : $t('indd_to_epub.possible_ticked')"
               data-sentry-element="heading-group-check"
               @update:model-value="tickGroup(own, unticked, level, $event === true)"
             />
             <span
               class="flex-1 min-w-0 truncate text-muted"
-              v-text="sample"
+              v-text="unticked.length ? sample : $t('indd_to_epub.possible_ticked')"
             />
             <span
               class="text-xs text-muted shrink-0"
@@ -152,7 +156,11 @@
               :key="row.index"
               :row="row"
               :disabled="disabled"
+              :can-join="joinable.has(row.index)"
+              :is-joined="joined.has(row.index)"
               @role="setRole(row.index, $event)"
+              @join="joinNext(row.index)"
+              @part="part(row.index)"
             />
           </template>
         </template>
@@ -161,7 +169,11 @@
           :key="row.index"
           :row="row"
           :disabled="disabled"
+          :can-join="joinable.has(row.index)"
+          :is-joined="joined.has(row.index)"
           @role="setRole(row.index, $event)"
+          @join="joinNext(row.index)"
+          @part="part(row.index)"
         />
       </template>
       <UButton
@@ -181,7 +193,11 @@
           :key="row.index"
           :row="row"
           :disabled="disabled"
+          :can-join="joinable.has(row.index)"
+          :is-joined="joined.has(row.index)"
           @role="setRole(row.index, $event)"
+          @join="joinNext(row.index)"
+          @part="part(row.index)"
         />
       </template>
     </div>
@@ -191,6 +207,11 @@
       variant="subtle"
       icon="i-heroicons-information-circle"
       :title="$t('docx_to_epub.no_headings')"
+    />
+    <HeadingSearch
+      :headings="headings"
+      :page-name-of="pageNameOf"
+      :disabled="disabled"
     />
   </div>
 </template>
@@ -203,15 +224,17 @@ import { possibleGroups } from '~/utils/inddToEpub'
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
-const { headings, navLevel, publisher, disabled } = defineProps<{
+const { headings, navLevel, publisher, pageNameOf, disabled } = defineProps<{
   headings: ReturnType<typeof useHeadingReview>
   navLevel: NavLevel
   /** The publisher that was filled in from the imprint. */
   publisher?: string
+  /** The page of the PDF a line is on, null where it was not found. */
+  pageNameOf: (index: number) => string | null
   disabled?: boolean
 }>()
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }], levels: [] }>()
-const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setRoles, setAll } = headings
+const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setRoles, setAll, joinable, joined, joinNext, part } = headings
 
 // Titles ticked or moved here may be deeper than the contents go.
 const unlisted = computed(() => rows.value.filter(({ checked, level }) => checked && level > navLevel).length)
@@ -226,7 +249,8 @@ const groups = computed(() => possibleGroups(rows.value).map(({ id, rows: own })
     id,
     rows: own,
     unticked: own.filter(({ checked }) => !checked),
-    sample: own.slice(0, 3).map(({ text }) => text).join($t('docx_to_epub.list_separator')),
+    // Those ticked are among the titles above.
+    sample: own.filter(({ checked }) => !checked).slice(0, 3).map(({ text }) => text).join($t('docx_to_epub.list_separator')),
     level: (ticked[0] ?? own[0]!).level,
     checked: ticked.length === own.length || (ticked.length ? 'indeterminate' as const : false),
   }
