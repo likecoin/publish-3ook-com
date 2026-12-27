@@ -160,6 +160,8 @@ function judgeFailureOf(error: unknown): JudgeFailure | null {
   const reason = aiFailureOf(error)
   if (reason !== 'failed') { return reason }
   if (!(error instanceof FetchError)) { return null }
+  // A server that does not have this yet has it for no page.
+  if (error.statusCode === 404) { return 'unavailable' }
   return WALLET_CODES.includes(getApiErrorCode(error) ?? '') ? 'wallet' : null
 }
 
@@ -186,6 +188,8 @@ interface JudgePagesOptions<Page, Item> {
   onRateLimit?: (seconds: number) => void
   signal: AbortSignal
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
+  /** Whether the pages left when the service is down are given to `onAnswer` too, for the report. */
+  isEachTold?: boolean
 }
 
 /**
@@ -195,7 +199,7 @@ interface JudgePagesOptions<Page, Item> {
  */
 export async function judgePages<Page, Item>(
   numbers: number[],
-  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
+  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep, isEachTold = true }: JudgePagesOptions<Page, Item>,
 ): Promise<JudgeFailure | null> {
   const queue = [...numbers]
   const told = new Set<number>()
@@ -286,7 +290,7 @@ export async function judgePages<Page, Item>(
   if (signal.aborted) { return failure }
   if (broken) { throw broken.reason }
   // The report says of these too that AI did not answer.
-  if (failure as JudgeFailure | null === 'unavailable') {
+  if (isEachTold && failure as JudgeFailure | null === 'unavailable') {
     for (const number of numbers.filter(one => !told.has(one))) {
       if (signal.aborted) { return failure }
       try {

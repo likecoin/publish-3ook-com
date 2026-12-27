@@ -79,6 +79,7 @@ const MESSAGES: Record<string, string> = {
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
   'notes-counted': 'The notes are numbered through the whole book, which may not be as in print. Please check',
+  'note-picture-unsure': '$1 pictures stand beside the notes, and which note they belong to is not certain. They follow the last note of that page. Please check',
   'note-without-text': '$1 note numbers have no note',
   'note-without-reference': '$1 notes have no number in the text',
   'typed-notes-linked': '$1 typed notes are now linked footnotes',

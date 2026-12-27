@@ -45,7 +45,13 @@ export function useInddToEpub() {
   const fileInHand = shallowRef<File | null>(null)
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
-  const pictures = usePictureJudging(progress, wholePdf)
+  const pictures = usePictureJudging(progress, wholePdf, () => describing.sent.value)
+  const describing = usePictureDescribing(progress, {
+    wholePdf,
+    pictures: computed(() => result.value?.nameless ?? []),
+    judged: () => pictures.sent.value,
+    language: () => meta.value.lang,
+  })
 
   const files = useInddFiles({
     readIndd,
@@ -82,6 +88,7 @@ export function useInddToEpub() {
     warnings.value = []
     headings.reset()
     pictures.reset()
+    describing.reset()
   }
   watch([indds, pdfs], () => {
     files.keep([...indds.value, ...pdfs.value])
@@ -240,6 +247,7 @@ export function useInddToEpub() {
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read), read.possible)
         await pictures.reset(read)
+        describing.reset(read)
         if (!isCurrent()) { return }
         book.value = read
       })
@@ -277,6 +285,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
+        descriptions: describing.descriptions.value,
         options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
@@ -339,7 +348,7 @@ export function useInddToEpub() {
   }
 
   return {
-    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
+    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, describing, questions,
     runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }

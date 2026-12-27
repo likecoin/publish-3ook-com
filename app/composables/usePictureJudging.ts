@@ -6,9 +6,9 @@ import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
 
 /**
  * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so.
- * `wholePdf` gives the PDFs of the book as one, or null once they are closed.
+ * `wholePdf` gives the PDFs of the book as one, or null once they are closed, and `sentElsewhere` how many pages were shown to AI for something else, which count among the same pages.
  */
-export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PdfSource | null>) {
+export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PdfSource | null>, sentElsewhere: () => number = () => 0) {
   const { t: $t } = useI18n()
   const apiFetch = useLikeCoApiFetch()
 
@@ -47,10 +47,13 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     if (answer?.reply !== null) { return 'settled' }
     return answer.isRefused ? 'refused' : 'unanswered'
   }
+  const sent = computed(() => [...answers.value.values()].filter(Boolean).length)
+  const fresh = computed(() => pages.value.filter(number => !answers.value.has(number)))
+  const room = computed(() => Math.max(0, PICTURE_PAGES_MAX - sentElsewhere() - answers.value.size))
   /** The pages that may still be sent, those past the most for a book being left out. */
-  const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter(number => [undefined, 'unanswered'].includes(stateOf(number))))
+  const pending = computed(() => pages.value.filter(number => stateOf(number) === 'unanswered').concat(fresh.value.slice(0, room.value)))
   /** The pages past that most, by number. */
-  const beyond = computed(() => pages.value.slice(PICTURE_PAGES_MAX).sort((a, b) => a - b))
+  const beyond = computed(() => fresh.value.slice(room.value).sort((a, b) => a - b))
   const answered = computed(() => pages.value.filter(number => stateOf(number) === 'settled').length)
   const unanswered = computed(() => pages.value.filter(number => stateOf(number) === 'unanswered').sort((a, b) => a - b))
   const refused = computed(() => pages.value.filter(number => stateOf(number) === 'refused').sort((a, b) => a - b))
@@ -96,7 +99,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   }
 
   return {
-    pages, pending, beyond, unanswered, refused, answered, judged, isSkipped, failure, isStoppable,
+    pages, pending, beyond, sent, unanswered, refused, answered, judged, isSkipped, failure, isStoppable,
     reset, run,
     skip: () => { isSkipped.value = true },
     stop: () => { controller?.abort() },
