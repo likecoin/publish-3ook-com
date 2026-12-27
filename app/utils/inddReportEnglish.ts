@@ -63,6 +63,7 @@ const MESSAGES: Record<string, string> = {
   'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole, with its text as the image description',
   'advert-title-pieced': 'The letters of book titles are set apart on $1 advertisement pages, and were joined into one in the image description. Please check their order',
   'pictures-described': 'The descriptions of $1 pictures were written by AI from what they show. Please check them',
+  'publisher-marks': '$1 small pictures on a title page or in the imprint were taken for the mark of the publisher, and are described so. Please change this if they are not',
   'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
