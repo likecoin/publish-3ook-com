@@ -293,7 +293,7 @@
             @apply="applyChoices"
           />
           <PictureDescribing
-            v-if="describing.pictures.value.length"
+            v-if="describing.pictures.value.length || describing.captioned.value.length"
             :describing="describing"
             :places="places"
             :disabled="isBusy"

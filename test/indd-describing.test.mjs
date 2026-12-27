@@ -18,12 +18,13 @@ Object.assign(globalThis, {
   },
 })
 globalThis.usePageAsking = (await import('../app/composables/usePageAsking.ts')).usePageAsking
+const { usePictureJudging } = await import('../app/composables/usePictureJudging.ts')
 const { usePictureDescribing } = await import('../app/composables/usePictureDescribing.ts')
 
 const BOOK = {}
 const pictureOn = number => ({ id: `p${number}`, number, description: '' })
 const refused = status => Object.assign(new FetchError('refused'), { status, statusCode: status })
-function describing({ pages = 3, judged = 0, unseen = [] } = {}) {
+function describing({ pages = 3, judged = 0, unseen = [], captioned = [] } = {}) {
   const lang = ref('zh-TW')
   requests.length = 0
   const progress = ref('')
@@ -31,6 +32,7 @@ function describing({ pages = 3, judged = 0, unseen = [] } = {}) {
   const own = effectScope().run(() => usePictureDescribing(progress, {
     wholePdf: async () => ({}),
     pictures: computed(() => pictures.value),
+    captioned: computed(() => captioned),
     judged: () => judged,
     language: () => lang.value,
     load: async () => ({
@@ -150,4 +152,30 @@ test('in another language AI is asked anew, and what the user wrote stays', asyn
   assert.deepEqual([[...own.descriptions.value.keys()], own.pending.value, own.sent.value], [['p1'], [2, 3], 2])
   await own.run()
   assert.equal(own.sent.value, 4)
+})
+
+test('a picture with a caption is shown with it, and neither sent nor counted', async () => {
+  answer = said
+  const { own } = describing({ pages: 2, captioned: [{ id: 'c', number: 9, caption: '圖1　山谷的木橋' }] })
+  assert.deepEqual(own.pending.value, [1, 2])
+  await own.run()
+  assert.equal(requests.length, 2)
+  assert.deepEqual([own.sent.value, own.descriptions.value.has('c'), own.captioned.value[0].caption], [2, false, '圖1　山谷的木橋'])
+})
+
+test('pages that a run of judging never sent leave their room to others', async () => {
+  requests.length = 0
+  const numbers = Array.from({ length: 80 }, (_, i) => i + 1)
+  const own = effectScope().run(() => usePictureJudging(ref(''), async () => ({}), () => 0, async () => ({
+    pagesToJudge: () => numbers,
+    pageToJudge: async ({ number }) => ({ page: { number }, items: [], image: new Uint8Array() }),
+  })))
+  await own.reset(BOOK)
+  answer = async () => { throw refused(404) }
+  await own.run()
+  assert.equal(own.failure.value, 'unavailable')
+  assert.deepEqual([own.sent.value, own.pending.value.length, own.unanswered.value.length], [0, 80, 80])
+  answer = async () => ({})
+  await own.run()
+  assert.deepEqual([own.sent.value, own.pending.value.length], [80, 0])
 })

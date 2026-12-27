@@ -7,7 +7,7 @@ import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
  * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so.
  * `wholePdf` gives the PDFs of the book as one, or null once they are closed, and `sentElsewhere` how many pages were shown to AI for something else, which count among the same pages.
  */
-export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PdfSource | null>, sentElsewhere: () => number = () => 0) {
+export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PdfSource | null>, sentElsewhere: () => number = () => 0, load: () => Promise<Pick<typeof import('@likecoin/docx-to-epub/idml'), 'pageToJudge' | 'pagesToJudge'>> = () => import('@likecoin/docx-to-epub/idml')) {
   const { t: $t } = useI18n()
   const { failure, isStoppable, cancel, run: ask, stop } = usePageAsking(progress, wholePdf)
 
@@ -24,7 +24,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     answers.value = new Map()
     isSkipped.value = false
     if (!book) { return }
-    const { pagesToJudge } = await import('@likecoin/docx-to-epub/idml')
+    const { pagesToJudge } = await load()
     if (isCurrent()) { pages.value = pagesToJudge(book) }
   }
   onScopeDispose(reset)
@@ -57,7 +57,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
       path: '/likernft/book/indd/pictures',
       message: page => $t('indd_to_epub.progress_judge', page),
       // Loaded within the run, for the buttons never to look idle.
-      prepare: async (pdf, number) => (await import('@likecoin/docx-to-epub/idml')).pageToJudge({ book, pdf, number }),
+      prepare: async (pdf, number) => (await load()).pageToJudge({ book, pdf, number }),
       onAnswer: (number, answer) => {
         const before = answers.value.get(number)
         // One sent in an earlier run stays counted.

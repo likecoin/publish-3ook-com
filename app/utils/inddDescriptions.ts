@@ -8,6 +8,9 @@ export interface AskedPage {
   sent: number
 }
 
+/** A picture that its caption tells of, which is what it is described as. */
+export type CaptionedPicture = Pick<NamelessPicture, 'id' | 'number' | 'image'> & { caption: string }
+
 type Told = ReadonlyMap<string, PictureDescription>
 type Asked = ReadonlyMap<number, AskedPage>
 

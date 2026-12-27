@@ -1,6 +1,6 @@
 import type { IdmlBook, NamelessPicture, PageToDescribe, PictureDescription, PictureItem } from '@likecoin/docx-to-epub/idml'
 import type { PdfSource } from '@likecoin/docx-to-epub'
-import type { AskedPage } from '~/utils/inddDescriptions'
+import type { AskedPage, CaptionedPicture } from '~/utils/inddDescriptions'
 import { isAskedFor, openPictures, pagesToDescribe, saidOf, withAsked, withTyped } from '~/utils/inddDescriptions'
 import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
 
@@ -8,9 +8,11 @@ import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
  * What the pictures show that nothing in the book tells of, for readers who cannot see them: written by AI only when whoever makes the book says so, or typed by them.
  * `pictures` are those of the last EPUB, and `judged` how many pages were shown to AI before, which count among the same pages.
  */
-export function usePictureDescribing(progress: Ref<string>, { wholePdf, pictures, judged, language, load = () => import('@likecoin/docx-to-epub/idml') }: {
+export function usePictureDescribing(progress: Ref<string>, { wholePdf, pictures, captioned = computed(() => []), judged, language, load = () => import('@likecoin/docx-to-epub/idml') }: {
   wholePdf: () => Promise<PdfSource | null>
   pictures: ComputedRef<NamelessPicture[]>
+  /** Those with a caption, which AI is never asked about. */
+  captioned?: ComputedRef<CaptionedPicture[]>
   judged: () => number
   language: () => string | undefined
   load?: () => Promise<Pick<typeof import('@likecoin/docx-to-epub/idml'), 'descriptionsIn' | 'pageToDescribe'>>
@@ -87,7 +89,7 @@ export function usePictureDescribing(progress: Ref<string>, { wholePdf, pictures
   }
 
   return {
-    pictures, plain, pending, beyond, unanswered, untold, written, sent, failure, isStoppable, descriptions, drafts, isDirty, isUnbuilt,
+    pictures, captioned, plain, pending, beyond, unanswered, untold, written, sent, failure, isStoppable, descriptions, drafts, isDirty, isUnbuilt,
     reset, run, stop,
     /** Tells which descriptions the EPUB now there was made with. */
     markBuilt: (own: typeof descriptions.value) => { built.value = own },

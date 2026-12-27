@@ -26,9 +26,10 @@
     >
       <summary
         class="cursor-pointer text-sm font-medium"
-        v-text="$t('indd_to_epub.describe_list', { n: pictures.length })"
+        v-text="$t(pictures.length ? 'indd_to_epub.describe_list' : 'indd_to_epub.describe_list_captioned', { n: rows.length })"
       />
       <p
+        v-if="pictures.length"
         class="mt-2 text-xs text-muted"
         v-text="$t('indd_to_epub.describe_list_hint')"
       />
@@ -48,7 +49,18 @@
             :label="row.label"
             class="grow min-w-0 px-1"
           >
+            <p
+              v-if="'caption' in row.picture"
+              class="text-sm"
+            >
+              {{ row.picture.caption }}
+              <span
+                class="text-xs text-muted"
+                v-text="$t('indd_to_epub.describe_captioned')"
+              />
+            </p>
             <UInput
+              v-else
               :model-value="textOf(row.picture)"
               :placeholder="$t('indd_to_epub.describe_plain')"
               :disabled="disabled"
@@ -78,16 +90,17 @@ const { t: $t } = useI18n()
 
 const { describing, places, disabled } = defineProps<{ describing: ReturnType<typeof usePictureDescribing>, places: PagesOfFiles, disabled?: boolean }>()
 const emit = defineEmits<{ describe: [], apply: [] }>()
-const { pictures, plain, pending, beyond, unanswered, untold, written, sent, failure, isStoppable, isDirty, isUnbuilt, stop, textOf, type } = describing
+const { pictures, captioned, plain, pending, beyond, unanswered, untold, written, sent, failure, isStoppable, isDirty, isUnbuilt, stop, textOf, type } = describing
 
-const rows = computed(() => pictures.value.map(picture => ({ id: picture.id, picture, label: nameFilePages($t('indd_to_epub.describe_label', { page: picture.number }), places) })))
+const listedPictures = computed(() => [...pictures.value, ...captioned.value].sort((a, b) => a.number - b.number))
+const rows = computed(() => listedPictures.value.map(picture => ({ id: picture.id, picture, label: nameFilePages($t('indd_to_epub.describe_label', { page: picture.number }), places) })))
 /** The pictures to show, made once the list is opened; one that stays the same keeps its own through another build. */
 const isOpen = ref(false)
 const urls = shallowRef(new Map<string, { url: string, data: Uint8Array }>())
-watch([pictures, isOpen], () => {
+watch([listedPictures, isOpen], () => {
   if (!isOpen.value) { return }
   const before = new Map(urls.value)
-  urls.value = new Map(pictures.value.map(({ id, image: { data, mediaType } }) => {
+  urls.value = new Map(listedPictures.value.map(({ id, image: { data, mediaType } }) => {
     const own = before.get(id)
     if (own?.data === data) {
       before.delete(id)

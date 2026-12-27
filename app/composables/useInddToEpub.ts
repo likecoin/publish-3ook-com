@@ -1,6 +1,7 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
 import type { BookFile, IdmlBook, IdmlBuildResult } from '@likecoin/docx-to-epub/idml'
 import type { OpenedPdf, ReadIndd } from '~/composables/useInddFiles'
+import type { CaptionedPicture } from '~/utils/inddDescriptions'
 import type { InddWarningGroup } from '~/utils/indd-convert'
 import { groupInddWarnings } from '~/utils/indd-convert'
 import { isZip, readIdmlFile } from '~/utils/idmlFile'
@@ -49,6 +50,7 @@ export function useInddToEpub() {
   const describing = usePictureDescribing(progress, {
     wholePdf,
     pictures: computed(() => result.value?.nameless ?? []),
+    captioned: computed(() => (result.value as { captioned?: CaptionedPicture[] } | null)?.captioned ?? []),
     judged: () => pictures.sent.value,
     language: () => meta.value.lang,
   })
