@@ -70,7 +70,9 @@ const MESSAGES: Record<string, string> = {
   'address-broken': 'Some web addresses are on two lines in print and may not be whole, so they are not links. Please check',
   'colour-voices': '$1 paragraphs are told apart by another colour and may be someone else speaking. The EPUB sets them in another typeface or in bold. Please check',
   'colour-stress': '$1 paragraphs have words that stand out by their colour, which are bold in the EPUB',
-  'title-page-unfound': 'No title page was found: the book does not have the title and author you typed in. Please check what you typed',
+  'title-page-unfound': 'No title page was found: the text of the book does not have the title and author you typed in. They may be mistyped, or be drawn as shapes. Please check',
+  'font-differs': 'The INDD sets the text in $1 and the PDF in $2, perhaps as a font was replaced when the PDF was made. The EPUB follows the INDD. Please check',
+  'picture-words-left': '$1 pictures are not in the EPUB, but the words in them or their captions are in the text. Please check',
   'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
@@ -133,6 +135,9 @@ const MESSAGES: Record<string, string> = {
   'cover-missing': 'There is no cover. Please upload a cover image',
 }
 
+// What the converter calls the typefaces, in place of the numbers of other messages.
+const TYPEFACES: Record<string, string> = { 明體: 'Song (Ming)', 黑體: 'Hei (sans serif)', 楷體: 'Kai', 仿宋: 'Fangsong' }
+
 const UNPLACED = 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'
 
 // The converter's own words in the details. Each stands alone, before or after a page.
@@ -185,6 +190,7 @@ const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' 
 // Each keeps the words of the book between its brackets.
 const DETAILS: Record<string, [RegExp, string][]> = {
   'contents-wording': [[/」，正文是「/, '」, in the text「']],
+  'picture-words-left': [[/圖內 (\d+) 段文字/, '$1 pieces of text in the picture'], [/，圖說(?=「)/, ', caption '], [/圖說(?=「)/, 'caption ']],
   'title-aligns': [[/」靠右$/, '」 to the right'], [/」靠左$/, '」 to the left'], [/」置中$/, '」 in the middle']],
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
   'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
@@ -214,7 +220,9 @@ function lineInEnglish(line: string): string {
 export function inEnglish(item: ReportItem): ReportItem {
   const leftOut = leftOutInEnglish(item)
   if (leftOut) { return leftOut }
-  const numbers = item.message.match(/\d+/g) ?? []
+  const numbers = item.code === 'font-differs'
+    ? [...item.message.matchAll(/(?:INDD|PDF) 是(明體|黑體|楷體|仿宋)/g)].map(([, name]) => TYPEFACES[name!]!)
+    : item.message.match(/\d+/g) ?? []
   const message = item.code === 'versions-differ' && item.message.includes('未能重新對位') ? UNPLACED : MESSAGES[item.code]
   // A message with fewer numbers than its English one has changed, and is better as it is.
   const isKnown = !!message && [...message.matchAll(/\$(\d)/g)].every(([, n]) => numbers[Number(n) - 1] !== undefined)

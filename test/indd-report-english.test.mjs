@@ -83,3 +83,8 @@ test('inEnglish says why the notes are numbered through the book', () => {
 test('inEnglish says how a title is aligned', () => {
   assert.equal(inEnglish(item('title-aligns', '有 1 個標題的對齊和同類標題不同', 'PDF 第 9 頁「鐘聲靠右」靠右')).detail, 'PDF page 9「鐘聲靠右」 to the right')
 })
+
+test('inEnglish names the typefaces that differ, and what stays of a picture', () => {
+  assert.match(inEnglish(item('font-differs', '正文的字體，INDD 是明體（宋體），PDF 是黑體，可能是匯出 PDF 時換了字型；EPUB 照 INDD，請核對')).message, /^The INDD sets the text in Song \(Ming\) and the PDF in Hei \(sans serif\),/)
+  assert.equal(inEnglish(item('picture-words-left', '有 2 幅圖沒有放入，圖內文字或圖說留在正文，請核對', 'PDF 第 9 頁：圖內 7 段文字，圖說「甲圖說」\nPDF 第 10 頁：圖說「乙」')).detail, 'PDF page 9: 7 pieces of text in the picture, caption 「甲圖說」\nPDF page 10: caption 「乙」')
+})

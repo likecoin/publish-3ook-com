@@ -246,7 +246,14 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
       const [page, { OPS }, { pdfPictures, throughLetters }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
       const list = await page.getOperatorList({ annotationMode: 0 })
       if (!throughLetters(list, OPS).size) { plain.add(number) }
-      const found = pdfPictures(list, OPS)
+      // Before the clean-up below, which lets go of the fonts too.
+      const { items } = await page.getTextContent()
+      const names = new Set(items.flatMap(item => ('fontName' in item ? item.fontName : [])))
+      const fonts = Object.fromEntries([...names].flatMap((key) => {
+        const name: unknown = page.commonObjs.has(key) ? page.commonObjs.get(key)?.name : undefined
+        return typeof name === 'string' ? [[key, name]] : []
+      }))
+      const found = { ...pdfPictures(list, OPS), fonts }
       // The page's images stay in memory otherwise, a gigabyte over a whole book.
       page.cleanup()
       return checked(number, found)
