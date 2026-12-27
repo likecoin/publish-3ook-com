@@ -49,18 +49,18 @@
             class="grow min-w-0 px-1"
           >
             <UInput
-              :model-value="drafts[row.id] ?? row.description"
+              :model-value="textOf(row.picture)"
               :placeholder="$t('indd_to_epub.describe_plain')"
               :disabled="disabled"
               class="w-full"
-              @update:model-value="drafts[row.id] = String($event)"
+              @update:model-value="type(row.picture, String($event))"
             />
           </UFormField>
         </li>
       </ul>
     </details>
     <UButton
-      v-if="isDirty"
+      v-if="isDirty || (isUnbuilt && !isStoppable)"
       class="self-start"
       :label="$t('indd_to_epub.describe_apply')"
       :disabled="disabled"
@@ -78,9 +78,9 @@ const { t: $t } = useI18n()
 
 const { describing, places, disabled } = defineProps<{ describing: ReturnType<typeof usePictureDescribing>, places: PagesOfFiles, disabled?: boolean }>()
 const emit = defineEmits<{ describe: [], apply: [] }>()
-const { pictures, plain, pending, beyond, unanswered, untold, written, sent, failure, isStoppable, drafts, isDirty, stop } = describing
+const { pictures, plain, pending, beyond, unanswered, untold, written, sent, failure, isStoppable, isDirty, isUnbuilt, stop, textOf, type } = describing
 
-const rows = computed(() => pictures.value.map(({ id, number, description }) => ({ id, description, label: nameFilePages($t('indd_to_epub.describe_label', { page: number }), places) })))
+const rows = computed(() => pictures.value.map(picture => ({ id: picture.id, picture, label: nameFilePages($t('indd_to_epub.describe_label', { page: picture.number }), places) })))
 /** The pictures to show, made once the list is opened; one that stays the same keeps its own through another build. */
 const isOpen = ref(false)
 const urls = shallowRef(new Map<string, { url: string, data: Uint8Array }>())

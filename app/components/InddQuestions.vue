@@ -14,7 +14,7 @@
         v-text="$t(`indd_to_epub.question_${namesAsked!}`)"
       />
       <UFormField
-        v-for="{ key, printed, use, isSame, isFound, company } in named"
+        v-for="{ key, printed, uses, isSame, isFound, company } in named"
         :key="key"
         :label="$t(key === 'date' ? 'indd_to_epub.date_label' : `docx_to_epub.${key}_label`)"
       >
@@ -33,7 +33,7 @@
               name="i-heroicons-check-circle"
               class="text-success shrink-0"
             />
-            {{ company && meta.publisher === use ? $t('indd_to_epub.question_names_brand', { company, brand: use }) : $t('indd_to_epub.question_names_same') }}
+            {{ company && meta.publisher === uses[0] ? $t('indd_to_epub.question_names_brand', { company, brand: uses[0] }) : $t('indd_to_epub.question_names_same') }}
           </span>
           <span
             v-else-if="isSame === false || isFound"
@@ -45,12 +45,14 @@
             />
             {{ isFound ? $t('indd_to_epub.question_title_found') : printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
             <UButton
-              v-if="use"
+              v-for="use in uses"
+              :key="use"
               color="neutral"
               variant="outline"
               size="xs"
+              class="max-w-full whitespace-normal text-left"
               :disabled="disabled"
-              :label="use === printed ? $t('indd_to_epub.question_names_use') : $t('indd_to_epub.question_names_use_this', { text: use })"
+              :label="uses.length === 1 && use === printed ? $t('indd_to_epub.question_names_use') : $t('indd_to_epub.question_names_use_this', { text: use })"
               @click="meta[key] = use"
             />
           </span>
@@ -98,7 +100,7 @@
 
     <InddJacket
       v-if="jacketTexts.length"
-      v-model="jacket"
+      v-model="jacketChosen"
       :texts="jacketTexts"
       :disabled="disabled"
     />
@@ -154,7 +156,7 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure, jacket, jacketTexts } = questions
+const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure, jacketChosen, jacketTexts } = questions
 const { rows, levels, splitLevels, splitOffered } = headings
 
 // Such a book cannot be downloaded.

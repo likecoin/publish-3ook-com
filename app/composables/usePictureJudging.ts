@@ -36,11 +36,12 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     if (answer?.reply !== null) { return 'settled' }
     return answer.isRefused ? 'refused' : 'unanswered'
   }
-  const sent = computed(() => [...answers.value.values()].filter(Boolean).length)
-  const fresh = computed(() => pages.value.filter(number => !answers.value.has(number)))
-  const room = computed(() => Math.max(0, PICTURE_PAGES_MAX - sentElsewhere() - answers.value.size))
+  const sent = computed(() => [...answers.value.values()].filter(answer => answer && !answer.isUnsent).length)
+  /** Those not sent yet, for which there has to be room, among them any that a run ended before. */
+  const fresh = computed(() => pages.value.filter(number => !answers.value.has(number) || answers.value.get(number)?.isUnsent))
+  const room = computed(() => Math.max(0, PICTURE_PAGES_MAX - sentElsewhere() - sent.value))
   /** The pages that may still be sent, those past the most for a book being left out. */
-  const pending = computed(() => pages.value.filter(number => stateOf(number) === 'unanswered').concat(fresh.value.slice(0, room.value)))
+  const pending = computed(() => pages.value.filter(number => stateOf(number) === 'unanswered' && !answers.value.get(number)?.isUnsent).concat(fresh.value.slice(0, room.value)))
   /** The pages past that most, by number. */
   const beyond = computed(() => fresh.value.slice(room.value).sort((a, b) => a - b))
   const answered = computed(() => pages.value.filter(number => stateOf(number) === 'settled').length)
@@ -57,7 +58,12 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
       message: page => $t('indd_to_epub.progress_judge', page),
       // Loaded within the run, for the buttons never to look idle.
       prepare: async (pdf, number) => (await import('@likecoin/docx-to-epub/idml')).pageToJudge({ book, pdf, number }),
-      onAnswer: (number, answer) => { answers.value = new Map(answers.value).set(number, answer) },
+      onAnswer: (number, answer) => {
+        const before = answers.value.get(number)
+        // One sent in an earlier run stays counted.
+        if (answer?.isUnsent && before && !before.isUnsent) { return }
+        answers.value = new Map(answers.value).set(number, answer)
+      },
     })
   }
 

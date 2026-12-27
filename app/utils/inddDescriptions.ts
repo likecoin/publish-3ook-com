@@ -11,6 +11,9 @@ export interface AskedPage {
 type Told = ReadonlyMap<string, PictureDescription>
 type Asked = ReadonlyMap<number, AskedPage>
 
+/** What a picture is to be described as, which the last EPUB may not have yet. */
+export const saidOf = ({ id, description }: NamelessPicture, told: Told): string => told.get(id)?.text ?? description
+
 /** Whether a picture was asked about for good, whatever came of it. */
 export function isAskedFor(asked: Asked, { id, number }: NamelessPicture): boolean {
   const page = asked.get(number)
@@ -40,19 +43,20 @@ export function pagesToDescribe(pictures: NamelessPicture[], told: Told, asked: 
   return { pending, beyond }
 }
 
-/** The pages with what came of one of them put in. */
-export function withAsked(asked: Asked, number: number, ids: string[], state: AskedPage['state']): Map<number, AskedPage> {
+/** The pages with what came of one of them put in, `isSent` false for one with nothing on it to show. */
+export function withAsked(asked: Asked, number: number, ids: string[], state: AskedPage['state'], isSent = true): Map<number, AskedPage> {
   const before = asked.get(number)
   const isAgain = !!before && ids.every(id => before.ids.has(id))
-  return new Map(asked).set(number, { ids: new Set([...before?.ids ?? [], ...ids]), state, sent: (before?.sent ?? 0) + (isAgain ? 0 : 1) })
+  return new Map(asked).set(number, { ids: new Set([...before?.ids ?? [], ...ids]), state, sent: (before?.sent ?? 0) + (isAgain || !isSent ? 0 : 1) })
 }
 
 /** The descriptions with what someone typed put in, "" being the plain name, and those left as they were passed over. */
 export function withTyped(told: Told, pictures: NamelessPicture[], drafts: Readonly<Record<string, string>>): Map<string, PictureDescription> {
   const out = new Map(told)
-  for (const { id, description } of pictures) {
+  for (const one of pictures) {
+    const { id } = one
     const text = drafts[id]?.replace(/\s+/g, ' ').trim()
-    if (text !== undefined && text !== description) { out.set(id, { text, isByUser: true }) }
+    if (text !== undefined && text !== saidOf(one, told)) { out.set(id, { text, isByUser: true }) }
   }
   return out
 }

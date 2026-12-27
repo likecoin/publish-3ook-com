@@ -179,6 +179,8 @@ export interface PageReply {
   reply: unknown
   /** The server will not take this page, however often it is asked. */
   isRefused?: true
+  /** The run ended before it was sent. */
+  isUnsent?: true
 }
 const NO_REPLY: PageReply = { reply: null }
 // What the server says of a page itself; another refusal, as by a proxy, may pass.
@@ -299,7 +301,7 @@ export async function judgePages<Page, Item>(
       if (signal.aborted) { return failure }
       try {
         const shown = await prepare(number)
-        tell(number, shown && { page: shown.page, ...NO_REPLY })
+        tell(number, shown && { page: shown.page, ...NO_REPLY, isUnsent: true })
       }
       catch (error) { undrawn ??= { error } }
     }

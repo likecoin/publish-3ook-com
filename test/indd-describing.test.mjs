@@ -3,13 +3,13 @@ import './helpers/app-loader.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FetchError } from 'ofetch'
-import { computed, effectScope, ref, shallowRef } from 'vue'
+import { computed, effectScope, ref, shallowRef, watch } from 'vue'
 
 let answer
 const requests = []
 // The composables lean on Nuxt auto-imports, so provide them before loading them.
 Object.assign(globalThis, {
-  computed, ref, shallowRef,
+  computed, ref, shallowRef, watch,
   onScopeDispose: () => {},
   useI18n: () => ({ t: (key, given) => `${key} ${JSON.stringify(given ?? {})}` }),
   useLikeCoApiFetch: () => async (path, options) => {
@@ -23,7 +23,8 @@ const { usePictureDescribing } = await import('../app/composables/usePictureDesc
 const BOOK = {}
 const pictureOn = number => ({ id: `p${number}`, number, description: '' })
 const refused = status => Object.assign(new FetchError('refused'), { status, statusCode: status })
-function describing({ pages = 3, judged = 0 } = {}) {
+function describing({ pages = 3, judged = 0, unseen = [] } = {}) {
+  const lang = ref('zh-TW')
   requests.length = 0
   const progress = ref('')
   const pictures = shallowRef(Array.from({ length: pages }, (_, i) => pictureOn(i + 1)))
@@ -31,14 +32,14 @@ function describing({ pages = 3, judged = 0 } = {}) {
     wholePdf: async () => ({}),
     pictures: computed(() => pictures.value),
     judged: () => judged,
-    language: () => 'zh-TW',
+    language: () => lang.value,
     load: async () => ({
-      pageToDescribe: async ({ number, pictures: open }) => ({ ids: { P1: open.find(one => one.number === number).id }, items: [{ id: 'P1' }], image: new Uint8Array([number]) }),
+      pageToDescribe: async ({ number, pictures: open }) => unseen.includes(number) ? null : ({ ids: { P1: open.find(one => one.number === number).id }, items: [{ id: 'P1' }], image: new Uint8Array([number]) }),
       descriptionsIn: ({ ids }, reply) => new Map((reply?.descriptions ?? []).map(({ id, text }) => [ids[id], text])),
     }),
   }))
   own.reset(BOOK)
-  return { own, progress, pictures }
+  return { own, progress, pictures, lang }
 }
 const said = async () => ({ descriptions: [{ id: 'P1', text: '一座木橋' }] })
 
@@ -108,4 +109,45 @@ test('a book that is left while it is asked about gets nothing of it', async () 
   }
   await own.run()
   assert.deepEqual([own.descriptions.value.size, own.sent.value, progress.value], [0, 0, ''])
+})
+
+test('a page with nothing to be seen on it is not asked about again, nor counted', async () => {
+  answer = said
+  const { own } = describing({ pages: 2, unseen: [2] })
+  await own.run()
+  assert.deepEqual([own.pending.value, own.sent.value, own.untold.value.map(({ id }) => id)], [[], 1, ['p2']])
+})
+
+test('what is typed and taken back leaves the picture to AI', async () => {
+  answer = said
+  const { own, pictures } = describing({ pages: 1 })
+  const [one] = pictures.value
+  own.type(one, '木')
+  assert.equal(own.isDirty.value, true)
+  own.type(one, '')
+  await own.run()
+  assert.deepEqual([own.isDirty.value, own.textOf(one)], [false, '一座木橋'])
+})
+
+test('descriptions wait for an EPUB that has them, however often it fails to be made', () => {
+  const { own, pictures } = describing()
+  const [one] = pictures.value
+  own.type(one, '木橋')
+  own.applyDrafts()
+  assert.deepEqual([own.isUnbuilt.value, own.isDirty.value, own.textOf(one)], [true, false, '木橋'])
+  own.markBuilt(own.descriptions.value)
+  assert.equal(own.isUnbuilt.value, false)
+})
+
+test('in another language AI is asked anew, and what the user wrote stays', async () => {
+  answer = said
+  const { own, pictures, lang } = describing()
+  own.type(pictures.value[0], '木橋')
+  own.applyDrafts()
+  await own.run()
+  assert.deepEqual([own.pending.value, own.sent.value], [[], 2])
+  lang.value = 'en'
+  assert.deepEqual([[...own.descriptions.value.keys()], own.pending.value, own.sent.value], [['p1'], [2, 3], 2])
+  await own.run()
+  assert.equal(own.sent.value, 4)
 })

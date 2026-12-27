@@ -269,6 +269,7 @@ export function useInddToEpub() {
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
+    const described = describing.descriptions.value
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
       const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
@@ -285,7 +286,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        descriptions: describing.descriptions.value,
+        descriptions: described,
         options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
@@ -304,6 +305,7 @@ export function useInddToEpub() {
     const ofPages = [...unpairedItems(uneven, read, built.report), ...pairedItems(uneven)]
     result.value = { ...built, report: [...leftOut, ...ofPages, ...built.report] }
     builtChoices.value = chosen
+    describing.markBuilt(described)
   }
 
   /** Nothing else is to change the files meanwhile, as the text of a whole PDF is read for it. */

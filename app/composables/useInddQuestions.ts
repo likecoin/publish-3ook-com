@@ -16,9 +16,11 @@ const FULL_DATE = '2026-12-31'.length
 export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>, headings: ReturnType<typeof useHeadingReview>, places: Ref<PagesOfFiles>) {
   const { t: $t } = useI18n()
   const navChoice = ref<NavLevel | null>(null)
-  /** The texts of the jacket that go in, by what each was said to be. */
-  const jacket = shallowRef<Record<string, JacketKind>>({})
+  /** The texts of the jacket that go in, by what each was said to be, null until it is. */
+  const jacketChosen = shallowRef<Record<string, JacketKind | null>>({})
+  const jacket = computed(() => Object.fromEntries(Object.entries(jacketChosen.value).filter((one): one is [string, JacketKind] => !!one[1])))
   const jacketTexts = computed(() => book.value?.jacket ?? [])
+  const jacketUnsaid = computed(() => jacketTexts.value.filter(({ id }) => jacketChosen.value[id] === null))
   /** The publisher that was filled in from an imprint, to go when that of another book is read. */
   const filled = ref('')
 
@@ -51,7 +53,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
       meta.value.publisher = filled.value
     }
     navChoice.value = null
-    jacket.value = {}
+    jacketChosen.value = {}
     dropped.value = new Map()
   }, { flush: 'sync' })
   const notesOf = (group: typeof groups.value[number]) => levelNotes(group, groups.value)
@@ -97,17 +99,17 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** What the imprint has, and whether what was typed goes by it, null where there is no telling; a title it does not label is only looked for. */
   const named = computed(() => {
     if (!titleTexts.value) { return [] }
-    const { title, fullTitle = title ?? null, author, publisher, publishers, company, date } = book.value?.named ?? {}
+    const { title, fullTitle = title ?? null, author, publisher, publisherNames, publishers, company, date } = book.value?.named ?? {}
     const typed = meta.value
-    const names = publisher ? [publisher, ...(company ? [company] : [])] : publishers ?? []
+    const names = publisherNames ?? publishers ?? []
     const isSameAs = title ? isTitleOf(typed.title, title, fullTitle!) : isTitlePrinted(typed.title, titleTexts.value)
     return [
       // Words that are only found there may as well be the subtitle.
-      { key: 'title' as const, printed: fullTitle, use: title, isSame: title || !isSameAs ? isSameAs : null, isFound: !title && !!isSameAs },
-      ...(author ? [{ key: 'author' as const, printed: author, use: author, isSame: hasAuthors(typed.author, author) }] : []),
-      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? names.join('／'), use: publisher, company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
+      { key: 'title' as const, printed: fullTitle, uses: [...new Set([title, fullTitle])].filter(text => !!text) as string[], isSame: title || !isSameAs ? isSameAs : null, isFound: !title && !!isSameAs },
+      ...(author ? [{ key: 'author' as const, printed: author, uses: [author], isSame: hasAuthors(typed.author, author) }] : []),
+      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? names.join('／'), uses: publisher ? [publisher] : [], company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
       // Print mostly names the month alone, and the day is for the user to give, who need not.
-      ...(date ? [{ key: 'date' as const, printed: date, use: date.length === FULL_DATE ? date : undefined, isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
+      ...(date ? [{ key: 'date' as const, printed: date, uses: date.length === FULL_DATE ? [date] : [], isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
     ]
   })
   /** The publisher as it was filled in, none where someone typed another. */
@@ -122,5 +124,5 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** Whether any answer is in doubt, without which none is asked. */
   const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketTexts, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
 }
