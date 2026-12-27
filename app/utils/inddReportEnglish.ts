@@ -16,6 +16,7 @@ const MESSAGES: Record<string, string> = {
   'left-out-no-frame': 'Left out of the EPUB: text that is on no page, $1 paragraphs, $2 characters. Please confirm',
   'left-out-not-in-pdf': 'Left out of the EPUB: pages that the PDF does not have (such as the jacket), $1 paragraphs, $2 characters. Please confirm',
   'jacket-added': 'The texts of the jacket you chose are in the EPUB, as $1 chapters',
+  'jacket-code-lost': 'The text of the jacket speaks of a QR code, but neither the code nor an address is in the EPUB, so readers cannot look it up. Please add the address or the picture',
   'left-out-running-head': 'Left out of the EPUB: running heads and page numbers, $1 paragraphs, $2 characters',
   'left-out-endnote-story': 'Left out of the EPUB: text other than notes in the endnote frame, $1 paragraphs, $2 characters. Please confirm',
   'left-out-contents': 'Left out of the EPUB: the printed table of contents, $1 paragraphs, $2 characters',
