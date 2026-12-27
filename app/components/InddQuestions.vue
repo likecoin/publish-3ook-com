@@ -158,7 +158,7 @@ const { questions, headings, wording, disabled } = defineProps<{
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
 const { named, namesAsked, versions, navLevel, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
-const { rows, levels, splitLevels, splitOffered } = headings
+const { rows, main, levels, splitLevels, splitOffered } = headings
 const hasSections = computed(() => rows.value.some(row => row.checked && isNeverListed(row)))
 
 // Such a book cannot be downloaded.
@@ -175,7 +175,7 @@ const differences = computed(() => versions.value.flatMap((item) => {
   ]
 }).join('\n'))
 
-const ticked = computed(() => rows.value.filter(row => row.checked && !isNeverListed(row)))
+const ticked = computed(() => main.value.filter(({ checked }) => checked))
 const describe = (level: number) => {
   const example = ticked.value.find(row => row.level === level)?.text.trim()
   return example && $t('indd_to_epub.level_example', { title: example })

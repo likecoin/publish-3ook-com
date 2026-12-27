@@ -24,11 +24,10 @@ export interface TitleLines {
   /** The line after a title that may be more of it. */
   after: (first: number) => number | null
   isJoined: (first: number) => boolean
-  /** The other lines that a title will be parted into, but for those joined by hand, which go first and are what they were. */
-  others: (first: number) => number[]
-  /** Each gives the paragraphs anew. */
+  /** Gives the paragraphs anew. */
   join: (first: number, second: number) => ParaInfo[]
-  part: (first: number) => ParaInfo[]
+  /** Gives them too, with the lines now apart that were not joined by hand, which were never on their own. */
+  part: (first: number) => { paragraphs: ParaInfo[], others: number[] }
 }
 /** Those of a book, which keeps what is joined. */
 export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
@@ -37,21 +36,14 @@ export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
   return {
     after: first => lineAfterTitle(book, first),
     isJoined: first => book.joined.has(first),
-    others: (first) => {
-      const own: number[] = []
-      for (let next = book.joined.get(first); next !== undefined && !own.includes(next); next = book.joined.get(next)) { own.push(next) }
-      return own.some(index => byHand.has(index)) ? [] : own
-    },
     join: (first, second) => {
       joinTitles(book, first, second)
       byHand.add(second)
       return titleInfos(book)
     },
     part: (first) => {
-      partTitle(book, first, byHand)
-      const seconds = new Set(book.joined.values())
-      for (const index of byHand) { if (!seconds.has(index)) { byHand.delete(index) } }
-      return titleInfos(book)
+      const others = partTitle(book, first, byHand).filter(index => !byHand.delete(index))
+      return { paragraphs: titleInfos(book), others }
     },
   }
 }
@@ -170,7 +162,9 @@ export function useHeadingReview(progress: Ref<string>) {
     return [...known.value, ...confirmed.value.flatMap(row => (texts.has(row.index) ? [{ ...row, text: texts.get(row.index)! }] : []))].sort((a, b) => a.index - b.index)
   })
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
-  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value.map(row => (sections.value.has(row.index) ? { ...row, isSection: true as const } : row)), edits.value))
+  // One joined to the name of its section is a title as others are.
+  const isSection = (index: number) => sections.value.has(index) && !lines.value?.isJoined(index)
+  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value.map(row => (isSection(row.index) ? { ...row, isSection: true as const } : row)), edits.value))
   /** Those that may be in the contents and start a page. */
   const main = computed(() => rows.value.filter(row => !isNeverListed(row)))
   const gaps = computed(() => chapterGaps(paragraphs.value, main.value))
@@ -222,14 +216,13 @@ export function useHeadingReview(progress: Ref<string>) {
     if (!lines.value) { return }
     generation.bump()
     const row = rows.value.find(({ index }) => index === first)
-    // Those that were never on their own are what the whole was made.
+    const { paragraphs: next, others } = lines.value.part(first)
     if (row) {
-      const others = lines.value.others(first)
       // Each has to be in the list for it to be unticked.
       if (row.checked) { added.value = new Map([...added.value, ...others.map(index => [index, row.level] as const)]) }
       setRoles(others, row.checked ? roleOfLevel(row.level) : 'body')
     }
-    paragraphs.value = lines.value.part(first)
+    paragraphs.value = next
   }
 
   const searched = computed(() => searchLines(paragraphs.value))
@@ -254,6 +247,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setRoles, setAll, search, addTitle, joinable, joined, joinNext, part,
-    isTrusted, imprint, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
+    isTrusted, imprint, listed, rows, main, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }
