@@ -292,14 +292,6 @@
             :disabled="isBusy"
             @apply="applyChoices"
           />
-          <PictureDescribing
-            v-if="describing.pictures.value.length || describing.captioned.value.length"
-            :describing="describing"
-            :places="places"
-            :disabled="isBusy"
-            @describe="describePictures"
-            @apply="applyDescriptions"
-          />
           <div class="grid lg:grid-cols-2 gap-6">
             <DocxToEpubReport
               v-model:confirmed="confirmed"
@@ -451,7 +443,7 @@ const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
 
 const {
-  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, describing, questions,
+  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
   runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
@@ -555,7 +547,7 @@ const canGoNext = computed(() => {
     case 1: return !!(areFilesReady.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
     case 2: return !!(book.value && !questions.jacketUnsaid.value.length && meta.value.title.trim() && meta.value.author.trim())
     case 3: return !!book.value
-    default: return !!result.value && !hasUnappliedChoices.value && !describing.isDirty.value && !describing.isUnbuilt.value
+    default: return !!result.value && !hasUnappliedChoices.value
   }
 })
 
@@ -628,29 +620,14 @@ async function askAi(options: Parameters<typeof headings.runAi>[0]) {
   if (!isBusy.value) { await headings.runAi(options) }
 }
 
-async function showPagesToAi(run: () => Promise<void>, failed: string) {
+async function judgePictures() {
+  if (isBusy.value) { return }
   clearFailure()
-  try { await run() }
+  try { await pictures.run() }
   catch (error) {
     if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
-    else { showErrorToast(failed, { description: (error as Error)?.message }) }
+    else { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
   }
-}
-
-async function judgePictures() {
-  if (!isBusy.value) { await showPagesToAi(pictures.run, $t('indd_to_epub.judge_failed')) }
-}
-
-async function describePictures() {
-  if (isBusy.value) { return }
-  await showPagesToAi(describing.run, $t('indd_to_epub.describe_failed'))
-  // Those that came before it failed go in too.
-  if (result.value && describing.isUnbuilt.value) { await applyChoices() }
-}
-
-async function applyDescriptions() {
-  describing.applyDrafts()
-  await applyChoices()
 }
 
 async function applyChoices() {

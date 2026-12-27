@@ -131,13 +131,12 @@ test('cleanMeta drops the fields left empty', () => {
 })
 
 // Shows each page to a made-up AI, which answers or throws as `ask` says.
-async function judge(numbers, ask, { prepare, signal = new AbortController().signal, onAnswer, wait, isEachTold } = {}) {
+async function judge(numbers, ask, { prepare, signal = new AbortController().signal, onAnswer, wait } = {}) {
   const answers = []
   const waits = []
   const failure = await judgePages(numbers, {
     prepare: prepare ?? (async number => ({ page: number, items: [], image: new Uint8Array() })),
     ask,
-    isEachTold,
     signal,
     onAnswer: (number, answer) => {
       answers.push([number, answer?.reply])
@@ -187,16 +186,6 @@ test('judgePages takes five pages in a row without an answer for a service that 
   // Those not sent have no answer either, which the report then says.
   assert.deepEqual(answers.slice(2), Array.from({ length: 18 }, (_, i) => [i + 3, null]))
   assert.ok(asked.size <= 2 + 5 + 2)
-})
-
-test('judgePages ends at once at a server that does not have this yet, telling of the pages left only when asked to', async () => {
-  let asked = 0
-  const { answers, failure } = await judge([1, 2, 3, 4, 5, 6, 7, 8], async () => {
-    asked += 1
-    throw refused(404)
-  }, { isEachTold: false })
-  assert.deepEqual([answers, failure], [[], 'unavailable'])
-  assert.ok(asked <= 3)
 })
 
 test('judgePages does not take a page that is refused as it is for a service that is down', async () => {

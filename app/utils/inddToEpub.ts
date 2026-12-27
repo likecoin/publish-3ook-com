@@ -144,17 +144,13 @@ export function possibleGroups<Row extends TitleCandidate>(rows: Row[]): { id: n
 /** The most pages of one book that are shown to AI; the rest are left out and listed. */
 export const PICTURE_PAGES_MAX = 80
 const PICTURES_AT_ONCE = 3
-// The server gives up on AI after so long, and the proxy before it at about 60 seconds.
-const SERVER_TIMEOUT_S = 45
+// The server gives up on AI after 45 seconds, and the proxy before it at about 60.
 const PICTURE_TIMEOUT_MS = 65 * 1000
 const PICTURE_RETRY_DELAYS_MS = [2000, 5000, 10000]
 // A reply that cannot be used is charged too, so a run has a limit of its own.
 const PICTURE_RETRIES_MAX = 40
 // This many pages without an answer, one after another, are taken for a service that is down.
 const UNANSWERED_IN_A_ROW = 5
-
-/** The longest that so many pages take when none is asked twice. */
-export const minutesForPages = (pages: number) => Math.ceil(Math.ceil(pages / PICTURES_AT_ONCE) * SERVER_TIMEOUT_S / 60)
 
 export type JudgeFailure = AiFailure | 'wallet' | 'unavailable'
 const WALLET_CODES = ['WALLET_NOT_SET', 'LIKE_WALLET_NOT_SUPPORTED']
@@ -164,8 +160,6 @@ function judgeFailureOf(error: unknown): JudgeFailure | null {
   const reason = aiFailureOf(error)
   if (reason !== 'failed') { return reason }
   if (!(error instanceof FetchError)) { return null }
-  // A server that does not have this yet has it for no page.
-  if (error.statusCode === 404) { return 'unavailable' }
   return WALLET_CODES.includes(getApiErrorCode(error) ?? '') ? 'wallet' : null
 }
 
@@ -179,14 +173,12 @@ export interface PageReply {
   reply: unknown
   /** The server will not take this page, however often it is asked. */
   isRefused?: true
-  /** The run ended before it was sent. */
-  isUnsent?: true
 }
 const NO_REPLY: PageReply = { reply: null }
 // What the server says of a page itself; another refusal, as by a proxy, may pass.
 const REFUSED_STATUSES = [400, 413, 422]
 
-export interface JudgePagesOptions<Page, Item> {
+interface JudgePagesOptions<Page, Item> {
   /** Draws a page, null when nothing on it is in question. */
   prepare: (number: number) => Promise<PageShown<Page, Item> | null>
   ask: (shown: PageShown<Page, Item>, signal: AbortSignal) => Promise<unknown>
@@ -194,8 +186,6 @@ export interface JudgePagesOptions<Page, Item> {
   onRateLimit?: (seconds: number) => void
   signal: AbortSignal
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
-  /** Whether the pages left when the service is down are given to `onAnswer` too, for the report. */
-  isEachTold?: boolean
 }
 
 /**
@@ -205,7 +195,7 @@ export interface JudgePagesOptions<Page, Item> {
  */
 export async function judgePages<Page, Item>(
   numbers: number[],
-  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep, isEachTold = true }: JudgePagesOptions<Page, Item>,
+  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
 ): Promise<JudgeFailure | null> {
   const queue = [...numbers]
   const told = new Set<number>()
@@ -296,12 +286,12 @@ export async function judgePages<Page, Item>(
   if (signal.aborted) { return failure }
   if (broken) { throw broken.reason }
   // The report says of these too that AI did not answer.
-  if (isEachTold && failure as JudgeFailure | null === 'unavailable') {
+  if (failure as JudgeFailure | null === 'unavailable') {
     for (const number of numbers.filter(one => !told.has(one))) {
       if (signal.aborted) { return failure }
       try {
         const shown = await prepare(number)
-        tell(number, shown && { page: shown.page, ...NO_REPLY, isUnsent: true })
+        tell(number, shown && { page: shown.page, ...NO_REPLY })
       }
       catch (error) { undrawn ??= { error } }
     }

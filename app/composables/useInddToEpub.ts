@@ -1,7 +1,6 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
 import type { BookFile, IdmlBook, IdmlBuildResult } from '@likecoin/docx-to-epub/idml'
 import type { OpenedPdf, ReadIndd } from '~/composables/useInddFiles'
-import type { CaptionedPicture } from '~/utils/inddDescriptions'
 import type { InddWarningGroup } from '~/utils/indd-convert'
 import { groupInddWarnings } from '~/utils/indd-convert'
 import { isZip, readIdmlFile } from '~/utils/idmlFile'
@@ -46,14 +45,7 @@ export function useInddToEpub() {
   const fileInHand = shallowRef<File | null>(null)
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
-  const pictures = usePictureJudging(progress, wholePdf, () => describing.sent.value)
-  const describing = usePictureDescribing(progress, {
-    wholePdf,
-    pictures: computed(() => result.value?.nameless ?? []),
-    captioned: computed(() => (result.value as { captioned?: CaptionedPicture[] } | null)?.captioned ?? []),
-    judged: () => pictures.sent.value,
-    language: () => meta.value.lang,
-  })
+  const pictures = usePictureJudging(progress, wholePdf)
 
   const files = useInddFiles({
     readIndd,
@@ -90,7 +82,6 @@ export function useInddToEpub() {
     warnings.value = []
     headings.reset()
     pictures.reset()
-    describing.reset()
   }
   watch([indds, pdfs], () => {
     files.keep([...indds.value, ...pdfs.value])
@@ -249,7 +240,6 @@ export function useInddToEpub() {
         // Where the printed list of contents or the numbers of the chapters told the titles, AI has little to add.
         headings.reset(titles, (read.contents.size > 0 && titles.some(({ headingLevel }) => headingLevel)) || hasChapterSequence(read.infos), imprintOf(read), read.possible)
         await pictures.reset(read)
-        describing.reset(read)
         if (!isCurrent()) { return }
         book.value = read
       })
@@ -271,7 +261,6 @@ export function useInddToEpub() {
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
-    const described = describing.descriptions.value
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
       const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
@@ -288,7 +277,6 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        descriptions: described,
         options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
@@ -307,7 +295,6 @@ export function useInddToEpub() {
     const ofPages = [...unpairedItems(uneven, read, built.report), ...pairedItems(uneven)]
     result.value = { ...built, report: [...leftOut, ...ofPages, ...built.report] }
     builtChoices.value = chosen
-    describing.markBuilt(described)
   }
 
   /** Nothing else is to change the files meanwhile, as the text of a whole PDF is read for it. */
@@ -352,7 +339,7 @@ export function useInddToEpub() {
   }
 
   return {
-    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, describing, questions,
+    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
     runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }
