@@ -60,6 +60,8 @@ const MESSAGES: Record<string, string> = {
   'note-mismatch': '$1 note numbers do not match their notes. Please check',
   'title-letters-restored': 'Some letters of $1 titles are small drawings in the INDD, and were put back as the printed list of contents has them. Please check',
   'word-pictures': 'Small drawings stand for letters or signs in $1 places in the text. They were cut out of the PDF and put back where they were, but cannot be searched or read aloud. Please change them to text if you know what they are',
+  'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole, with its text as the image description',
+  'advert-title-pieced': 'The letters of book titles are set apart on $1 advertisement pages, and were joined into one in the image description. Please check their order',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
   'notes-counted': 'The notes are numbered through the whole book, which may not be as in print. Please check',
   'note-without-text': '$1 note numbers have no note',
