@@ -20,6 +20,9 @@ export function isSameTitle(one: string, other: string): boolean {
   return titlesOf(one).includes(wordsOf(other)) || titlesOf(other).includes(wordsOf(one))
 }
 
+/** Whether what was typed is the title in print, with its subtitle or without, and not the subtitle alone. */
+export const isTitleOf = (typed: string, title: string, full: string): boolean => wordsOf(typed) === wordsOf(full) || isSameTitle(typed, title)
+
 /** What parts a subtitle for certain, as a space or a hyphen may be within a title. */
 const SUBTITLE_SURE = /[：:｜|—–―（(《〈》〉]/u
 /** Fewer letters than these, Chinese or others, may be in any text. */

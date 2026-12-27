@@ -4,7 +4,7 @@ import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
 
 /** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
 const FULL_DATE = '2026-12-31'.length
@@ -97,15 +97,17 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** What the imprint has, and whether what was typed goes by it, null where there is no telling; a title it does not label is only looked for. */
   const named = computed(() => {
     if (!titleTexts.value) { return [] }
-    const { title = null, author, publisher, publishers, date } = book.value?.named ?? {}
+    const { title, fullTitle = title ?? null, author, publisher, publishers, company, date } = book.value?.named ?? {}
     const typed = meta.value
-    const names = publisher ? [publisher] : publishers ?? []
+    const names = publisher ? [publisher, ...(company ? [company] : [])] : publishers ?? []
+    const isSameAs = title ? isTitleOf(typed.title, title, fullTitle!) : isTitlePrinted(typed.title, titleTexts.value)
     return [
-      { key: 'title' as const, printed: title, canUse: true, isSame: title ? isSameTitle(typed.title, title) : isTitlePrinted(typed.title, titleTexts.value) },
-      ...(author ? [{ key: 'author' as const, printed: author, canUse: true, isSame: hasAuthors(typed.author, author) }] : []),
-      ...(names.length ? [{ key: 'publisher' as const, printed: names.join('／'), canUse: !!publisher, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
+      // Words that are only found there may as well be the subtitle.
+      { key: 'title' as const, printed: fullTitle, use: title, isSame: title || !isSameAs ? isSameAs : null, isFound: !title && !!isSameAs },
+      ...(author ? [{ key: 'author' as const, printed: author, use: author, isSame: hasAuthors(typed.author, author) }] : []),
+      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? names.join('／'), use: publisher, company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
       // Print mostly names the month alone, and the day is for the user to give, who need not.
-      ...(date ? [{ key: 'date' as const, printed: date, canUse: date.length === FULL_DATE, isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
+      ...(date ? [{ key: 'date' as const, printed: date, use: date.length === FULL_DATE ? date : undefined, isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
     ]
   })
   /** The publisher as it was filled in, none where someone typed another. */
@@ -118,7 +120,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
+  const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
 
   return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketTexts, versions, isAnyUnsure }
 }

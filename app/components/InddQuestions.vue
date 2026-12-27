@@ -14,7 +14,7 @@
         v-text="$t(`indd_to_epub.question_${namesAsked!}`)"
       />
       <UFormField
-        v-for="{ key, printed, canUse, isSame } in named"
+        v-for="{ key, printed, use, isSame, isFound, company } in named"
         :key="key"
         :label="$t(key === 'date' ? 'indd_to_epub.date_label' : `docx_to_epub.${key}_label`)"
       >
@@ -33,25 +33,25 @@
               name="i-heroicons-check-circle"
               class="text-success shrink-0"
             />
-            {{ $t(printed ? 'indd_to_epub.question_names_same' : 'indd_to_epub.question_title_seen') }}
+            {{ company && meta.publisher === use ? $t('indd_to_epub.question_names_brand', { company, brand: use }) : $t('indd_to_epub.question_names_same') }}
           </span>
           <span
-            v-else-if="isSame === false"
+            v-else-if="isSame === false || isFound"
             class="flex flex-wrap items-center gap-2 text-default"
           >
             <UIcon
               name="i-heroicons-exclamation-triangle"
               class="text-warning shrink-0"
             />
-            {{ printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
+            {{ isFound ? $t('indd_to_epub.question_title_found') : printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
             <UButton
-              v-if="printed && canUse"
+              v-if="use"
               color="neutral"
               variant="outline"
               size="xs"
               :disabled="disabled"
-              :label="$t('indd_to_epub.question_names_use')"
-              @click="meta[key] = printed"
+              :label="use === printed ? $t('indd_to_epub.question_names_use') : $t('indd_to_epub.question_names_use_this', { text: use })"
+              @click="meta[key] = use"
             />
           </span>
           <template v-else-if="printed">
