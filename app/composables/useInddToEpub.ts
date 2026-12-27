@@ -93,7 +93,7 @@ export function useInddToEpub() {
     buildGeneration.bump()
     result.value = null
   }
-  watch([book, cover, headings.structure, headings.splitLevels, questions.navLevel, questions.jacket, pictures.judged], dropResult, { flush: 'sync' })
+  watch([book, cover, headings.structure, headings.splitLevels, questions.navLevel, questions.isSignedInNav, questions.jacket, pictures.judged], dropResult, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
   // Other titles leave other blank lines, so the author is asked again.
   watch(headings.structure, () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
@@ -279,7 +279,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, isSignedInNav: questions.navLevel.value > questions.usualNavLevel.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
+        options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, isSignedInNav: questions.isSignedInNav.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
         },

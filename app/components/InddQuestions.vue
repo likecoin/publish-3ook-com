@@ -144,7 +144,7 @@
 <script setup lang="ts">
 import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { isNeverListed, isUnlisted } from '~/utils/inddToEpub'
+import { isNeverListed, isUnlisted, isWithinChapter } from '~/utils/inddToEpub'
 import type { SplitLevel } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
@@ -157,9 +157,9 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, usualNavLevel, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
+const { named, namesAsked, versions, navLevel, usualNavLevel, isSignedInNav, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
 const { rows, main, navLevels, splitLevels, splitOffered } = headings
-const hasSections = computed(() => rows.value.some(row => row.checked && isNeverListed(row)))
+const hasSections = computed(() => rows.value.some(row => row.checked && isWithinChapter(row)))
 
 // Such a book cannot be downloaded.
 const isWrongFile = computed(() => versions.value.some(({ level }) => level === 'red'))
@@ -184,7 +184,7 @@ const describe = (level: number) => {
 // Radio and checkbox groups take their values as text.
 const navItems = computed(() => navLevels.value.map(level => ({
   value: String(level),
-  label: $t('indd_to_epub.nav_level_item', { level, n: listable.value.filter(row => !isUnlisted(row, level, usualNavLevel.value)).length }),
+  label: $t('indd_to_epub.nav_level_item', { level, n: listable.value.filter(row => !isUnlisted(row, level, level === navLevel.value ? isSignedInNav.value : level > usualNavLevel.value)).length }),
   description: describe(level),
 })))
 const navValue = computed({

@@ -183,7 +183,7 @@ export function useHeadingReview(progress: Ref<string>) {
   /** Those that contents may go down to, and those that they do by themselves. */
   const navLevels = computed(() => levelsOf(rows.value.filter(row => !isNeverListed(row))))
   const toldLevels = computed(() => levelsOf(main.value.filter(({ isInferred }) => !isInferred)))
-  const suggestedSplit = computed(() => suggestSplitLevels(main.value, paragraphs.value))
+  const suggestedSplit = computed(() => suggestSplitLevels(main.value.filter(({ isInferred }) => !isInferred), paragraphs.value))
   /** What there is to choose from, which a level unticked does not leave. */
   const splitOffered = computed(() => levels.value.filter((level, i) => !i || SPLIT_LEVELS_OFFERED.includes(level) || suggestedSplit.value.includes(level)))
   // Follows the ticked titles until the author picks the levels. The highest of them always starts a page.

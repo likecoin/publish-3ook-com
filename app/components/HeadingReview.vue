@@ -200,10 +200,11 @@ import { isUnlisted, possibleGroups } from '~/utils/inddToEpub'
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
-const { headings, navLevel, usualNavLevel, publisher, pageNameOf, disabled } = defineProps<{
+const { headings, navLevel, isSignedInNav, publisher, pageNameOf, disabled } = defineProps<{
   headings: ReturnType<typeof useHeadingReview>
   navLevel: NavLevel
-  usualNavLevel: NavLevel
+  /** Whether the contents have the titles of signed pieces. */
+  isSignedInNav: boolean
   /** The publisher that was filled in from the imprint. */
   publisher?: string
   /** The page of the PDF a line is on, null where it was not found. */
@@ -214,7 +215,7 @@ const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolea
 const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setRoles, setAll, joinable, joined, joinNext, part } = headings
 
 // Titles ticked or moved here may be deeper than the contents go.
-const unlisted = computed(() => rows.value.filter(row => row.checked && isUnlisted(row, navLevel, usualNavLevel)).length)
+const unlisted = computed(() => rows.value.filter(row => row.checked && isUnlisted(row, navLevel, isSignedInNav)).length)
 
 /** What each row is given, and what it asks for. */
 const ofRow = (row: typeof rows.value[number]) => ({

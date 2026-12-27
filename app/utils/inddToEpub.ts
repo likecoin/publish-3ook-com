@@ -139,9 +139,9 @@ export interface TitleKind {
 export const isWithinChapter = ({ isSection, level }: TitleKind) => !!isSection && level > 1
 /** Whether a title is in no contents however deep that goes, as the number of a section is. */
 export const isNeverListed = (title: TitleKind) => isWithinChapter(title) && !title.isSigned
-/** Whether contents down to a level leave a title out. That of a signed piece is only in those deeper than `usual`, what the book would have by itself. */
-export const isUnlisted = (title: TitleKind, depth: number, usual: number) =>
-  title.level > depth || isNeverListed(title) || (isWithinChapter(title) && depth <= usual)
+/** Whether contents down to a level leave a title out. That of a signed piece is only in those that `isSignedIn` says have them. */
+export const isUnlisted = (title: TitleKind, depth: number, isSignedIn: boolean) =>
+  title.level > depth || isNeverListed(title) || (isWithinChapter(title) && !isSignedIn)
 
 /** The lines picked from the text by hand as titles, with the levels they were given, less those `known`; one joined to another since is not among them. */
 export function addedRows(added: ReadonlyMap<number, Level>, paragraphs: ParaInfo[], known: { index: number }[]): TitleCandidate[] {

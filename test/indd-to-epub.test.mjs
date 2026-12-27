@@ -374,9 +374,9 @@ test('isNeverListed keeps the numbers of sections out of the contents unless the
   assert.deepEqual([{ isSection: true, level: 2 }, { isSection: true, level: 1 }, { isSection: true, isSigned: true, level: 2 }, { level: 2 }].map(isNeverListed), [true, false, false, false])
 })
 
-test('isUnlisted has the title of a signed piece only in contents deeper than usual', () => {
+test('isUnlisted has the title of a signed piece only in contents that are to have them', () => {
   const signed = { isSection: true, isSigned: true, level: 2 }
-  assert.deepEqual([[2, 1], [2, 2], [3, 2], [1, 1]].map(([depth, usual]) => isUnlisted(signed, depth, usual)), [false, true, false, true])
-  assert.deepEqual([[2, 1], [1, 1]].map(([depth, usual]) => isUnlisted({ level: 2 }, depth, usual)), [false, true])
-  assert.equal(isUnlisted({ isSection: true, level: 2 }, 4, 1), true)
+  assert.deepEqual([[2, true], [2, false], [1, true]].map(([depth, isSignedIn]) => isUnlisted(signed, depth, isSignedIn)), [false, true, true])
+  assert.deepEqual([[2, false], [1, false]].map(([depth, isSignedIn]) => isUnlisted({ level: 2 }, depth, isSignedIn)), [false, true])
+  assert.equal(isUnlisted({ isSection: true, level: 2 }, 4, true), true)
 })
