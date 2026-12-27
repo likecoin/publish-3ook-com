@@ -67,14 +67,14 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** The texts that may have the title of the book. */
   const titleTexts = computed(() => {
     if (!book.value) { return null }
-    const { infos, contents, paragraphs, print, match, lettering, ornaments, stray, pictures } = book.value
-    const drawn = new Set([...lettering, ...ornaments, ...stray].map(({ number }) => number))
+    const { infos, contents, paragraphs, print, match, lettering, ornaments, stray, skipped, pictures } = book.value
+    const drawn = new Set([...[...lettering, ...ornaments, ...stray].map(({ number }) => number), ...skipped.flatMap(({ number, others = [] }) => [number, ...others])])
     const pictured = new Set([...pictures.values()].flatMap(({ pages }) => pages.map(page => page + match.offset)))
     const pages = print.map(({ letters, number }, at) => ({ letters, text: '', isContents: false, isImprint: false, hasArt: drawn.has(number) || pictured.has(at) }))
     paragraphs.forEach(({ page: at, place }, index) => {
       const page = pages[place?.page ?? at + match.offset]
       if (!page) { return }
-      page.text += infos[index]?.text ?? ''
+      page.text += `${infos[index]?.text ?? ''}\n`
       page.isContents ||= contents.has(index)
       page.isImprint ||= headings.imprint.value.has(index)
     })

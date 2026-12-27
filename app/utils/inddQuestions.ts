@@ -26,7 +26,21 @@ const SUBTITLE_SURE = /[：:｜|—–―（(《〈》〉]/u
 const isTelling = (letters: string, least: [number, number]) => letters.length >= least[/\p{Script=Han}/u.test(letters) ? 0 : 1]
 const firstPart = (title: string, mark: RegExp) => title.split(mark).map(wordsOf).find(Boolean) ?? ''
 
-/** What a page of the PDF says there and in the INDD. */
+/** A title of so many letters is seldom part of another, and is known within a line. */
+const isLong = (letters: string) => isTelling(letters, [6, 12])
+/** Whether a title takes up lines of a text by itself. */
+function isOnLines(text: string, title: string): boolean {
+  const lines = text.split('\n').map(wordsOf).filter(Boolean)
+  return lines.some((_, from) => {
+    let said = ''
+    for (let at = from; at < lines.length && said.length < title.length; at += 1) { said += lines[at] }
+    return said === title
+  })
+}
+/** Whether all of a word, or each Chinese letter in whatever order, is in a text. */
+const hasPieces = (text: string, word: string) => (/\p{Script=Han}/u.test(word) ? [...word].every(letter => text.includes(letter)) : text.includes(word))
+
+/** What a page of the PDF says there and in the INDD, which has a line for each paragraph. */
 export interface PageText { letters: string, text: string, isContents: boolean, isImprint: boolean, hasArt: boolean }
 /** The texts of the title pages and the imprint, those of all pages at the front, and whether the first are all there is to look at. */
 export interface TitleTexts { own: string[], near: string[], isSure: boolean }
@@ -40,25 +54,26 @@ const FRONT_PAGES = 6
 export function titleTextsOf(pages: PageText[], first: number | null): TitleTexts {
   const textsOf = (some: PageText[]) => some.flatMap(({ letters, text }) => [letters, text]).filter(wordsOf)
   const before = pages.slice(0, first ?? 0).filter(({ isContents }) => !isContents)
-  const front = before.filter(({ letters, text }) => Math.max(letters.length, wordsOf(text).length) <= TITLE_PAGE_LETTERS)
+  // The imprint is long and known by itself.
+  const front = before.filter(({ isImprint }) => !isImprint).filter(({ letters, text }) => Math.max(letters.length, wordsOf(text).length) <= TITLE_PAGE_LETTERS)
   const imprint = pages.filter(({ isImprint }) => isImprint)
   return {
     own: textsOf([...new Set([...front, ...imprint])]),
     near: textsOf(pages.slice(0, Math.max(FRONT_PAGES, first ?? 0))),
-    isSure: textsOf(front).length > 0 && front.length === before.length && imprint.length > 0 && !before.some(({ hasArt }) => hasArt),
+    isSure: textsOf(front).length > 0 && front.length === before.filter(({ isImprint }) => !isImprint).length && imprint.length > 0 && !before.some(({ hasArt }) => hasArt),
   }
 }
 
 /**
  * Whether a title, or it without its subtitle, is on the title pages or in the imprint. Null where there is no telling:
- * not all that they have is known, or its letters are at the front in some other order or without the rest.
+ * not all that they have is known, or its letters are at the front in some other order, without the rest or within other words.
  */
 export function isTitlePrinted(title: string, { own, near, isSure }: TitleTexts): boolean | null {
   const [whole, main, least] = [wordsOf(title), firstPart(title, SUBTITLE_SURE), firstPart(title, SUBTITLE_MARK)]
   if (!isTelling(whole, [2, 4])) { return null }
   const names = [whole, ...(isTelling(main, [3, 8]) ? [main] : [])]
-  if (own.map(wordsOf).some(text => names.some(name => text.includes(name)))) { return true }
-  const isNear = [...own, ...near].map(wordsOf).some(text => [...least].every(letter => text.includes(letter)))
+  if (own.some(text => names.some(name => isOnLines(text, name)) || (isLong(whole) && wordsOf(text).includes(whole)))) { return true }
+  const isNear = [...own, ...near].map(wordsOf).some(text => hasPieces(text, least))
   return isSure && !isNear ? false : null
 }
 

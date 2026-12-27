@@ -125,6 +125,18 @@ test('isTitlePrinted does not take a word or two of a title for it', () => {
   assert.equal(isTitlePrinted('', texts(['甲乙'])), null)
 })
 
+test('isTitlePrinted knows a short title only by a line of its own', () => {
+  assert.equal(isTitlePrinted('甲乙', texts(['甲乙丙丁'])), null)
+  assert.equal(isTitlePrinted('甲乙', texts(['香港甲乙出版社'])), null)
+  assert.equal(isTitlePrinted('甲乙丙：錯題', texts(['甲乙丙丁的故事'])), null)
+  assert.equal(isTitlePrinted('甲乙丙丁', texts(['某某著\n甲乙\n丙丁\n出版社'])), true)
+})
+
+test('isTitlePrinted looks for Latin titles by their words', () => {
+  assert.equal(isTitlePrinted('Wrong Book', texts(['The Great Gatsby by F Scott Fitzgerald rowing'])), false)
+  assert.equal(isTitlePrinted('The Great Gatsby', texts(['The Great Gatsby\nF Scott Fitzgerald'])), true)
+})
+
 test('isTitlePrinted says that a title is missing only where that is sure', () => {
   assert.equal(isTitlePrinted('甲乙丙', texts(['丁著'], ['丁著'], false)), null)
   assert.equal(isTitlePrinted('甲乙丙', texts(['甲乙丙'], [], false)), true)
@@ -148,4 +160,5 @@ test('titleTextsOf takes the short pages before the first title and the imprint,
   assert.equal(isSure([blank, chapter, imprint], 1), false)
   assert.equal(isSure([{ ...title, hasArt: true }, chapter, imprint], 1), false)
   assert.equal(isSure([title, page('長'.repeat(400)), chapter, imprint], 2), false)
+  assert.equal(isSure([title, page('版'.repeat(400), { isImprint: true }), chapter], 2), true)
 })
