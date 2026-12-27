@@ -9,14 +9,14 @@
       v-text="$t('indd_to_epub.jacket_help')"
     />
     <div
-      v-for="{ id, start, count } in rows"
+      v-for="{ id, start, end, count } in rows"
       :key="id"
       class="flex flex-wrap items-center gap-3"
     >
       <UCheckbox
         :model-value="id in chosen"
         :label="start"
-        :description="$t('indd_to_epub.jacket_chars', { n: count })"
+        :description="$t(end ? 'indd_to_epub.jacket_ends' : 'indd_to_epub.jacket_chars', { n: count, end })"
         :disabled="disabled"
         class="grow basis-64 min-w-0"
         @update:model-value="choose(id, $event === true ? KIND_FIRST : undefined)"
@@ -46,9 +46,12 @@ const chosen = defineModel<Record<string, JacketKind>>({ required: true })
 const KIND_FIRST: JacketKind = 'other'
 const START_CHARS = 40
 const kinds = computed(() => (['endorsement', 'author', 'translator', 'reading', 'other'] as const).map(value => ({ value, label: $t(`indd_to_epub.jacket_${value}`) })))
+const cut = (line: string) => line.length > START_CHARS ? `${line.slice(0, START_CHARS)}⋯⋯` : line
 const rows = computed(() => texts.map(({ id, text }) => {
-  const line = text.replace(/\s+/g, ' ')
-  return { id, start: line.length > START_CHARS ? `${line.slice(0, START_CHARS)}⋯⋯` : line, count: text.replace(/\s/g, '').length }
+  const lines = text.split('\n').map(line => line.trim()).filter(Boolean)
+  // The end has the name of whoever says it, with what they are.
+  const end = lines.length > 2 ? cut(lines.slice(-2).filter(line => line.length <= START_CHARS).join('　')) : ''
+  return { id, start: cut(lines.join(' ')), end, count: text.replace(/\s/g, '').length }
 }))
 
 function choose(id: string, kind: JacketKind | undefined) {

@@ -711,6 +711,7 @@
   "indd_to_epub.jacket_author": "作者簡介",
   "indd_to_epub.jacket_chars": "{n} 字",
   "indd_to_epub.jacket_endorsement": "推薦語",
+  "indd_to_epub.jacket_ends": "{n} 字，結尾：{end}",
   "indd_to_epub.jacket_help": "書衣上有這些文字，內頁沒有。要放入電子書的請剔選，並選擇類別。內容簡介宜填在書籍資料的「簡介」，不必放入正文。",
   "indd_to_epub.jacket_kind": "類別",
   "indd_to_epub.jacket_other": "其他",
