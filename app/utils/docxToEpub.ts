@@ -589,16 +589,19 @@ export function createGeneration() {
   }
 }
 
-/** The analysis without the first heading that reads `text`, which the build is to drop. The others keep their numbers. */
+/** The analysis without the first line that reads `text`, a tab name of planMerge's, which the build is to drop. The others keep their numbers. */
 export function withoutHeading(analysis: AnalyzeResult, text: string): AnalyzeResult {
-  const dropped = analysis.paragraphs.find(p => p.headingLevel && p.text.trim() === text)
+  const dropped = analysis.paragraphs.find(p => p.text.replace(/\s+/g, ' ').trim() === text)
   if (!dropped) { return analysis }
   const paragraphs = analysis.paragraphs.map(p => (p === dropped ? { ...p, text: '', headingLevel: 0 as const } : p))
+  const outline = analysis.outline.filter(({ index }) => index !== dropped.index)
+  // As the converter has it: with neither, the headings are not the chapters.
+  const hasChapters = outline.some(({ level }) => level === 1) || outline.filter(({ level }) => level === 2).length > 1
   return {
     ...analysis,
     paragraphs,
-    outline: analysis.outline.filter(({ index }) => index !== dropped.index),
-    headingsConsistent: analysis.headingsConsistent && paragraphs.some(p => p.headingLevel),
+    outline,
+    headingsConsistent: analysis.headingsConsistent && hasChapters,
   }
 }
 

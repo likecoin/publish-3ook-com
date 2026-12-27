@@ -766,12 +766,21 @@ test('a numbered title missed among those of the fourth level is one of them', (
 })
 
 test('withoutHeading leaves out a tab name to be dropped, so that the chapters under it are the top level', () => {
-  const paragraphs = [para(0, '分頁 1', { headingLevel: 1 }), para(1, '第一章 山', { headingLevel: 2 }), para(2, '分頁 1')]
-  const analysis = { paragraphs, outline: [{ index: 0, level: 1, text: '分頁 1' }, { index: 1, level: 2, text: '第一章 山' }], headingsConsistent: true }
-  const left = withoutHeading(analysis, '分頁 1')
-  assert.deepEqual(left.paragraphs.map(p => [p.index, p.text, p.headingLevel]), [[0, '', 0], [1, '第一章 山', 2], [2, '分頁 1', 0]])
-  assert.deepEqual(left.outline.map(({ index }) => index), [1])
-  assert.equal(left.headingsConsistent, true)
-  assert.equal(withoutHeading({ ...analysis, paragraphs: paragraphs.slice(0, 1) }, '分頁 1').headingsConsistent, false)
+  const chapters = [para(1, '第一章 山', { headingLevel: 2 }), para(2, '第二章 水', { headingLevel: 2 }), para(3, '分頁 1')]
+  const analysisOf = paragraphs => ({
+    paragraphs,
+    outline: paragraphs.filter(p => p.headingLevel).map(({ index, text, headingLevel }) => ({ index, text, level: headingLevel })),
+    headingsConsistent: true,
+  })
+  // Of any style, a title's too, which has no level; and with whatever space Word has in it.
+  for (const tab of [para(0, '分頁 1', { headingLevel: 1 }), para(0, '分頁 1'), para(0, ' 分頁\u00A0 1', { headingLevel: 1 })]) {
+    const left = withoutHeading(analysisOf([tab, ...chapters]), '分頁 1')
+    assert.deepEqual(left.paragraphs.map(p => [p.index, p.text, p.headingLevel]), [[0, '', 0], [1, '第一章 山', 2], [2, '第二章 水', 2], [3, '分頁 1', 0]])
+    assert.deepEqual(left.outline.map(({ index }) => index), [1, 2])
+    assert.equal(left.headingsConsistent, true)
+    // One lone section is no set of chapters, once the tab name no longer passes for one.
+    assert.equal(withoutHeading(analysisOf([tab, chapters[0]]), '分頁 1').headingsConsistent, false)
+  }
+  const analysis = analysisOf(chapters)
   assert.equal(withoutHeading(analysis, '分頁 2'), analysis)
 })
