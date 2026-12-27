@@ -46,6 +46,11 @@ const MESSAGES: Record<string, string> = {
   'imprint-unsure': 'No page is certain to be the imprint, so it is not a chapter of its own. Please check',
   'imprint-chapter': 'The imprint is a chapter of its own and is in the table of contents',
   'imprint-differs': 'The imprint differs between the INDD and the PDF. The EPUB has the text of the INDD, without what only the PDF has. Please decide line by line',
+  'imprint-unread': 'The imprint of the PDF has no text that can be read, mostly as it was turned into outlines, so it was not compared with the INDD. The EPUB has the text of the INDD. Please check it against the PDF',
+  'imprint-beside': 'The page beside the imprint may be the rest of it, but this is not certain. It stays where it is. Please check',
+  'signs-unsure': 'For $1 characters of a symbol font, the PDF did not show whether each is a sign or a space. Please check them against the PDF',
+  'unpainted-paragraphs': '$1 paragraphs have no colour at all, and print does not show them. They are not in the EPUB',
+  'unpainted-kept': '$1 paragraphs have text without a colour, all through or in a whole table cell. The PDF could not prove whether print shows it, so it is kept in the EPUB. Please check',
   'imprint-moved': 'The imprint, which print has before or within the text, is now at the end of the book',
   'unpainted-letters': '$1 paragraphs have letters without a colour, which print does not show. They are not in the EPUB',
   'unpainted-unsure': '$1 paragraphs have letters without a colour. They are not in the EPUB, but the PDF could not prove that print does not show them. Please check',
@@ -144,6 +149,8 @@ const PHRASES: [RegExp, string][] = [
   [/可能是版權頁/, 'may be the imprint'],
   [/同一幅圖，AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the same picture; the AI service did not answer, so it may be missing; please convert the book again later'],
   [/AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the AI service did not answer, so pictures here may be missing; please convert the book again later'],
+  [/同一幅圖，這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對/, 'the same picture; AI cannot judge this page, and converting again will not help, so it may be missing; please check it against the PDF'],
+  [/這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對/, 'AI cannot judge this page, and converting again will not help, so pictures here may be missing; please check it against the PDF'],
 ].map(([pattern, english]) => [new RegExp(`^${(pattern as RegExp).source}$`), english as string])
 
 const phrase = (text: string) => {
@@ -157,6 +164,11 @@ const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' 
 const DETAILS: Record<string, [RegExp, string][]> = {
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
   'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
+  'signs-unsure': [
+    [/註釋：(?=「|只有)/, 'Note: '],
+    [/(「[^」]*」)後面(?=的符號|可能欠)/, 'after $1, '], [/(「[^」]*」)前面(?=的符號|可能欠)/, 'before $1, '], [/只有符號的一行(?=的符號|可能欠)/, 'on a line of signs alone, '],
+    [/的符號(.*)是按同類符號補上$/, 'the sign$1 is put in after others like it'], [/可能欠一個符號(.*)$/, 'a sign may be missing:$1'],
+  ],
   'unpainted-letters': UNPAINTED,
   'unpainted-unsure': UNPAINTED,
 }

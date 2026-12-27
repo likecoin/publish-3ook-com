@@ -60,3 +60,16 @@ test('inEnglish says what differs in the imprint, line by line, and what print d
   assert.equal(detail, 'Different: INDD「編輯：甲」, PDF「編輯：乙」\nOnly in the INDD, kept: 「電子版」\nOnly in the PDF, left out: 「承印：丙」')
   assert.equal(inEnglish(item('unpainted-letters', '有 1 段內有沒有填色的字', 'PDF 第 2 頁：作者：甲（沒有放入「者者」）')).detail, 'PDF page 2: 作者：甲 (left out: 「者者」)')
 })
+
+test('inEnglish says that a page cannot be judged, and which signs to check', () => {
+  const said = detail => inEnglish(item('pictures-unsure', '有 1 幅圖沒有放入，請核對', detail)).detail
+  assert.match(said('PDF 第 12 頁：這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對'), /^PDF page 12: AI cannot judge this page/)
+  assert.match(said('PDF 第 2、3 頁：同一幅圖，這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對'), /^PDF page 2, 3: the same picture; AI cannot/)
+  const { detail } = inEnglish(item('signs-unsure', '有 4 個符號字型的字元未能在 PDF 確認是符號還是空格，請對照 PDF', 'PDF 第 5 頁：「電話」後面可能欠一個符號 ☎（Wingdings U+00AD）\nPDF 第 6 頁：「地址」前面的符號 ■（Wingdings U+00A0）是按同類符號補上\nPDF 第 7 頁：只有符號的一行可能欠一個符號（Symbol U+00AD）\n註釋：「甲」後面可能欠一個符號（Symbol U+00AD）'))
+  assert.deepEqual(detail.split('\n'), [
+    'PDF page 5: after 「電話」, a sign may be missing: ☎（Wingdings U+00AD）',
+    'PDF page 6: before 「地址」, the sign ■（Wingdings U+00A0） is put in after others like it',
+    'PDF page 7: on a line of signs alone, a sign may be missing:（Symbol U+00AD）',
+    'Note: after 「甲」, a sign may be missing:（Symbol U+00AD）',
+  ])
+})
