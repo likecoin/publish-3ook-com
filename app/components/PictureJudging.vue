@@ -1,37 +1,23 @@
 <template>
-  <UAlert
-    v-if="isStoppable"
-    color="neutral"
-    variant="subtle"
-    icon="i-heroicons-photo"
-    :title="$t('indd_to_epub.judge_running')"
-    :actions="[{ label: $t('indd_to_epub.judge_stop'), color: 'neutral', variant: 'outline', icon: 'i-heroicons-stop', onClick: stop }]"
-  />
-  <UAlert
-    v-else-if="failure === 'permission'"
-    color="warning"
-    variant="subtle"
-    icon="i-heroicons-lock-closed"
-    :title="$t('docx_to_epub.ai_permission')"
-    :actions="[{ label: $t('docx_to_epub.ai_permission_action'), color: 'neutral', variant: 'solid', loading: isAuthenticating, disabled, onClick: upgradeAndRetry }]"
-  />
-  <UAlert
-    v-else-if="failure === 'wallet'"
-    color="warning"
-    variant="subtle"
-    icon="i-heroicons-lock-closed"
-    :title="$t('docx_to_epub.review_failed_wallet')"
-  />
-  <UAlert
-    v-else-if="pages.length"
-    :color="isSkipped || !pending.length ? 'neutral' : 'primary'"
-    variant="subtle"
-    icon="i-heroicons-photo"
-    :title="title"
-    :description="description"
-    :actions="actions"
-    :ui="{ description: 'whitespace-pre-line' }"
-  />
+  <PictureAiAlert
+    :failure="failure"
+    :is-stoppable="isStoppable"
+    :running="$t('indd_to_epub.judge_running')"
+    :disabled="disabled"
+    @stop="stop"
+    @retry="emit('judge')"
+  >
+    <UAlert
+      v-if="pages.length"
+      :color="isSkipped || !pending.length ? 'neutral' : 'primary'"
+      variant="subtle"
+      icon="i-heroicons-photo"
+      :title="title"
+      :description="description"
+      :actions="actions"
+      :ui="{ description: 'whitespace-pre-line' }"
+    />
+  </PictureAiAlert>
 </template>
 
 <script setup lang="ts">
@@ -40,7 +26,6 @@ import { nameFilePages } from '~/utils/inddFiles'
 import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
-const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const { pictures, places, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, places: PagesOfFiles, disabled?: boolean }>()
 const emit = defineEmits<{ judge: [] }>()
@@ -75,8 +60,4 @@ const actions = computed(() => {
     ...(isSecondary ? [] : [{ ...outline, label: $t('indd_to_epub.judge_skip'), onClick: skip }]),
   ]
 })
-
-async function upgradeAndRetry() {
-  if (await upgradeSessionPermissions()) { emit('judge') }
-}
 </script>

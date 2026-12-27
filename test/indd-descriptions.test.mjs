@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { minutesToDescribe, openPictures, pagesToDescribe, withAsked, withTyped } from '../app/utils/inddDescriptions.ts'
+import { openPictures, pagesToDescribe, withAsked, withTyped } from '../app/utils/inddDescriptions.ts'
+import { minutesForPages } from '../app/utils/inddToEpub.ts'
 
 const picture = (id, number, description = '') => ({ id, number, description })
 const NONE = new Map()
@@ -41,5 +42,5 @@ test('what is typed stands as the words of whoever typed it, and what is left as
 })
 
 test('the longest time goes by three pages at once', () => {
-  assert.deepEqual([1, 3, 4, 80].map(minutesToDescribe), [1, 1, 2, 21])
+  assert.deepEqual([1, 3, 4, 80].map(minutesForPages), [1, 1, 2, 21])
 })

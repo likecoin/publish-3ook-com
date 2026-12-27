@@ -11,12 +11,15 @@ export interface AskedPage {
 type Told = ReadonlyMap<string, PictureDescription>
 type Asked = ReadonlyMap<number, AskedPage>
 
+/** Whether a picture was asked about for good, whatever came of it. */
+export function isAskedFor(asked: Asked, { id, number }: NamelessPicture): boolean {
+  const page = asked.get(number)
+  return !!page && page.state !== 'unanswered' && page.ids.has(id)
+}
+
 /** The pictures of a page still to be asked about: with no words from anyone, and not asked about before. */
 export function openPictures(pictures: NamelessPicture[], told: Told, asked: Asked): NamelessPicture[] {
-  return pictures.filter(({ id, number, description }) => {
-    const page = asked.get(number)
-    return !description && !told.has(id) && !(page && page.state !== 'unanswered' && page.ids.has(id))
-  })
+  return pictures.filter(one => !one.description && !told.has(one.id) && !isAskedFor(asked, one))
 }
 
 /** The pages to send and those there is no room for, by number, `room` being how many more the book may send. */
@@ -53,9 +56,3 @@ export function withTyped(told: Told, pictures: NamelessPicture[], drafts: Reado
   }
   return out
 }
-
-// As many pages at once, and as long for each, as `judgePages` allows before it asks again.
-const PAGES_AT_ONCE = 3
-const PAGE_SECONDS = 45
-/** The longest that so many pages take when none is asked twice. */
-export const minutesToDescribe = (pages: number) => Math.max(1, Math.ceil(Math.ceil(pages / PAGES_AT_ONCE) * PAGE_SECONDS / 60))

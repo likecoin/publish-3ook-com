@@ -628,24 +628,22 @@ async function askAi(options: Parameters<typeof headings.runAi>[0]) {
   if (!isBusy.value) { await headings.runAi(options) }
 }
 
-async function judgePictures() {
-  if (isBusy.value) { return }
+async function showPagesToAi(run: () => Promise<void>, failed: string) {
   clearFailure()
-  try { await pictures.run() }
+  try { await run() }
   catch (error) {
     if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
-    else { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
+    else { showErrorToast(failed, { description: (error as Error)?.message }) }
   }
+}
+
+async function judgePictures() {
+  if (!isBusy.value) { await showPagesToAi(pictures.run, $t('indd_to_epub.judge_failed')) }
 }
 
 async function describePictures() {
   if (isBusy.value) { return }
-  clearFailure()
-  try { await describing.run() }
-  catch (error) {
-    if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
-    else { showErrorToast($t('indd_to_epub.describe_failed'), { description: (error as Error)?.message }) }
-  }
+  await showPagesToAi(describing.run, $t('indd_to_epub.describe_failed'))
   // Those that came before it failed go in too.
   if (result.value && describing.isUnbuilt.value) { await applyChoices() }
 }
