@@ -83,3 +83,14 @@ test('inEnglish says why the notes are numbered through the book', () => {
 test('inEnglish says how a title is aligned', () => {
   assert.equal(inEnglish(item('title-aligns', '有 1 個標題的對齊和同類標題不同', 'PDF 第 9 頁「鐘聲靠右」靠右')).detail, 'PDF page 9「鐘聲靠右」 to the right')
 })
+
+test('inEnglish names the typefaces that differ, and what stays of a picture', () => {
+  assert.match(inEnglish(item('font-differs', '正文的字體，INDD 是明體（宋體），PDF 是黑體，可能是匯出 PDF 時換了字型；EPUB 照 INDD，請核對')).message, /^The INDD sets the text in Song \(Ming\) and the PDF in Hei \(sans serif\),/)
+  assert.equal(inEnglish(item('picture-words-left', '有 2 幅圖沒有放入，圖內文字或圖說留在正文，請核對', 'PDF 第 9 頁：圖內 7 段文字，圖說「甲圖說」\nPDF 第 10 頁：圖說「乙」')).detail, 'PDF page 9: 7 pieces of text in the picture, caption 「甲圖說」\nPDF page 10: caption 「乙」')
+})
+
+test('inEnglish tells where the titles of the jacket are from', () => {
+  const { message, detail } = inEnglish(item('jacket-added', '已按你的選擇放入書衣文字，共 3 章', '「作者簡介」：標題是加上的\n「書衣文字」：頁上沒有標題，名稱只在目錄\n「說明」：標題照書衣'))
+  assert.equal(message, 'The texts of the jacket you chose are in the EPUB, as 3 chapters')
+  assert.deepEqual(detail.split('\n'), ['「作者簡介」: a title that was added', '「書衣文字」: only in the table of contents, as the page has no title', '「說明」: the title of the jacket'])
+})

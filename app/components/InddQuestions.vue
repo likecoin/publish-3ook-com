@@ -14,12 +14,13 @@
         v-text="$t(`indd_to_epub.question_${namesAsked!}`)"
       />
       <UFormField
-        v-for="{ key, printed, isSame } in named"
+        v-for="{ key, printed, uses, isSame, isFound, company } in named"
         :key="key"
-        :label="$t(`docx_to_epub.${key}_label`)"
+        :label="$t(key === 'date' ? 'indd_to_epub.date_label' : `docx_to_epub.${key}_label`)"
       >
         <UInput
           v-model="meta[key]"
+          :type="key === 'date' ? 'date' : 'text'"
           :disabled="disabled"
           class="w-full max-w-lg"
         />
@@ -32,27 +33,32 @@
               name="i-heroicons-check-circle"
               class="text-success shrink-0"
             />
-            {{ $t(printed ? 'indd_to_epub.question_names_same' : 'indd_to_epub.question_title_seen') }}
+            {{ company && meta.publisher === uses[0] ? $t('indd_to_epub.question_names_brand', { company, brand: uses[0] }) : $t('indd_to_epub.question_names_same') }}
           </span>
           <span
-            v-else-if="isSame === false"
+            v-else-if="isSame === false || isFound"
             class="flex flex-wrap items-center gap-2 text-default"
           >
             <UIcon
               name="i-heroicons-exclamation-triangle"
               class="text-warning shrink-0"
             />
-            {{ printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
+            {{ isFound ? $t('indd_to_epub.question_title_found') : printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
             <UButton
-              v-if="printed"
+              v-for="use in uses"
+              :key="use"
               color="neutral"
               variant="outline"
               size="xs"
+              class="max-w-full whitespace-normal text-left"
               :disabled="disabled"
-              :label="$t('indd_to_epub.question_names_use')"
-              @click="meta[key] = printed"
+              :label="uses.length === 1 && use === printed ? $t('indd_to_epub.question_names_use') : $t('indd_to_epub.question_names_use_this', { text: use })"
+              @click="meta[key] = use"
             />
           </span>
+          <template v-else-if="printed">
+            {{ $t('indd_to_epub.question_names_differ', { printed }) }}
+          </template>
         </template>
       </UFormField>
     </section>
@@ -89,6 +95,13 @@
       v-if="questions.parts.value.length"
       :questions="questions"
       :headings="headings"
+      :disabled="disabled"
+    />
+
+    <InddJacket
+      v-if="jacketTexts.length"
+      v-model="jacketChosen"
+      :texts="jacketTexts"
       :disabled="disabled"
     />
 
@@ -143,7 +156,7 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure } = questions
+const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure, jacketChosen, jacketTexts } = questions
 const { rows, levels, splitLevels, splitOffered } = headings
 
 // Such a book cannot be downloaded.

@@ -260,6 +260,7 @@
           <HeadingReview
             :headings="headings"
             :nav-level="questions.navLevel.value"
+            :publisher="questions.publisherFilled.value"
             :disabled="isBusy"
             @ai="askAi"
             @levels="goToStep(1)"
@@ -544,7 +545,7 @@ const areFilesReady = computed(() => {
 const canGoNext = computed(() => {
   switch (step.value) {
     case 1: return !!(areFilesReady.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
-    case 2: return !!(book.value && meta.value.title.trim() && meta.value.author.trim())
+    case 2: return !!(book.value && !questions.jacketUnsaid.value.length && meta.value.title.trim() && meta.value.author.trim())
     case 3: return !!book.value
     default: return !!result.value && !hasUnappliedChoices.value
   }

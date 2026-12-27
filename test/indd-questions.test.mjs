@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -10,6 +10,17 @@ test('isSameTitle passes over spaces, punctuation and a subtitle that one of the
   assert.ok(isSameTitle('甲乙丙', '甲乙丙 丁的故事'))
   assert.ok(isSameTitle('甲乙丙——丁的故事', '甲乙丙'))
   assert.ok(isSameTitle('Ａ Book', 'a book'))
+})
+
+test('letters written in two ways are the same, and what was typed is not changed', () => {
+  assert.ok(isSameTitle('貓在台北的線', '猫在臺北的綫'))
+  assert.ok(isTitleOf('貓先生—小島的故事', '猫先生', '猫先生——小島的故事'))
+  assert.ok(!isTitleOf('小島的故事', '猫先生', '猫先生——小島的故事'))
+})
+
+test('isTitleOf takes the title with its subtitle or without, and not the subtitle alone', () => {
+  const of = typed => isTitleOf(typed, '甲乙丙', '甲乙丙──丁的故事（1945–1974）')
+  assert.deepEqual(['甲乙丙', '甲乙丙──丁的故事（1945–1974）', '甲乙丙：丁的故事', '丁的故事（1945–1974）', '丁的故事', '甲乙丙：戊的故事'].map(of), [true, true, true, false, false, false])
 })
 
 test('isSameTitle tells other titles apart, one that begins alike among them', () => {

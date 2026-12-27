@@ -1,10 +1,13 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
-import type { IdmlBook, Level } from '@likecoin/docx-to-epub/idml'
+import type { IdmlBook, JacketKind, Level } from '@likecoin/docx-to-epub/idml'
 import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+
+/** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
+const FULL_DATE = '2026-12-31'.length
 
 /**
  * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
@@ -13,6 +16,13 @@ import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted
 export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>, headings: ReturnType<typeof useHeadingReview>, places: Ref<PagesOfFiles>) {
   const { t: $t } = useI18n()
   const navChoice = ref<NavLevel | null>(null)
+  /** The texts of the jacket that go in, by what each was said to be, null until it is. */
+  const jacketChosen = shallowRef<Record<string, JacketKind | null>>({})
+  const jacket = computed(() => Object.fromEntries(Object.entries(jacketChosen.value).filter((one): one is [string, JacketKind] => !!one[1])))
+  const jacketTexts = computed(() => book.value?.jacket ?? [])
+  const jacketUnsaid = computed(() => jacketTexts.value.filter(({ id }) => jacketChosen.value[id] === null))
+  /** The publisher that was filled in from an imprint, to go when that of another book is read. */
+  const filled = ref('')
 
   const rowOf = computed(() => new Map(headings.rows.value.map(row => [row.index, row])))
   /** The titles of each group that was made text, for them to come back together. */
@@ -37,8 +47,13 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     if (!level) { dropped.value = new Map(dropped.value).set(id, new Set(own)) }
     headings.setRoles(own, level ? roleOfLevel(level) : 'body')
   }
-  watch(book, () => {
+  watch(book, (own) => {
+    if (own && (!meta.value.publisher?.trim() || meta.value.publisher === filled.value)) {
+      filled.value = own.named.publisher ?? ''
+      meta.value.publisher = filled.value
+    }
     navChoice.value = null
+    jacketChosen.value = {}
     dropped.value = new Map()
   }, { flush: 'sync' })
   const notesOf = (group: typeof groups.value[number]) => levelNotes(group, groups.value)
@@ -84,13 +99,21 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** What the imprint has, and whether what was typed goes by it, null where there is no telling; a title it does not label is only looked for. */
   const named = computed(() => {
     if (!titleTexts.value) { return [] }
-    const { title = null, author } = book.value?.named ?? {}
-    const typed = meta.value.title
+    const { title, fullTitle = title ?? null, author, publisher, publisherNames, publishers, company, date } = book.value?.named ?? {}
+    const typed = meta.value
+    const names = publisherNames ?? publishers ?? []
+    const isSameAs = title ? isTitleOf(typed.title, title, fullTitle!) : isTitlePrinted(typed.title, titleTexts.value)
     return [
-      { key: 'title' as const, printed: title, isSame: title ? isSameTitle(typed, title) : isTitlePrinted(typed, titleTexts.value) },
-      ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
+      // Words that are only found there may as well be the subtitle.
+      { key: 'title' as const, printed: fullTitle, uses: [...new Set([title, fullTitle])].filter(text => !!text) as string[], isSame: title || !isSameAs ? isSameAs : null, isFound: !title && !!isSameAs },
+      ...(author ? [{ key: 'author' as const, printed: author, uses: [author], isSame: hasAuthors(typed.author, author) }] : []),
+      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? (publishers ?? names).join('／'), uses: publisher ? [publisher] : [], company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
+      // Print mostly names the month alone, and the day is for the user to give, who need not.
+      ...(date ? [{ key: 'date' as const, printed: date, uses: date.length === FULL_DATE ? [date] : [], isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
     ]
   })
+  /** The publisher as it was filled in, none where someone typed another. */
+  const publisherFilled = computed(() => filled.value && meta.value.publisher === filled.value ? filled.value : undefined)
   /** What to ask of, by what the imprint has. */
   const namesAsked = computed(() => named.value.length > 1 ? 'names' : named.value[0]?.key)
   const versions = computed(() => book.value?.report.filter(isOfVersions) ?? [])
@@ -99,7 +122,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+  const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
 }

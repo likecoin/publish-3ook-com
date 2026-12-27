@@ -6,7 +6,9 @@ import { lettersOf } from './inddRanges.ts'
 
 // What the files tell of a book, held against what its maker typed, before the titles are looked over.
 
-const wordsOf = (text: string) => lettersOf(text).toLowerCase()
+/** Letters that are written in two ways, each after the one it is taken for. */
+const VARIANTS = new Map(['貓猫', '裡裏', '台臺', '為爲', '群羣', '麵麪', '線綫', '衛衞', '啟啓', '啟啔', '教敎', '強强', '戶户戸', '黃黄', '內内', '產産', '峰峯', '床牀', '絕絶', '雞鷄', '淨净凈', '污汙', '溫温', '錄録', '綠緑', '歷歴', '真眞', '青靑', '說説', '著着', '眾衆', '鄉鄕', '查査', '麼麽', '秘祕', '痴癡', '嘆歎', '畫畵', '吃喫'].flatMap(([one, ...others]) => others.map(other => [other, one!] as const)))
+const wordsOf = (text: string) => lettersOf(text).toLowerCase().replace(/\p{Script=Han}/gu, letter => VARIANTS.get(letter) ?? letter)
 
 const SUBTITLE_MARK = /[\s：:｜|—–―\-（(《〈]/gu
 /** A title, and what it is without its subtitle, wherever that may begin. */
@@ -19,6 +21,9 @@ const titlesOf = (title: string) => {
 export function isSameTitle(one: string, other: string): boolean {
   return titlesOf(one).includes(wordsOf(other)) || titlesOf(other).includes(wordsOf(one))
 }
+
+/** Whether what was typed is the title in print, with its subtitle or without, and not the subtitle alone or with another. */
+export const isTitleOf = (typed: string, title: string, full: string): boolean => wordsOf(typed) === wordsOf(title) || isSameTitle(typed, full)
 
 /** What parts a subtitle for certain, as a space or a hyphen may be within a title. */
 const SUBTITLE_SURE = /[：:｜|—–―（(《〈》〉]/u

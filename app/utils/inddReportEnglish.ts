@@ -15,6 +15,8 @@ const MESSAGES: Record<string, string> = {
   'left-out-pasteboard': 'Left out of the EPUB: text outside the pages, $1 paragraphs, $2 characters. Please confirm',
   'left-out-no-frame': 'Left out of the EPUB: text that is on no page, $1 paragraphs, $2 characters. Please confirm',
   'left-out-not-in-pdf': 'Left out of the EPUB: pages that the PDF does not have (such as the jacket), $1 paragraphs, $2 characters. Please confirm',
+  'jacket-added': 'The texts of the jacket you chose are in the EPUB, as $1 chapters',
+  'jacket-code-lost': 'The text of the jacket speaks of a QR code, but neither the code nor an address is in the EPUB, so readers cannot look it up. Please add the address or the picture',
   'left-out-running-head': 'Left out of the EPUB: running heads and page numbers, $1 paragraphs, $2 characters',
   'left-out-endnote-story': 'Left out of the EPUB: text other than notes in the endnote frame, $1 paragraphs, $2 characters. Please confirm',
   'left-out-contents': 'Left out of the EPUB: the printed table of contents, $1 paragraphs, $2 characters',
@@ -24,7 +26,7 @@ const MESSAGES: Record<string, string> = {
   'left-out-title-ornament': 'Left out of the EPUB: ornaments between the parts of a title, $1 paragraphs, $2 characters',
   'picture-order': '$1 pages have more than one picture. Their order and the places of their captions were worked out from the layout. Please check',
   'tables-as-text': '$1 tables are given as lines of text without rules. Please check the order',
-  'tables-pictured': '$1 tables are pictures taken from the PDF, with all their text in the description',
+  'tables-pictured': '$1 tables are pictures taken from the PDF, described by their captions, or by all their text where they have none',
   'table-notes': '$1 notes belong to numbers inside table pictures and cannot be linked. They follow the table with their numbers. Please check',
   'picture-beside-text': 'There may be letters of the text beside them at the edges of $1 pictures, as the PDF has the two in one layer. Please check, and replace them if you have the originals',
   'picture-low-resolution': '$1 pictures have a low resolution and will not be sharp when enlarged. Replace them if you have the originals',
@@ -60,9 +62,7 @@ const MESSAGES: Record<string, string> = {
   'note-mismatch': '$1 note numbers do not match their notes. Please check',
   'title-letters-restored': 'Some letters of $1 titles are small drawings in the INDD, and were put back as the printed list of contents has them. Please check',
   'word-pictures': 'Small drawings stand for letters or signs in $1 places in the text. They were cut out of the PDF and put back where they were, but cannot be searched or read aloud. Please change them to text if you know what they are',
-  'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole, with its text as the image description',
-  'advert-title-pieced': 'The letters of book titles are set apart on $1 advertisement pages, and were joined into one in the image description. Please check their order',
-  'pictures-described': 'The descriptions of $1 pictures were written by AI from what they show. Please check them',
+  'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole',
   'publisher-marks': '$1 small pictures on a title page or in the imprint were taken for the logo of the publisher or of a series, and are described so. Please change this if they are not',
   'contents-wording': '$1 entries of the printed table of contents are worded differently from their titles in the text. The contents of the EPUB go by the text. Please check',
   'contents-untitled': '$1 entries of the printed table of contents have no title in the book, so the contents of the EPUB do not have them. Please check',
@@ -71,10 +71,12 @@ const MESSAGES: Record<string, string> = {
   'colour-voices': '$1 paragraphs are told apart by another colour and may be someone else speaking. The EPUB sets them in another typeface or in bold. Please check',
   'colour-stress': '$1 paragraphs have words that stand out by their colour, which are bold in the EPUB',
   'title-page-unfound': 'No title page was found: the text of the book does not have the title and author you typed in. They may be mistyped, or be drawn as shapes. Please check',
-  'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
+  'font-differs': 'The INDD sets the text in $1 and the PDF in $2, perhaps as a font was replaced when the PDF was made. The EPUB follows the INDD. Please check',
+  'picture-words-left': '$1 pictures are not in the EPUB, but the words in them or their captions are in the text. Please check',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
   'notes-counted': 'The notes are numbered through the whole book, which may not be as in print. Please check',
+  'note-picture-unsure': '$1 pictures stand beside the notes, and which note they belong to is not certain. They follow the last note of that page. Please check',
   'note-without-text': '$1 note numbers have no note',
   'note-without-reference': '$1 notes have no number in the text',
   'typed-notes-linked': '$1 typed notes are now linked footnotes',
@@ -86,10 +88,9 @@ const MESSAGES: Record<string, string> = {
   'grounds-notes': '$1 notes printed outside the shade are moved after the shaded box. Please check',
   'auto-numbers': '$1 paragraphs are numbered by InDesign. The numbers were checked against the PDF; those listed were not found there',
   'opener-pages': '$1 chapter opening pages are kept whole as pictures, as their titles and art are one design. The titles stay in the table of contents and in the picture descriptions. To use text titles instead, choose this under the layout options above',
-  'opener-lettering': '$1 chapter opening pages may have words drawn as shapes, which the picture descriptions lack. Please check, and add what is missing',
   'opener-drawn': 'The titles of $1 chapter opening pages are drawn as shapes in the PDF. They were checked against the INDD by their place and length, and the pages are kept whole. Please check that the title in each picture is the one in the table of contents',
   'opener-unsure': '$1 chapter opening pages may be designed as a whole, but this is not certain. They have text titles. Please check',
-  'title-pages': 'The title page is kept whole as a picture, as its title and art are one design. Please check its description',
+  'title-pages': 'The title page is kept whole as a picture, as its title and art are one design. Please check any letters of the title that are drawn as shapes',
   'title-page-lacks': 'The text of the title page lacks the book title, which may be drawn as a shape. Please add it',
   'pdf-only-picture': 'Pictures on $1 pages of the PDF are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-skipped': '$1 picture objects are not in the EPUB. Please check the pages, and add the pictures if needed',
@@ -97,7 +98,6 @@ const MESSAGES: Record<string, string> = {
   'pictures-overruled': 'AI took $1 pictures for decoration or was not sure of them, but they look like photographs or have captions, so they are in the EPUB. Please check, and delete them if they are not needed',
   'pictures-alike': '$1 pictures recur on several pages where AI judged them differently. They are now treated alike. Please check',
   'pictures-outside': '$1 pages before the text or after the imprint are nearly one colour without words, probably endpapers, and are not in the EPUB. Add them if needed',
-  'pictures-wordless': '$1 pictures on the title page or such pages may be lettering that could not be read. Their descriptions are plain. Please add the words',
   'pictures-unsure': '$1 pictures are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-decoration': 'AI took $1 larger designs for decoration. They are not in the EPUB. Please check the pages',
   'decoration-words': 'AI took designs on $1 pages for decoration. They are not in the EPUB but have words in them. Please check, and add them if needed',
@@ -132,6 +132,9 @@ const MESSAGES: Record<string, string> = {
   'cover-unsupported': 'The cover cannot be read. Please use a JPEG or a PNG',
   'cover-missing': 'There is no cover. Please upload a cover image',
 }
+
+// What the converter calls the typefaces, in place of the numbers of other messages.
+const TYPEFACES: Record<string, string> = { 明體: 'Song (Ming)', 黑體: 'Hei (sans serif)', 楷體: 'Kai', 仿宋: 'Fangsong' }
 
 const UNPLACED = 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'
 
@@ -185,6 +188,8 @@ const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' 
 // Each keeps the words of the book between its brackets.
 const DETAILS: Record<string, [RegExp, string][]> = {
   'contents-wording': [[/」，正文是「/, '」, in the text「']],
+  'jacket-added': [[/^(「.*」)：標題照書衣$/, '$1: the title of the jacket'], [/^(「.*」)：頁上沒有標題，名稱只在目錄$/, '$1: only in the table of contents, as the page has no title'], [/^(「.*」)：標題是加上的$/, '$1: a title that was added']],
+  'picture-words-left': [[/圖內 (\d+) 段文字/, '$1 pieces of text in the picture'], [/，圖說(?=「)/, ', caption '], [/圖說(?=「)/, 'caption ']],
   'title-aligns': [[/」靠右$/, '」 to the right'], [/」靠左$/, '」 to the left'], [/」置中$/, '」 in the middle']],
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
   'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
@@ -214,7 +219,9 @@ function lineInEnglish(line: string): string {
 export function inEnglish(item: ReportItem): ReportItem {
   const leftOut = leftOutInEnglish(item)
   if (leftOut) { return leftOut }
-  const numbers = item.message.match(/\d+/g) ?? []
+  const numbers = item.code === 'font-differs'
+    ? [...item.message.matchAll(/(?:INDD|PDF) 是(明體|黑體|楷體|仿宋)/g)].map(([, name]) => TYPEFACES[name!]!)
+    : item.message.match(/\d+/g) ?? []
   const message = item.code === 'versions-differ' && item.message.includes('未能重新對位') ? UNPLACED : MESSAGES[item.code]
   // A message with fewer numbers than its English one has changed, and is better as it is.
   const isKnown = !!message && [...message.matchAll(/\$(\d)/g)].every(([, n]) => numbers[Number(n) - 1] !== undefined)

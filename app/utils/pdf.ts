@@ -3,6 +3,9 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api'
 import { PDF_FILE_MISSING } from './indd-convert'
 
+/** A font that has not come by then is one the book is not told of. */
+const FONT_WAIT_MS = 5000
+
 /** What a page is drawn without: its text, or all but its images. */
 type Without = 'text' | 'all-but-images'
 
@@ -246,7 +249,17 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
       const [page, { OPS }, { pdfPictures, throughLetters }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])
       const list = await page.getOperatorList({ annotationMode: 0 })
       if (!throughLetters(list, OPS).size) { plain.add(number) }
-      const found = pdfPictures(list, OPS)
+      // Before the clean-up below, which lets go of the fonts too.
+      const names = new Set(list.fnArray.flatMap((fn, i) => (fn === OPS.setFont ? [String(list.argsArray[i][0])] : [])))
+      // The list may be there before the browser has loaded a font.
+      const fonts = Object.fromEntries((await Promise.all([...names].map(async (key) => {
+        const name = await Promise.race([
+          new Promise<unknown>((resolve) => { page.commonObjs.get(key, (font: { name?: unknown } | null) => { resolve(font?.name) }) }),
+          new Promise((resolve) => { setTimeout(resolve, FONT_WAIT_MS) }),
+        ])
+        return typeof name === 'string' ? [[key, name] as const] : []
+      }))).flat())
+      const found = { ...pdfPictures(list, OPS), fonts }
       // The page's images stay in memory otherwise, a gigabyte over a whole book.
       page.cleanup()
       return checked(number, found)
