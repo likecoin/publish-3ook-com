@@ -23,6 +23,7 @@ import {
   roleOfLevel,
   sleep,
   suggestSplitLevel,
+  withoutHeading,
 } from '~/utils/docxToEpub'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
@@ -57,6 +58,9 @@ export function useDocxToEpub() {
   const result = shallowRef<BuildResult | null>(null)
   // What the last EPUB was made with; it stays on show until the author applies other choices.
   const builtChoices = shallowRef<BuildChoices>(choices.value)
+  // Counted, as keeping the tables themselves would hold the pictures of a PDF no longer used.
+  const tableChanges = ref(0)
+  const builtTableChanges = ref(0)
   const confirmed = shallowRef(new Set<string>())
   // PDFs of the manuscript, read in the browser only, and the tables cut out of them.
   const tablePdfs = shallowRef<File[]>([])
@@ -80,6 +84,10 @@ export function useDocxToEpub() {
   // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
   const structureGeneration = createGeneration()
   const buildGeneration = createGeneration()
+  // Going on in any other way outdates the wish to resume the AI after signing in.
+  const resumeGeneration = createGeneration()
+  watch([step, docx], () => resumeGeneration.bump(), { flush: 'sync' })
+  onScopeDispose(() => resumeGeneration.bump())
 
   watch(docx, () => {
     tablePdfs.value = []
@@ -249,15 +257,25 @@ export function useDocxToEpub() {
     edits.value = next
   }
 
+  /** Goes on with the AI once signed in, unless the author has meanwhile left or gone on without it. */
+  async function resumeAiAfter(signIn: () => Promise<boolean>) {
+    const isWanted = resumeGeneration.start()
+    if (await signIn() && isWanted() && !progress.value) { await runAi({ isResuming: true }) }
+  }
+
   async function runAnalyze() {
     const chosen = docx.value
     if (!chosen.length) { return }
     const included = parts.value.filter(part => part.isIncluded)
     const isCurrent = structureGeneration.start()
+    // One file kept of several has its tab name dropped or kept by the build, as merging would give it a title.
+    // The build drops only the first, so a file with more is merged after all.
+    const only = chosen.length === 1 ? included[0] : undefined
+    const isMergedForTabNames = !!only && !only.keepTabNames && only.tabNames.length > 1
     breakdown.value = null
     const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
       const { analyze, mergeDocx } = await import('@likecoin/docx-to-epub')
-      const bytes = chosen.length > 1
+      const bytes = chosen.length > 1 || isMergedForTabNames
         ? await mergeDocx((await readFiles(chosen)).map((file, i) => ({ ...file, keepTabNames: included[i]?.keepTabNames })))
         : await chosen[0]!.arrayBuffer()
       return { bytes, analysis: await analyze(bytes) }
@@ -268,6 +286,10 @@ export function useDocxToEpub() {
     if (!isCurrent()) { return }
     docxBytes = outcome.bytes
     analysis.value = outcome.analysis
+    if (only?.tabNames.length && !isMergedForTabNames) {
+      choices.value = { ...choices.value, dropTabName: !only.keepTabNames }
+      if (!only.keepTabNames) { analysis.value = withoutHeading(outcome.analysis, only.tabNames[0]!) }
+    }
     if (!analysis.value.headingsConsistent) {
       await runAi()
     }
@@ -294,6 +316,7 @@ export function useDocxToEpub() {
     chosenPdfs = pdfs
     tablePdfError.value = ''
     tableCapture.value = null
+    tableChanges.value += 1
     // A table the PDF gives is better as a picture, so the author is asked again about the others.
     choices.value = { ...choices.value, tablesAsRows: undefined }
     // Built again even where this fails, or the report would go on showing the pictures of the PDF before.
@@ -326,6 +349,8 @@ export function useDocxToEpub() {
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
     const tables = tableCapture.value ?? undefined
+    const chosenTableChanges = tableChanges.value
+    resumeGeneration.bump()
     const isCurrent = buildGeneration.start()
     breakdown.value = null
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
@@ -368,12 +393,14 @@ export function useDocxToEpub() {
     if (!result.value) { confirmed.value = new Set() }
     result.value = built
     builtChoices.value = chosen
+    builtTableChanges.value = chosenTableChanges
   }
 
   const baseName = computed(() => meta.value.title.trim() || 'book')
   const fileName = computed(() => `${baseName.value}.epub`)
   const previewFileName = computed(() => `${baseName.value}-preview.epub`)
-  const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))
+  const areTablesUnapplied = computed(() => !!result.value && tableChanges.value !== builtTableChanges.value)
+  const hasUnappliedChoices = computed(() => areTablesUnapplied.value || (!!result.value && !isSameChoices(choices.value, builtChoices.value)))
   const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
   const isPreviewDownloadable = computed(() => !!result.value && canDownloadPreview(result.value.report))
 
@@ -410,6 +437,7 @@ export function useDocxToEpub() {
       altCaptions: altCaptions.value,
       choices: builtChoices.value,
       ...(hasUnappliedChoices.value && { unappliedChoices: choices.value }),
+      ...(areTablesUnapplied.value && { areTablesUnapplied: true }),
       aiFailure: aiFailure.value,
       tables: built?.tables,
       report: built?.report,
@@ -464,6 +492,7 @@ export function useDocxToEpub() {
     aiResume,
     runAnalyze,
     runAi,
+    resumeAiAfter,
     runBuild,
     tablePdfs,
     tableCapture,

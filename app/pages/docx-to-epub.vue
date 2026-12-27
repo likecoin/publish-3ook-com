@@ -299,7 +299,7 @@
               color: 'neutral',
               variant: 'solid',
               loading: isAuthenticating,
-              onClick: upgradeAndRetry,
+              onClick: () => resumeAiAfter(upgradeSessionPermissions),
             }]"
           />
           <UAlert
@@ -624,6 +624,7 @@ const {
   aiResume,
   runAnalyze,
   runAi,
+  resumeAiAfter,
   runBuild,
   tablePdfs,
   tableCapture,
@@ -795,10 +796,6 @@ const allChecked = computed(() => {
   if (headings.length && headings.every(row => row.checked)) { return true }
   return headings.some(row => row.checked) ? 'indeterminate' as const : false
 })
-
-async function upgradeAndRetry() {
-  if (await upgradeSessionPermissions()) { await runAi({ isResuming: true }) }
-}
 
 const altExamples = computed(() => [...new Set(analysis.value?.captionAlts)].slice(0, 3)
   .map(text => `「${text}」`).join(''))

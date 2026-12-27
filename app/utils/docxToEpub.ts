@@ -2,8 +2,7 @@ import type { AnalyzeResult, BookMeta, MergePart, PageBreakMode, ParaInfo, Repor
 import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
 import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
-import { FetchError } from 'ofetch'
-import { getApiErrorCode } from './apiError.ts'
+import { getApiErrorCode, isSignInNeeded } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
 /** The fourth level is only for books made from InDesign. */
@@ -179,12 +178,8 @@ export function withFourthLevel(labels: StructureLabel[], paragraphs: ParaInfo[]
 export type AiFailure = 'quota' | 'permission' | 'failed'
 
 export function aiFailureOf(error: unknown): AiFailure {
-  switch (getApiErrorCode(error)) {
-    case 'DAILY_QUOTA_EXCEEDED': return 'quota'
-    case 'INSUFFICIENT_PERMISSION': return 'permission'
-    // Signing in again mends a login too old, as it does one without the permission.
-    default: return error instanceof FetchError && error.statusCode === 401 ? 'permission' : 'failed'
-  }
+  if (isSignInNeeded(error)) { return 'permission' }
+  return getApiErrorCode(error) === 'DAILY_QUOTA_EXCEEDED' ? 'quota' : 'failed'
 }
 
 type StructureRequest = ReturnType<typeof toStructureRequest>
@@ -533,19 +528,27 @@ export type ManuscriptKind = 'docx' | 'doc' | 'locked' | 'damaged' | 'other'
 const OLE_SIGNATURE = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
 const ENCRYPTED_STREAM = Array.from('EncryptedPackage', char => `${char}\0`).join('')
 
-/** What a chosen file is, by its content where the name says .docx, as an old .doc may only be renamed. */
+const RELATIONSHIP = /<Relationship\b(?:[^>"']|"[^"]*"|'[^']*')*>/g
+const attributeOf = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(["'])(.*?)\\1`))?.[2]?.replaceAll('&amp;', '&') ?? ''
+
+/** Where the text of a .docx is, which need not be the usual place; found as docx-to-epub does. */
+function mainPartOf(rels: string): string {
+  const main = rels.match(RELATIONSHIP)?.find(tag => attributeOf(tag, 'Type').endsWith('/officeDocument'))
+  return main ? decodeURIComponent(new URL(attributeOf(main, 'Target'), 'file:///').pathname.slice(1)) : 'word/document.xml'
+}
+
 // Reads the document through, as a download cut short may still list what it lacks.
 async function isReadableDocx(file: File): Promise<boolean> {
   try {
     const { default: JSZip } = await import('jszip')
     const zip = await JSZip.loadAsync(await file.arrayBuffer())
     const rels = await zip.file('_rels/.rels')?.async('string') ?? ''
-    const main = rels.match(/<[^<>]*\/officeDocument"[^<>]*>/)?.[0].match(/\sTarget="\/?([^"]+)"/)?.[1]
-    return !!await zip.file(main ?? 'word/document.xml')?.async('string')
+    return !!await zip.file(mainPartOf(rels))?.async('string')
   }
   catch { return false }
 }
 
+/** What a chosen file is, by its content where the name says .docx, as an old .doc may only be renamed. */
 export async function manuscriptKind(file: File): Promise<ManuscriptKind> {
   if (!/\.docx?$/i.test(file.name)) { return 'other' }
   const head = new Uint8Array(await file.slice(0, OLE_SIGNATURE.length).arrayBuffer())
@@ -583,6 +586,22 @@ export function createGeneration() {
       const token = current
       return () => token === current
     },
+  }
+}
+
+/** The analysis without the first line that reads `text`, a tab name of planMerge's, which the build is to drop. The others keep their numbers. */
+export function withoutHeading(analysis: AnalyzeResult, text: string): AnalyzeResult {
+  const dropped = analysis.paragraphs.find(p => p.text.replace(/\s+/g, ' ').trim() === text)
+  if (!dropped) { return analysis }
+  const paragraphs = analysis.paragraphs.map(p => (p === dropped ? { ...p, text: '', headingLevel: 0 as const } : p))
+  const outline = analysis.outline.filter(({ index }) => index !== dropped.index)
+  // As the converter has it: with neither, the headings are not the chapters.
+  const hasChapters = outline.some(({ level }) => level === 1) || outline.filter(({ level }) => level === 2).length > 1
+  return {
+    ...analysis,
+    paragraphs,
+    outline,
+    headingsConsistent: analysis.headingsConsistent && hasChapters,
   }
 }
 

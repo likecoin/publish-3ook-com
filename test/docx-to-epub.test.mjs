@@ -39,6 +39,7 @@ import {
   contentsPageLines,
   paragraphsForAi,
   suggestSplitLevel,
+  withoutHeading,
   toStructureRequest,
   withFourthLevel,
 } from '../app/utils/docxToEpub.ts'
@@ -355,6 +356,14 @@ test('manuscriptKind opens a .docx to tell a damaged one', async () => {
   const main = '<Relationship Target="/word/document2.xml" Type="http://x/officeDocument" Id="rId1"/>'
   assert.equal(await kind(whole), 'docx')
   assert.equal(await kind(await zipOf({ '_rels/.rels': main, 'word/document2.xml': body })), 'docx')
+  for (const [relationship, path] of [
+    [`<Relationship Id='r1' Type='http://x/officeDocument' Target='word/document2.xml'/>`, 'word/document2.xml'],
+    ['<Relationship Id="r1" Type="http://x/officeDocument" Target="word/document%202.xml"/>', 'word/document 2.xml'],
+    ['<Relationship Type="http://x/thumbnail" Target="a.jpg"/><Relationship Type = "http://x/officeDocument" Target = "./word/a&amp;b.xml"/>', 'word/a&b.xml'],
+  ]) {
+    assert.equal(await kind(await zipOf({ '_rels/.rels': relationship, [path]: body })), 'docx', relationship)
+    assert.equal(await kind(await zipOf({ '_rels/.rels': relationship, 'word/other.xml': body })), 'damaged', relationship)
+  }
   assert.equal(await kind(new Uint8Array()), 'damaged')
   assert.equal(await kind(new TextEncoder().encode('not a zip')), 'damaged')
   assert.equal(await kind(whole.slice(0, whole.length / 2)), 'damaged')
@@ -754,4 +763,24 @@ test('a numbered title missed among those of the fourth level is one of them', (
   const texts = ['第一節 山', '晨霧籠罩山谷，牧人趕着羊群走過。', '第二節 水', '晨霧籠罩山谷，牧人趕着羊群走過。', '第三節 木', '晨霧籠罩山谷，牧人趕着羊群走過。', '第四節 石', '晨霧籠罩山谷，牧人趕着羊群走過。']
   const paragraphs = texts.map((text, index) => ({ index, text, headingLevel: index % 2 || index === 4 ? 0 : 4, styleId: '', styleName: '', fontSizePt: 10, bold: false, centered: false, pageBreakBefore: false, inTable: false, hasImage: false }))
   assert.deepEqual(labelChapterNumbers(paragraphs, [], false).labels, [{ index: 4, role: 'h4' }])
+})
+
+test('withoutHeading leaves out a tab name to be dropped, so that the chapters under it are the top level', () => {
+  const chapters = [para(1, '第一章 山', { headingLevel: 2 }), para(2, '第二章 水', { headingLevel: 2 }), para(3, '分頁 1')]
+  const analysisOf = paragraphs => ({
+    paragraphs,
+    outline: paragraphs.filter(p => p.headingLevel).map(({ index, text, headingLevel }) => ({ index, text, level: headingLevel })),
+    headingsConsistent: true,
+  })
+  // Of any style, a title's too, which has no level; and with whatever space Word has in it.
+  for (const tab of [para(0, '分頁 1', { headingLevel: 1 }), para(0, '分頁 1'), para(0, ' 分頁\u00A0 1', { headingLevel: 1 })]) {
+    const left = withoutHeading(analysisOf([tab, ...chapters]), '分頁 1')
+    assert.deepEqual(left.paragraphs.map(p => [p.index, p.text, p.headingLevel]), [[0, '', 0], [1, '第一章 山', 2], [2, '第二章 水', 2], [3, '分頁 1', 0]])
+    assert.deepEqual(left.outline.map(({ index }) => index), [1, 2])
+    assert.equal(left.headingsConsistent, true)
+    // One lone section is no set of chapters, once the tab name no longer passes for one.
+    assert.equal(withoutHeading(analysisOf([tab, chapters[0]]), '分頁 1').headingsConsistent, false)
+  }
+  const analysis = analysisOf(chapters)
+  assert.equal(withoutHeading(analysis, '分頁 2'), analysis)
 })

@@ -1,4 +1,4 @@
-import { getApiErrorCode } from './apiError.ts'
+import { getApiErrorCode, isSignInNeeded } from './apiError.ts'
 import { isTransientError } from './docxToEpub.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
@@ -119,12 +119,12 @@ export async function completeReview(complete: () => Promise<unknown>, wait: (ms
   }
 }
 
-export type ReviewFailure = 'quota' | 'permission' | 'wallet' | 'off' | 'sending' | 'failed'
+export type ReviewFailure = 'quota' | 'permission' | 'wallet' | 'off' | 'sending' | 'unsure' | 'failed'
 
-export function reviewFailureOf(code: string | undefined): ReviewFailure {
-  switch (code) {
+export function reviewFailureOf(error: unknown): ReviewFailure {
+  if (isSignInNeeded(error)) { return 'permission' }
+  switch (getApiErrorCode(error)) {
     case 'DAILY_QUOTA_EXCEEDED': return 'quota'
-    case 'INSUFFICIENT_PERMISSION': return 'permission'
     case 'WALLET_NOT_SET':
     case 'LIKE_WALLET_NOT_SUPPORTED': return 'wallet'
     case 'DOCX_REVIEW_NOT_CONFIGURED': return 'off'

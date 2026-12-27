@@ -7,7 +7,7 @@ type InddPage = 'indd-to-epub' | 'indd-to-idml'
 export interface InddVersion { major: number, minor: number }
 
 /** The indd-utils revision and the last patch that `app/wasm/indd/` was built from; a test compares them with `wasm/indd/`. */
-export const INDD_CONVERTER_VERSION = '368a72e+0004'
+export const INDD_CONVERTER_VERSION = '368a72e+0005'
 
 export interface InddReportInput {
   page: InddPage

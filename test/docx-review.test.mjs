@@ -4,6 +4,7 @@ import { FetchError } from 'ofetch'
 
 import { completeReview, isEmail, REVIEW_LIMITS, reviewFailureOf, reviewFileName, reviewProblem, UploadRefusedError, uploadResumable } from '../app/utils/docxReview.ts'
 
+const refused = (statusCode, data) => Object.assign(new FetchError('refused'), { statusCode, data })
 const sized = (kind, size) => ({ kind, name: kind, data: { size } })
 
 test('names what is over the limits of a request', () => {
@@ -23,9 +24,14 @@ test('knows an email address, and keeps the end of a long file name', () => {
 })
 
 test('tells the author what they can do about a failure', () => {
-  assert.equal(reviewFailureOf('DAILY_QUOTA_EXCEEDED'), 'quota')
-  assert.equal(reviewFailureOf('LIKE_WALLET_NOT_SUPPORTED'), 'wallet')
+  assert.equal(reviewFailureOf(refused(403, 'DAILY_QUOTA_EXCEEDED')), 'quota')
+  assert.equal(reviewFailureOf(refused(403, 'LIKE_WALLET_NOT_SUPPORTED')), 'wallet')
   assert.equal(reviewFailureOf(undefined), 'failed')
+  for (const [status, code] of [[401, 'TOKEN_EXPIRED'], [401, undefined], [403, 'INSUFFICIENT_PERMISSION']]) {
+    assert.equal(reviewFailureOf(refused(status, code)), 'permission')
+  }
+  // Of the store, where the login has no say.
+  assert.equal(reviewFailureOf(new UploadRefusedError(401)), 'failed')
 })
 
 /** A store that takes what each reply in turn allows. */
@@ -96,9 +102,9 @@ test('waits for an earlier try that is still being sent, and gives up on anythin
   }
   assert.deepEqual(await run([sending, sending, 'sent']), { result: 'sent', waits: [10000, 10000] })
   const lost = new Error('no network')
-  const refused = Object.assign(new FetchError('refused'), { statusCode: 403, data: 'INSUFFICIENT_PERMISSION' })
+  const denied = refused(403, 'INSUFFICIENT_PERMISSION')
   const unsent = Object.assign(new FetchError('unsent'), { statusCode: 502, data: 'DOCX_REVIEW_EMAIL_FAILED' })
-  assert.deepEqual(await run([sending, refused]), { result: refused, waits: [10000] })
+  assert.deepEqual(await run([sending, denied]), { result: denied, waits: [10000] })
   assert.deepEqual(await run([sending, unsent]), { result: unsent, waits: [10000] })
   // Heard nothing of the first try yet, so there is nothing to wait for.
   assert.deepEqual(await run([lost]), { result: lost, waits: [] })
@@ -107,5 +113,5 @@ test('waits for an earlier try that is still being sent, and gives up on anythin
   const { result, waits } = await run([sending])
   assert.equal(result, sending)
   assert.ok(waits.reduce((sum, ms) => sum + ms) > 5 * 60 * 1000)
-  assert.equal(reviewFailureOf('DOCX_REVIEW_SENDING'), 'sending')
+  assert.equal(reviewFailureOf(sending), 'sending')
 })
