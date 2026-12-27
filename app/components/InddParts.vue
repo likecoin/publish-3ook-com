@@ -35,8 +35,8 @@
           variant="ghost"
           size="xs"
           class="shrink-0"
-          :label="$t(line.isChapter ? 'indd_to_epub.part_chapter_out' : 'indd_to_epub.part_into')"
-          :aria-label="`${line.text} · ${$t(line.isChapter ? 'indd_to_epub.part_chapter_out' : 'indd_to_epub.part_into')}`"
+          :label="line.label"
+          :aria-label="`${line.text} · ${line.label}`"
           data-sentry-element="part-move"
           :disabled="disabled"
           @click="setRole(line.index, line.move)"
@@ -47,31 +47,17 @@
 </template>
 
 <script setup lang="ts">
-import type { PagesOfFiles } from '~/utils/inddFiles'
-import { nameFilePages } from '~/utils/inddFiles'
-
 const { t: $t } = useI18n()
 
-const { questions, headings, places, disabled } = defineProps<{
+const { questions, headings, disabled } = defineProps<{
   questions: ReturnType<typeof useInddQuestions>
   headings: ReturnType<typeof useHeadingReview>
-  places: PagesOfFiles
   disabled?: boolean
 }>()
-const { parts, partsGiven, pageOf } = questions
+const { parts, pageNameOf } = questions
 const { setRole } = headings
 
-const lines = computed(() => {
-  const lineOf = ({ index, text }: { index: number, text: string }) => {
-    const page = pageOf(index)
-    return { index, text, page: page && nameFilePages($t('indd_to_epub.files_page', { page }), places) }
-  }
-  // What the book has for a part stays one with its last chapter gone.
-  const isPart = (i: number) => !!parts.value[i] && (parts.value[i].chapters.length > 0 || partsGiven.value.has(parts.value[i].title.index))
-  return parts.value.flatMap(({ title, chapters }, i) => [
-    { ...lineOf(title), isChapter: false, move: isPart(i - 1) && !isPart(i) ? 'h2' as const : null },
-    // Those after a chapter would go with it, so only the last of a part leaves it.
-    ...chapters.map(chapter => ({ ...lineOf(chapter), isChapter: true, move: chapter === chapters.at(-1) ? 'h1' as const : null })),
-  ])
-})
+const lines = computed(() => parts.value.map(({ title: { index, text }, isChapter, move }) => ({
+  index, text, isChapter, move, page: pageNameOf(index), label: $t(isChapter ? 'indd_to_epub.part_chapter_out' : 'indd_to_epub.part_into'),
+})))
 </script>

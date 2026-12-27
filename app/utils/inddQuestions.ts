@@ -1,4 +1,6 @@
+import type { ParaInfo } from '@likecoin/docx-to-epub'
 import type { Level } from '@likecoin/docx-to-epub/idml'
+import { LEVELS } from './docxToEpub.ts'
 import type { HeadingRow } from './docxToEpub.ts'
 import { lettersOf } from './inddRanges.ts'
 
@@ -18,7 +20,9 @@ export function isSameTitle(one: string, other: string): boolean {
   return titlesOf(one).includes(wordsOf(other)) || titlesOf(other).includes(wordsOf(one))
 }
 
-const authorsOf = (text: string) => text.split(/[、，,；;／/&\n]/).map(wordsOf).filter(Boolean)
+/** What is said of an author after the name: where they are from, or a name in another language. */
+const ASIDE = /[（(《〈「【[][^）)》〉」】\]]*[）)》〉」】\]]|[@＠][^、，,；;／/&\n]*/gu
+const authorsOf = (text: string) => text.replace(ASIDE, '').split(/[、，,；;／/&\n]/).map(wordsOf).filter(Boolean)
 
 /** Whether every author in print was typed too. */
 export function hasAuthors(typed: string, printed: string): boolean {
@@ -46,7 +50,7 @@ export function isNavLevelUnsure(printed: NavLevel | null | undefined, levels: n
   return !printed && levels.some(level => level > NAV_LEVEL_UNTOLD)
 }
 
-type TitleRow = Pick<HeadingRow, 'index' | 'text' | 'level' | 'checked' | 'isHeading'>
+type TitleRow = Pick<HeadingRow<Level>, 'index' | 'text' | 'level' | 'checked' | 'isHeading'>
 
 /** The level most of the ticked titles have, 0 where none is ticked. */
 export function levelOfMost(rows: Pick<TitleRow, 'level' | 'checked'>[]): Level | 0 {
@@ -57,30 +61,49 @@ export function levelOfMost(rows: Pick<TitleRow, 'level' | 'checked'>[]): Level 
   return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0
 }
 
-/** The titles that go with their group: what was unticked alone stays so, unless all of them were. */
-export function titlesToMove<T extends Pick<TitleRow, 'checked' | 'isHeading'>>(rows: T[]): T[] {
+/** The titles that go with their group: what was unticked alone stays so. Where none is ticked, they are those that were `dropped` together, or that start ticked. */
+export function titlesToMove<T extends Pick<TitleRow, 'index' | 'checked' | 'isHeading'>>(rows: T[], dropped?: ReadonlySet<number>): T[] {
   const ticked = rows.filter(({ checked }) => checked)
-  return ticked.length ? ticked : rows.filter(({ isHeading }) => isHeading)
+  return ticked.length ? ticked : rows.filter(({ index, isHeading }) => dropped?.has(index) ?? isHeading)
 }
 
-/** A shorter title may be part of a longer one in the printed contents. */
-const TOLD_LETTERS = 4
-/** Tells whether the printed contents, given by its lines, has a title. */
-export function contentsTeller(lines: string[]): (title: string) => boolean {
-  const all = lines.map(wordsOf).join('')
-  const entries = new Set(lines.map(line => wordsOf(line).replace(/\d+$/, '')))
-  return (title) => {
-    const words = wordsOf(title)
-    return words.length < TOLD_LETTERS ? entries.has(words) : all.includes(words)
+type Look = Pick<ParaInfo, 'styleName' | 'fontSizePt' | 'bold' | 'centered'>
+const lookOf = ({ styleName, fontSizePt, bold, centered }: Look) => JSON.stringify([styleName, fontSizePt, bold, centered])
+/** The groups with the titles that were found later, each in one that has a title set as it is, of its own level if there is any; one like none is left out. */
+export function withFound<G extends { level: Level, own: number[] }>(groups: G[], found: { index: number, level: Level }[], infos: Look[]): G[] {
+  const looks = new Map<string, G[]>()
+  for (const group of groups) {
+    for (const look of new Set(group.own.map(at => lookOf(infos[at]!)))) { looks.set(look, [...(looks.get(look) ?? []), group]) }
   }
+  const grouped = new Set(groups.flatMap(({ own }) => own))
+  const others = found.filter(({ index }) => infos[index] && !grouped.has(index)).map(({ index, level }) => {
+    const alike = looks.get(lookOf(infos[index]!)) ?? []
+    return { index, group: alike.find(group => group.level === level) ?? alike[0] }
+  })
+  return groups.map(group => ({ ...group, own: [...group.own, ...others.filter(one => one.group === group).map(({ index }) => index)].sort((a, b) => a - b) }))
 }
 
-interface LevelledGroup { given: Level, level: Level | 0, count: number, listed: number }
+/** A group of titles with the level the file gives it, the one it has now, and how many of its titles the printed contents lists. */
+interface LevelledGroup { given: Level, level: Level | 0, titles: { text: string }[], listed: number }
+
 /** How deep the printed contents goes once groups of titles have other levels: to the deepest of those it lists. */
 export function printedLevelNow(printed: NavLevel | null, groups: LevelledGroup[]): NavLevel | null {
   if (!printed || groups.every(({ given, level }) => given === level)) { return printed }
-  const listed = groups.filter(({ given, count, listed }) => given <= printed && listed * 2 >= count).map(({ level }) => level)
-  return (Math.max(0, ...listed) || printed) as NavLevel
+  // One that has its level still speaks for it, however few of its titles were found in the contents.
+  const told = groups.filter(({ given, level, titles, listed }) => given <= printed && (given === level || listed * 2 >= titles.length)).map(({ level }) => level)
+  return (Math.max(0, ...told) || printed) as NavLevel
+}
+
+const missingIn = (levels: (Level | 0)[], top: number): Level[] =>
+  LEVELS.filter(level => !levels.includes(level) && level >= top && level < Math.max(...levels))
+/** What a new level of a group does to the others: the levels it leaves without titles, and the first title of a group it was apart from. */
+export function levelNotes(group: LevelledGroup, groups: LevelledGroup[]): { missing: Level[], same: string | null } {
+  if (group.level === group.given) { return { missing: [], same: null } }
+  const given = groups.map(one => one.given)
+  const top = Math.min(...given)
+  const before = missingIn(given, top)
+  const same = group.level ? groups.find(one => one.level === group.level && one.given !== group.given) : undefined
+  return { missing: missingIn(groups.map(({ level }) => level), top).filter(level => !before.includes(level)), same: same?.titles[0]?.text ?? null }
 }
 
 export interface Part<T> { title: T, chapters: T[] }
@@ -93,4 +116,17 @@ export function outlineOfParts<T extends Pick<TitleRow, 'level' | 'checked'>>(ro
     else if (row.level === 2) { parts.at(-1)?.chapters.push(row) }
   }
   return parts
+}
+
+export interface PartLine<T> { title: T, isChapter: boolean, move: 'h1' | 'h2' | null }
+/**
+ * The parts, given by their indexes, and their chapters one after another. Only the last chapter of the last part can leave it, and what follows go into it:
+ * any other would take the chapters after it along.
+ */
+export function partLines<T extends { index: number }>(parts: Part<T>[], given: ReadonlySet<number>): PartLine<T>[] {
+  const last = parts.findLastIndex(({ title }) => given.has(title.index))
+  return parts.flatMap(({ title, chapters }, i): PartLine<T>[] => [
+    { title, isChapter: false, move: last >= 0 && i === last + 1 && !chapters.length ? 'h2' : null },
+    ...chapters.map((chapter): PartLine<T> => ({ title: chapter, isChapter: true, move: i === last && chapter === chapters.at(-1) ? 'h1' : null })),
+  ])
 }

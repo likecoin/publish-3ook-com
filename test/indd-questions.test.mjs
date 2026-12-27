@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { contentsTeller, hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelOfMost, navLevelWithin, outlineOfParts, printedLevelNow, suggestNavLevel, titlesToMove } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -24,6 +24,11 @@ test('hasAuthors asks for every author in print, in any order', () => {
   assert.ok(hasAuthors('John Smith', 'John  Smith'))
   assert.ok(!hasAuthors('甲', '甲、乙'))
   assert.ok(!hasAuthors('丙', '甲'))
+  assert.ok(hasAuthors('甲乙', '甲乙 @ 《甲乙講古》'))
+  assert.ok(!hasAuthors('甲乙', '甲乙丙'))
+  assert.ok(!hasAuthors('', '甲乙'))
+  assert.ok(!hasAuthors('John Smith', 'John Smith and Jane Doe'))
+  assert.ok(!hasAuthors('甲乙', '甲乙 丙丁'))
 })
 
 test('the contents go as deep as in print, or two levels, which is unsure only where it leaves titles out', () => {
@@ -52,26 +57,53 @@ test('a group has the level of most of its ticked titles, and moves without thos
   assert.equal(levelOfMost([row(1, 2, false)]), 0)
   assert.deepEqual(titlesToMove([row(1, 2), row(2, 2, false)]).map(({ index }) => index), [1])
   assert.deepEqual(titlesToMove([row(1, 2, false), row(2, 2, false, false)]).map(({ index }) => index), [1])
-})
-
-test('contentsTeller finds long titles anywhere in the contents, and short ones only as a whole entry', () => {
-  const isListed = contentsTeller(['第一章', '山谷裏的人 …… 12', '序 3', '海邊'])
-  assert.ok(isListed('第一章　山谷裏的人'))
-  assert.ok(isListed('序'))
-  assert.ok(!isListed('山谷'))
-  assert.ok(!isListed('山谷外的人'))
-  assert.ok(!isListed(''))
+  // One made text comes back as it was.
+  assert.deepEqual(titlesToMove([row(1, 2, false), row(2, 2, false, false)], new Set([2])).map(({ index }) => index), [2])
 })
 
 test('printedLevelNow follows the titles the contents lists to their new level', () => {
-  const group = (given, level, listed = 5) => ({ given, level, count: 5, listed })
+  const group = (given, level, listed = 5) => ({ given, level, titles: Array(5).fill({ text: '' }), listed })
   assert.equal(printedLevelNow(2, [group(1, 1), group(2, 2), group(3, 3, 0)]), 2)
   assert.equal(printedLevelNow(2, [group(1, 1), group(2, 3), group(2, 4, 0)]), 3)
   assert.equal(printedLevelNow(2, [group(1, 1), group(2, 0)]), 1)
+  // A group below that moves changes nothing, though few of the others were found in print.
+  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 2, 1), group(3, 4, 0)]), 2)
   assert.equal(printedLevelNow(null, [group(1, 2)]), null)
 })
 
 test('outlineOfParts puts chapters under the title before them, without lower or unticked titles', () => {
   const parts = outlineOfParts([row(1, 1), row(2, 1), row(3, 2), row(4, 3), row(5, 2, false), row(6, 2), row(7, 1)])
   assert.deepEqual(parts.map(({ title, chapters }) => [title.index, chapters.map(({ index }) => index)]), [[1, []], [2, [3, 6]], [7, []]])
+})
+
+test('levelNotes tells of a level left empty and of a group no longer apart, for what was changed alone', () => {
+  const group = (text, given, level) => ({ given, level, titles: [{ text }], listed: 0 })
+  const groups = [group('部', 1, 1), group('章', 2, 3), group('節', 3, 3)]
+  assert.deepEqual(groups.map(one => levelNotes(one, groups)), [{ missing: [], same: null }, { missing: [2], same: '節' }, { missing: [], same: null }])
+  const without = [group('部', 1, 1), group('章', 2, 0), group('節', 3, 3)]
+  assert.deepEqual(levelNotes(without[1], without), { missing: [2], same: null })
+  const topless = [group('部', 1, 2), group('章', 2, 2), group('節', 3, 3)]
+  assert.deepEqual(levelNotes(topless[0], topless), { missing: [1], same: '章' })
+  // A level the book never had is nobody's doing.
+  const given = [group('部', 1, 1), group('節', 3, 3), group('項', 4, 3)]
+  assert.deepEqual(levelNotes(given[2], given), { missing: [], same: '節' })
+})
+
+test('partLines lets only the last chapter of the last part go, and what follows it in', () => {
+  const lines = parts => partLines(outlineOfParts(parts), new Set([1, 4])).flatMap(({ title, move }) => move ? [[title.index, move]] : [])
+  const before = [row(0, 1), row(1, 1), row(2, 2), row(3, 2), row(4, 1), row(5, 2), row(6, 2), row(7, 1), row(8, 1)]
+  assert.deepEqual(lines(before), [[6, 'h1'], [7, 'h2']])
+  assert.deepEqual(lines(before.map(one => one.index === 6 ? row(6, 1) : one)), [[5, 'h1'], [6, 'h2']])
+  // A part with its only chapter gone can have it back.
+  assert.deepEqual(lines(before.map(one => one.index > 4 ? row(one.index, 1) : one)), [[5, 'h2']])
+})
+
+test('withFound puts a title found later with those set alike, and leaves out one like none', () => {
+  const infos = [18, 14, 10, 14, 18, 12].map(fontSizePt => ({ styleName: '', fontSizePt, bold: false, centered: false }))
+  const groups = [{ level: 1, own: [0] }, { level: 2, own: [1] }]
+  const found = [0, 3, 4, 5, 9].map(index => ({ index, level: 1 }))
+  assert.deepEqual(withFound(groups, found, infos).map(({ own }) => own), [[0, 4], [1, 3]])
+  // Of two set alike, the one of its level.
+  assert.deepEqual(withFound([{ level: 1, own: [0] }, { level: 2, own: [4] }], [{ index: 6, level: 2 }], [...infos, infos[0]]).map(({ own }) => own), [[0], [4, 6]])
+  assert.deepEqual(withFound([], found, []), [])
 })

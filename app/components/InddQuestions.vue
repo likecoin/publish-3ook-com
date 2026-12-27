@@ -11,7 +11,7 @@
     >
       <h4
         class="font-semibold"
-        v-text="$t('indd_to_epub.question_names')"
+        v-text="$t(`indd_to_epub.question_${namesAsked!}`)"
       />
       <UFormField
         v-for="{ key, printed, isSame } in named"
@@ -82,14 +82,12 @@
     <InddTitleGroups
       v-if="questions.groups.value.length > 1"
       :questions="questions"
-      :places="places"
       :disabled="disabled"
     />
     <InddParts
       v-if="questions.parts.value.length"
       :questions="questions"
       :headings="headings"
-      :places="places"
       :disabled="disabled"
     />
 
@@ -131,22 +129,20 @@
 
 <script setup lang="ts">
 import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
-import type { PagesOfFiles } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
 import type { SplitLevel } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
 
-const { questions, headings, places, wording, disabled } = defineProps<{
+const { questions, headings, wording, disabled } = defineProps<{
   questions: ReturnType<typeof useInddQuestions>
   headings: ReturnType<typeof useHeadingReview>
-  places: PagesOfFiles
   wording?: (item: ReportItem) => ReportItem
   disabled?: boolean
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, versions, navLevel, printedLevel, isNavUnsure } = questions
+const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure } = questions
 const { rows, levels, splitLevels, splitOffered } = headings
 
 // Such a book cannot be downloaded.
@@ -155,11 +151,11 @@ const DIFFERENCES_SHOWN = 3
 /** What differs and where; the report has what to do about it. */
 const differences = computed(() => versions.value.flatMap((item) => {
   const [indd, pdf] = item.message.match(/\d+/g) ?? []
-  const spots = (wording?.(item) ?? item).detail?.split('\n') ?? []
+  const places = (wording?.(item) ?? item).detail?.split('\n') ?? []
   return [
     $t(`indd_to_epub.question_version_${item.code.replaceAll('-', '_')}`, { indd, pdf }),
-    ...spots.slice(0, DIFFERENCES_SHOWN),
-    ...(spots.length > DIFFERENCES_SHOWN ? [$t('indd_to_epub.question_version_more', { n: spots.length - DIFFERENCES_SHOWN })] : []),
+    ...places.slice(0, DIFFERENCES_SHOWN),
+    ...(places.length > DIFFERENCES_SHOWN ? [$t('indd_to_epub.question_version_more', { n: places.length - DIFFERENCES_SHOWN })] : []),
   ]
 }).join('\n'))
 
@@ -179,7 +175,7 @@ const navValue = computed({
   set: (value: string) => { navLevel.value = Number(value) as NavLevel },
 })
 const navHelp = computed(() => printedLevel.value
-  ? $t('indd_to_epub.nav_level_printed', { level: printedLevel.value })
+  ? $t(printedLevel.value === printedLevelGiven.value ? 'indd_to_epub.nav_level_printed' : 'indd_to_epub.nav_level_moved', { level: printedLevel.value })
   : $t('indd_to_epub.nav_level_untold'))
 
 const splitItems = computed(() => splitOffered.value.map(level => ({

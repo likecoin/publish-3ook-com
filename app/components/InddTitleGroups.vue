@@ -62,16 +62,19 @@
           ]"
           :ui="{ description: 'text-default' }"
         />
-        <p
-          v-else-if="group.listed && group.level !== group.given"
-          class="flex items-start gap-1.5"
-        >
-          <UIcon
-            name="i-heroicons-exclamation-triangle"
-            class="text-warning shrink-0 mt-0.5"
-          />
-          {{ $t('indd_to_epub.group_changed', { n: group.listed }) }}
-        </p>
+        <template v-else>
+          <p
+            v-for="warning in warningsOf(group)"
+            :key="warning"
+            class="flex items-start gap-1.5"
+          >
+            <UIcon
+              name="i-heroicons-exclamation-triangle"
+              class="text-warning shrink-0 mt-0.5"
+            />
+            {{ warning }}
+          </p>
+        </template>
       </li>
     </ul>
   </section>
@@ -79,27 +82,32 @@
 
 <script setup lang="ts">
 import type { Level } from '@likecoin/docx-to-epub/idml'
-import type { PagesOfFiles } from '~/utils/inddFiles'
-import { nameFilePages } from '~/utils/inddFiles'
+import { LEVELS } from '~/utils/docxToEpub'
 
 const { t: $t } = useI18n()
 
-const { questions, places, disabled } = defineProps<{ questions: ReturnType<typeof useInddQuestions>, places: PagesOfFiles, disabled?: boolean }>()
-const { groups, setGroupLevel, areLevelsUnsure, pageOf } = questions
+const { questions, disabled } = defineProps<{ questions: ReturnType<typeof useInddQuestions>, disabled?: boolean }>()
+const { groups, setGroupLevel, areLevelsUnsure, notesOf, pageNameOf } = questions
 type Group = typeof groups.value[number]
 
 const LEVEL_ITEMS = computed(() => [
-  ...[1, 2, 3, 4].map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })),
+  ...LEVELS.map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })),
   { label: $t('indd_to_epub.group_body'), value: 0 },
 ])
 const INDENTS: Record<number, string> = { 0: '', 1: '', 2: 'pl-2 sm:pl-4', 3: 'pl-4 sm:pl-8', 4: 'pl-6 sm:pl-12' }
 
-const detailOf = ({ titles: [first], count }: Group) => {
-  const page = pageOf(first!.index)
+const detailOf = ({ titles }: Group) => [
+  $t('indd_to_epub.group_count', { n: titles.length }),
+  pageNameOf(titles[0]!.index),
+].filter(Boolean).join(' · ')
+
+function warningsOf(group: Group): string[] {
+  const { missing, same } = notesOf(group)
   return [
-    $t('indd_to_epub.group_count', { n: count }),
-    ...(page ? [nameFilePages($t('indd_to_epub.files_page', { page }), places)] : []),
-  ].join(' · ')
+    ...(group.listed && group.level !== group.given ? [$t('indd_to_epub.group_changed', { n: group.listed })] : []),
+    ...missing.map(level => $t('indd_to_epub.group_missing', { level })),
+    ...(same ? [$t('indd_to_epub.group_same', { title: same })] : []),
+  ]
 }
 
 /** The group that is to be no titles once that is confirmed, as the printed contents has some of them. */

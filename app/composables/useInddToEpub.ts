@@ -46,7 +46,6 @@ export function useInddToEpub() {
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
   const pictures = usePictureJudging(progress, wholePdf)
-  const questions = useInddQuestions(book, meta, headings)
 
   const files = useInddFiles({
     readIndd,
@@ -64,6 +63,7 @@ export function useInddToEpub() {
   let pairPages: { uneven: PairPages[], retold: ReadonlySet<File> } = { uneven: [], retold: new Set() }
   /** Where each page of the PDFs is printed, empty for a book in one file. */
   const places = shallowRef(ONE_FILE)
+  const questions = useInddQuestions(book, meta, headings, places)
   const controller = new AbortController()
   const readGeneration = createGeneration()
   const buildGeneration = createGeneration()

@@ -1,5 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
-import type { IdmlLabel } from '@likecoin/docx-to-epub/idml'
+import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure, HeadingCandidate } from '~/utils/docxToEpub'
 import {
@@ -12,6 +12,7 @@ import {
   outlineFromLabels,
   paragraphsForAi,
   roleOfLevel,
+  withFourthLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel } from '~/utils/inddToEpub'
 import { SPLIT_LEVELS_OFFERED, confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
@@ -31,12 +32,12 @@ export function useHeadingReview(progress: Ref<string>) {
   const isTrusted = ref(false)
   // The paragraphs of the imprint, where the book is known to have one.
   const imprint = shallowRef<ReadonlySet<number>>(new Set())
-  const labels = shallowRef<StructureLabel[]>([])
+  const labels = shallowRef<IdmlLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
   // The rows settled one by one, which outlast another look by AI; ticking all does not.
   let settled = new Set<number>()
   // Of these, the titles that AI no longer names, which stay in the list and the book.
-  const confirmed = shallowRef<HeadingCandidate[]>([])
+  const confirmed = shallowRef<HeadingCandidate<Level>[]>([])
   const splitChoice = ref<SplitLevel[] | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -87,8 +88,7 @@ export function useHeadingReview(progress: Ref<string>) {
         (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', { method: 'POST', body, signal }),
         {
           signal: controller.signal,
-          // The API knows three levels.
-          outline: outlineFromLabels(paragraphs.value, []).flatMap(({ level, ...one }) => level > 3 ? [] : [{ ...one, level: level as 1 | 2 | 3 }]),
+          outline: outlineFromLabels(paragraphs.value, []),
           completed: own,
           concurrency: AI_CONCURRENCY,
           onRetry: (current) => { progress.value = $t('docx_to_epub.progress_retry', { current, total }) },
@@ -104,7 +104,7 @@ export function useHeadingReview(progress: Ref<string>) {
         return
       }
       const before = rows.value
-      labels.value = outcome.labels
+      labels.value = withFourthLevel(outcome.labels, paragraphs.value)
       confirmed.value = confirmedTitles(before, settled, found.value)
       edits.value = keptEdits(edits.value, settled, listed.value)
     }
@@ -157,6 +157,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setRoles, setAll,
-    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
+    isTrusted, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }

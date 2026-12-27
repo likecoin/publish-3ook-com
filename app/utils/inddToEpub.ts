@@ -1,5 +1,5 @@
-import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
-import type { IdmlLabel } from '@likecoin/docx-to-epub/idml'
+import type { ParaInfo } from '@likecoin/docx-to-epub'
+import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
@@ -69,7 +69,7 @@ export function isCredit(text: string, before = ''): boolean {
  * What the numbering and AI make of a book's titles. Those of the file itself stand, but for an author's name on
  * the title page; what else reads as a sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
-export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
+export function reviewTitles(paragraphs: ParaInfo[], labels: IdmlLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
   // A chapter's number, or the file itself, tells a title however it reads.
   const known = new Set([
@@ -85,7 +85,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
     const { length } = Array.from(text.trim())
     return length > TITLE_MAX_CHARS || (!headingLevel && length >= SENTENCE_MIN_CHARS && SENTENCE_END.test(text.trim()))
   })?.index ?? Infinity
-  const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
+  const candidates = headingCandidates<Level>(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate<Level> => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
     isHeading: row.isHeading && !doubtful.has(row.index)
@@ -101,7 +101,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
 }
 
 /** The titles someone ticked one by one that another look by AI no longer lists. */
-export function confirmedTitles(rows: HeadingRow[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate[] {
+export function confirmedTitles(rows: HeadingRow<Level>[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate<Level>[] {
   const shown = new Set(listed.map(({ index }) => index))
   return rows
     .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
@@ -118,7 +118,7 @@ export function keptEdits(edits: Map<number, Role>, settled: Set<number>, listed
 }
 
 /** Short lines in larger print that nothing took for a title, listed unticked so that whoever makes the book can. */
-export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate[] {
+export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate<Level>[] {
   const chars = new Map<number, number>()
   for (const { fontSizePt, text } of paragraphs) {
     if (fontSizePt) { chars.set(fontSizePt, (chars.get(fontSizePt) ?? 0) + text.length) }
@@ -293,7 +293,7 @@ export async function judgePages<Page, Item>(
   return failure
 }
 
-export type SplitLevel = HeadingRow['level']
+export type SplitLevel = HeadingRow<Level>['level']
 /** Titles below these never start a page. */
 export const SPLIT_LEVELS_OFFERED: SplitLevel[] = [1, 2]
 
@@ -308,7 +308,7 @@ const median = (numbers: number[]) => [...numbers].sort((a, b) => a - b)[Math.fl
  * The levels whose titles are chapters, or parts of several chapters, each of which starts a page. The level of the chapters is the highest there is,
  * or the second where the titles above only divide the book, or where print starts nearly all of its titles on a new page.
  */
-export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'checked'>[], paragraphs: Pick<ParaInfo, 'index' | 'text' | 'pageBreakBefore'>[]): SplitLevel[] {
+export function suggestSplitLevels(rows: Pick<HeadingRow<Level>, 'index' | 'level' | 'checked'>[], paragraphs: Pick<ParaInfo, 'index' | 'text' | 'pageBreakBefore'>[]): SplitLevel[] {
   const ticked = rows.filter(({ checked }) => checked)
   const isTitlePage = ticked[0]?.level === 1 && ticked.slice(1).every(({ level }) => level > 1)
   const titles = isTitlePage ? ticked.slice(1) : ticked
