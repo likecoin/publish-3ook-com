@@ -8,8 +8,7 @@ import { isIdmlFileName } from './idmlFile.ts'
 import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from './indd-convert.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
-import { lookOf } from './inddQuestions.ts'
-import { lettersOf } from './inddRanges.ts'
+import { lookOf, wordsOf } from './inddQuestions.ts'
 
 /** What a book is taken from: an INDD, or an IDML where that cannot be read. */
 export const BOOK_ACCEPT = `${INDD_ACCEPT_ATTRIBUTE},.idml`
@@ -133,13 +132,19 @@ export function addedRows(added: ReadonlyMap<number, Level>, paragraphs: ParaInf
     .map(({ index, text }): TitleCandidate => ({ index, text, level: added.get(index)!, source: 'number', isHeading: true, isAdded: true }))
 }
 
+/** A line of the book to search, with its words as they are compared. */
+export interface SearchLine { index: number, text: string, words: string }
+/** The lines that can be made titles, to be searched again and again. */
+export const searchLines = (paragraphs: ParaInfo[]): SearchLine[] =>
+  paragraphs.filter(({ inTable }) => !inTable).map(({ index, text }) => ({ index, text, words: wordsOf(text) }))
+
 /** The lines with some words in them, whatever their spaces and signs, those short enough for a title first. */
-export function linesWith(words: string, paragraphs: ParaInfo[], listed: { index: number }[]): ParaInfo[] {
-  const looked = lettersOf(words).toLowerCase()
+export function linesWith(words: string, lines: SearchLine[], listed: { index: number }[]): SearchLine[] {
+  const looked = wordsOf(words)
   if (!looked) { return [] }
   const known = new Set(listed.map(({ index }) => index))
-  const found = paragraphs.filter(({ index, text, inTable }) => !inTable && !known.has(index) && lettersOf(text).toLowerCase().includes(looked))
-  const isShort = ({ text }: ParaInfo) => Array.from(text.trim()).length <= TITLE_MAX_CHARS
+  const found = lines.filter(line => !known.has(line.index) && line.words.includes(looked))
+  const isShort = ({ text }: SearchLine) => Array.from(text.trim()).length <= TITLE_MAX_CHARS
   return [...found.filter(isShort), ...found.filter(one => !isShort(one))]
 }
 

@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -35,10 +35,11 @@ test('addedRows lists what was picked by hand, less what is listed or joined to 
 })
 
 test('linesWith finds lines whatever their spaces and signs, the short ones first', () => {
-  const text = ['他說起山谷的燈火，'.repeat(9), '山谷　的燈', '山谷的燈', '山谷的燈', 'The Lamp'].map((one, index) => ({ index, text: one, inTable: index === 3 }))
+  const text = searchLines(['他說起山谷的燈火，'.repeat(9), '山谷　的燈', '山谷的燈', '山谷的燈', 'The Lamp'].map((one, index) => ({ index, text: one, inTable: index === 3 })))
   assert.deepEqual(linesWith('「山谷的燈」', text, []).map(({ index }) => index), [1, 2, 0])
   assert.deepEqual(linesWith('山谷的燈', text, [{ index: 1 }]).map(({ index }) => index), [2, 0])
   assert.deepEqual(linesWith('the lamp', text, []).map(({ index }) => index), [4])
+  assert.equal(linesWith('台上', searchLines([{ index: 0, text: '臺上' }]), []).length, 1)
   assert.deepEqual(linesWith(' 、', text, []), [])
 })
 

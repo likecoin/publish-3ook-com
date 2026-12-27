@@ -15,7 +15,7 @@ import {
   withFourthLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel, TitleCandidate } from '~/utils/inddToEpub'
-import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = IdmlLabel['role']
 
@@ -172,7 +172,7 @@ export function useHeadingReview(progress: Ref<string>) {
     set: (levels: SplitLevel[]) => { splitChoice.value = levels },
   })
   // Suggestions reach the book only through the author's own ticks.
-  const structure = computed(() => applyUserEdits(applyUserEdits(reviewed.value.labels, new Map(picked.value.map(({ index, level }) => [index, roleOfLevel(level)]))), edits.value))
+  const structure = computed(() => applyUserEdits(reviewed.value.labels, new Map([...picked.value.map(({ index, level }) => [index, roleOfLevel(level)] as const), ...edits.value])))
 
   function setRoles(indexes: number[], role: Role) {
     generation.bump()
@@ -209,7 +209,8 @@ export function useHeadingReview(progress: Ref<string>) {
     paragraphs.value = lines.value.part(first)
   }
 
-  const search = (words: string) => linesWith(words, paragraphs.value, listed.value)
+  const searched = computed(() => searchLines(paragraphs.value))
+  const search = (words: string) => linesWith(words, searched.value, listed.value)
   function addTitle(index: number) {
     const level = levelToStart(index, rows.value, paragraphs.value)
     added.value = new Map(added.value).set(index, level)

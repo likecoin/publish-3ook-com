@@ -106,13 +106,7 @@
       <HeadingReviewRow
         v-for="row in mainRows"
         :key="row.index"
-        :row="row"
-        :disabled="disabled"
-        :can-join="joinable.has(row.index)"
-        :is-joined="joined.has(row.index)"
-        @role="setRole(row.index, $event)"
-        @join="joinNext(row.index)"
-        @part="part(row.index)"
+        v-bind="ofRow(row)"
       />
       <template v-if="possibleLines.length || groups.length">
         <p
@@ -120,20 +114,20 @@
           v-text="$t('indd_to_epub.possible_titles', { n: possibleLines.length || groups.length })"
         />
         <template
-          v-for="{ id, rows: own, unticked, sample, level, checked } in groups"
+          v-for="{ id, rows: own, unticked, label, level, checked } in groups"
           :key="`group-${id}`"
         >
           <div class="flex items-center gap-3 px-3 py-2 text-sm">
             <UCheckbox
               :model-value="checked"
               :disabled="disabled"
-              :aria-label="unticked.length ? sample : $t('indd_to_epub.possible_ticked')"
+              :aria-label="label"
               data-sentry-element="heading-group-check"
               @update:model-value="tickGroup(own, unticked, level, $event === true)"
             />
             <span
               class="flex-1 min-w-0 truncate text-muted"
-              v-text="unticked.length ? sample : $t('indd_to_epub.possible_ticked')"
+              v-text="label"
             />
             <span
               class="text-xs text-muted shrink-0"
@@ -154,26 +148,14 @@
             <HeadingReviewRow
               v-for="row in unticked"
               :key="row.index"
-              :row="row"
-              :disabled="disabled"
-              :can-join="joinable.has(row.index)"
-              :is-joined="joined.has(row.index)"
-              @role="setRole(row.index, $event)"
-              @join="joinNext(row.index)"
-              @part="part(row.index)"
+              v-bind="ofRow(row)"
             />
           </template>
         </template>
         <HeadingReviewRow
           v-for="row in possibleLines"
           :key="row.index"
-          :row="row"
-          :disabled="disabled"
-          :can-join="joinable.has(row.index)"
-          :is-joined="joined.has(row.index)"
-          @role="setRole(row.index, $event)"
-          @join="joinNext(row.index)"
-          @part="part(row.index)"
+          v-bind="ofRow(row)"
         />
       </template>
       <UButton
@@ -191,13 +173,7 @@
         <HeadingReviewRow
           v-for="row in optionalRows"
           :key="row.index"
-          :row="row"
-          :disabled="disabled"
-          :can-join="joinable.has(row.index)"
-          :is-joined="joined.has(row.index)"
-          @role="setRole(row.index, $event)"
-          @join="joinNext(row.index)"
-          @part="part(row.index)"
+          v-bind="ofRow(row)"
         />
       </template>
     </div>
@@ -239,18 +215,30 @@ const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, set
 // Titles ticked or moved here may be deeper than the contents go.
 const unlisted = computed(() => rows.value.filter(({ checked, level }) => checked && level > navLevel).length)
 
+/** What each row is given, and what it asks for. */
+const ofRow = (row: typeof rows.value[number]) => ({
+  row,
+  disabled,
+  canJoin: joinable.value.has(row.index),
+  isJoined: joined.value.has(row.index),
+  onRole: (role: Parameters<typeof setRole>[1]) => setRole(row.index, role),
+  onJoin: () => joinNext(row.index),
+  onPart: () => part(row.index),
+})
+
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.
 const optionalRows = computed(() => rows.value.filter(row => !row.isHeading && !row.checked && row.possible === undefined))
 // Many of these are ticked by how they are set, and then stand among the titles one by one.
 const groups = computed(() => possibleGroups(rows.value).map(({ id, rows: own }) => {
   const ticked = own.filter(({ checked }) => checked)
+  const unticked = own.filter(({ checked }) => !checked)
   return {
     id,
     rows: own,
-    unticked: own.filter(({ checked }) => !checked),
+    unticked,
     // Those ticked are among the titles above.
-    sample: own.filter(({ checked }) => !checked).slice(0, 3).map(({ text }) => text).join($t('docx_to_epub.list_separator')),
+    label: unticked.length ? unticked.slice(0, 3).map(({ text }) => text).join($t('docx_to_epub.list_separator')) : $t('indd_to_epub.possible_ticked'),
     level: (ticked[0] ?? own[0]!).level,
     checked: ticked.length === own.length || (ticked.length ? 'indeterminate' as const : false),
   }
