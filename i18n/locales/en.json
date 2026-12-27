@@ -783,7 +783,7 @@
   "indd_to_epub.requirement_direction": "Books set vertically become horizontal.",
   "indd_to_epub.requirement_pdf": "The PDF should be the print version of the same book. It is used to check the text and page numbers and to cut out pictures. An InDesign file that was changed for the ebook can be used too.",
   "indd_to_epub.requirement_pictures": "Pictures that stand on their own are put in. AI can judge those over a full page or spread, under text or made of several; the report lists the pages of any left out.",
-  "indd_to_epub.requirement_tables": "Tables become pictures cut from the PDF, with their text as the description; one that cannot be cut out becomes lines of text. The report lists their pages.",
+  "indd_to_epub.requirement_tables": "Tables become pictures cut from the PDF, described by their captions, or by their text where they have none; one that cannot be cut out becomes lines of text. The report lists their pages.",
   "indd_to_epub.requirements_title": "Before you start",
   "indd_to_epub.scene_breaks_drop": "Leave as space, as printed",
   "indd_to_epub.scene_breaks_hint": "Those kept as scene breaks become a centred “＊　＊　＊”, and you can then untick any one. The rest stay as space, as printed.",

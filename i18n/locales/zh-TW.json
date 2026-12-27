@@ -783,7 +783,7 @@
   "indd_to_epub.requirement_direction": "直排書會轉成橫排。",
   "indd_to_epub.requirement_pdf": "PDF 應是同一本書的付印版，用來核對文字、頁碼和擷取圖片。InDesign 檔若曾為電子書修改過，也可以使用。",
   "indd_to_epub.requirement_pictures": "獨立的圖片會自動放入；滿版、跨頁、疊字和拼合的圖片可交由 AI 判斷，沒有放入的會在報告列出頁碼。",
-  "indd_to_epub.requirement_tables": "表格會擷取成圖片，圖片說明附有表格文字；擷取不到的會變成一行行文字。報告會列出頁碼。",
+  "indd_to_epub.requirement_tables": "表格會擷取成圖片，圖片說明是表題，沒有表題的附有表格文字；擷取不到的會變成一行行文字。報告會列出頁碼。",
   "indd_to_epub.requirements_title": "使用前請留意",
   "indd_to_epub.scene_breaks_drop": "照印刷留空",
   "indd_to_epub.scene_breaks_hint": "選擇「保留為場景分隔」，空行會換成置中的「＊　＊　＊」，之後可以逐處取消；否則照印刷留空。",

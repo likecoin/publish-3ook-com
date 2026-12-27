@@ -2391,12 +2391,13 @@
     "@lezer/highlight" "^1.0.0"
     "@lezer/lr" "^1.4.0"
 
-"@likecoin/docx-to-epub@https://raw.githubusercontent.com/edmondyu/docx-to-epub/35d2e478146ef90ea049db522d864b685bdc1d77/docx-to-epub-0.7.0-idml.125-82a2d4f.tgz":
-  version "0.7.0-idml.125"
-  resolved "https://raw.githubusercontent.com/edmondyu/docx-to-epub/35d2e478146ef90ea049db522d864b685bdc1d77/docx-to-epub-0.7.0-idml.125-82a2d4f.tgz#62bd00cb174d192eb0877e32b2cdb535c61fe370"
+"@likecoin/docx-to-epub@https://raw.githubusercontent.com/edmondyu/docx-to-epub/b9e5fcd679474ea411a33ce76184fd100c42af77/docx-to-epub-0.7.0-idml.126-ce65ac2.tgz":
+  version "0.7.0-idml.126"
+  resolved "https://raw.githubusercontent.com/edmondyu/docx-to-epub/b9e5fcd679474ea411a33ce76184fd100c42af77/docx-to-epub-0.7.0-idml.126-ce65ac2.tgz#c93dc1c71704f5fe3f317253fd616f0de45d3715"
   dependencies:
     "@likecoin/epubcheck-ts" "^0.7.1"
     "@xmldom/xmldom" "^0.9.12"
+    jsqr "1.4.0"
     jszip "^3.10.2"
 
 "@likecoin/epub-ts@^0.7.2":
@@ -10482,6 +10483,11 @@ jsonc-eslint-parser@^2.3.0:
     eslint-visitor-keys "^3.0.0"
     espree "^9.0.0"
     semver "^7.3.5"
+
+jsqr@1.4.0:
+  version "1.4.0"
+  resolved "https://registry.yarnpkg.com/jsqr/-/jsqr-1.4.0.tgz#8efb8d0a7cc6863cb6d95116b9069123ce9eb2d1"
+  integrity sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==
 
 jszip@^3.10.1:
   version "3.10.1"
