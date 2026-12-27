@@ -528,19 +528,27 @@ export type ManuscriptKind = 'docx' | 'doc' | 'locked' | 'damaged' | 'other'
 const OLE_SIGNATURE = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
 const ENCRYPTED_STREAM = Array.from('EncryptedPackage', char => `${char}\0`).join('')
 
-/** What a chosen file is, by its content where the name says .docx, as an old .doc may only be renamed. */
+const RELATIONSHIP = /<(?:[\w.-]+:)?Relationship\b(?:[^>"']|"[^"]*"|'[^']*')*>/g
+const attributeOf = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(["'])(.*?)\\1`))?.[2]?.replaceAll('&amp;', '&') ?? ''
+
+/** Where the text of a .docx is, which need not be the usual place; found as docx-to-epub does. */
+function mainPartOf(rels: string): string {
+  const main = rels.match(RELATIONSHIP)?.find(tag => attributeOf(tag, 'Type').endsWith('/officeDocument'))
+  return main ? decodeURIComponent(new URL(attributeOf(main, 'Target'), 'file:///').pathname.slice(1)) : 'word/document.xml'
+}
+
 // Reads the document through, as a download cut short may still list what it lacks.
 async function isReadableDocx(file: File): Promise<boolean> {
   try {
     const { default: JSZip } = await import('jszip')
     const zip = await JSZip.loadAsync(await file.arrayBuffer())
     const rels = await zip.file('_rels/.rels')?.async('string') ?? ''
-    const main = rels.match(/<[^<>]*\/officeDocument"[^<>]*>/)?.[0].match(/\sTarget="\/?([^"]+)"/)?.[1]
-    return !!await zip.file(main ?? 'word/document.xml')?.async('string')
+    return !!await zip.file(mainPartOf(rels))?.async('string')
   }
   catch { return false }
 }
 
+/** What a chosen file is, by its content where the name says .docx, as an old .doc may only be renamed. */
 export async function manuscriptKind(file: File): Promise<ManuscriptKind> {
   if (!/\.docx?$/i.test(file.name)) { return 'other' }
   const head = new Uint8Array(await file.slice(0, OLE_SIGNATURE.length).arrayBuffer())
