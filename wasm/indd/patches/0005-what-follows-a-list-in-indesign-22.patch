@@ -1,0 +1,246 @@
+diff --git a/src/model/hyperlink.rs b/src/model/hyperlink.rs
+index aab4b5c..53d34a3 100644
+--- a/src/model/hyperlink.rs
++++ b/src/model/hyperlink.rs
+@@ -462,19 +462,17 @@ impl Bookmark {
+         let Some(d) = obj.chunk(chunk::BOOKMARK) else {
+             return Ok(None);
+         };
+-        let mut c = enc.cursor(d);
+-        let name = c.name()?.name;
+-        c.skip(4)?;
+-        let parent = c.u32()?;
+-        let children = c.u32_list()?;
+-        let destination = c.u32()?;
+-        Ok(Some(Bookmark {
+-            uid,
+-            name,
+-            parent,
+-            children,
+-            destination,
+-        }))
++        enc.read_lists(d, |c| {
++            let name = c.name()?.name;
++            c.skip(4)?;
++            Ok(Some(Bookmark {
++                uid,
++                name,
++                parent: c.u32()?,
++                children: c.u32_list()?,
++                destination: c.u32()?,
++            }))
++        })
+     }
+ }
+ 
+@@ -483,17 +481,18 @@ impl Bookmark {
+ /// to 5.0 files: UID lists of text sources, destinations, hyperlinks and
+ /// bookmarks (`docs/format/hyperlinks.md`).
+ pub fn document_bookmarks(enc: Encoding, data: &[u8], major: u32) -> Result<Vec<u32>, Error> {
+-    let mut c = enc.cursor(data);
+-    if major <= 5 {
+-        for _ in 0..3 {
+-            c.u32_list()?;
++    enc.read_lists(data, |c| {
++        if major <= 5 {
++            for _ in 0..3 {
++                c.u32_list()?;
++            }
++            return c.u32_list();
+         }
+-        return c.u32_list();
+-    }
+-    c.skip(6)?;
+-    c.u32_list()?;
+-    c.u32_list()?;
+-    c.u32_list()
++        c.skip(6)?;
++        c.u32_list()?;
++        c.u32_list()?;
++        c.u32_list()
++    })
+ }
+ 
+ /// A stretch of story text that is a hyperlink text source.
+diff --git a/src/model/item.rs b/src/model/item.rs
+index 662d802..a4b79c5 100644
+--- a/src/model/item.rs
++++ b/src/model/item.rs
+@@ -1311,16 +1311,14 @@ impl<'a> Reader<'a> {
+         }
+         let mut lists: Vec<(u32, Vec<u32>)> = Vec::new();
+         if let Some(d) = self.chunk(uid, chunk::FORM_STATE_ITEMS)? {
+-            let mut c = self.cursor(&d);
+-            c.skip(8)?;
+-            let n = c.u32()? as usize;
+-            if n > c.remaining() / 8 {
+-                return Err(Error::Corrupt(format!("form field {uid}: {n} state lists")));
+-            }
+-            for _ in 0..n {
+-                let key = c.u32()?;
+-                lists.push((key, c.u32_list()?));
+-            }
++            lists = self.enc().read_lists(&d, |c| {
++                c.skip(8)?;
++                let n = c.u32()? as usize;
++                if n > c.remaining() / 8 {
++                    return Err(Error::Corrupt(format!("form field {uid}: {n} state lists")));
++                }
++                (0..n).map(|_| Ok((c.u32()?, c.u32_list()?))).collect()
++            })?;
+         }
+         let mut out = Vec::with_capacity(n);
+         for (id, enabled, key) in entries {
+diff --git a/src/model/spread.rs b/src/model/spread.rs
+index 13a2e8c..bd5943b 100644
+--- a/src/model/spread.rs
++++ b/src/model/spread.rs
+@@ -464,11 +464,7 @@ impl<'a> Reader<'a> {
+             }
+         }
+         if let Some(d) = self.chunk(uid, chunk::SPREAD_TAB_ORDERS)? {
+-            let mut c = self.cursor(&d);
+-            let n = c.u32()?;
+-            for _ in 0..n {
+-                let page = c.u32()?;
+-                let order = c.u32_list()?;
++            for (page, order) in tab_orders(self.enc(), &d)? {
+                 if let Some(p) = pages.iter_mut().find(|p| p.uid == page) {
+                     p.settings.tab_order = order;
+                 }
+@@ -619,9 +615,9 @@ impl<'a> Reader<'a> {
+         // u32 count, then (unless it is 0) the two lists.
+         let overrides = match self.chunk(uid, chunk::PAGE_OVERRIDES)? {
+             Some(d) if self.enc().u32_at(&d, 0).is_some_and(|n| n > 0) => {
+-                let mut c = self.cursor(&d[4..]);
+-                let items = c.u32_list()?;
+-                let with = c.u32_list()?;
++                let (items, with) = self
++                    .enc()
++                    .read_lists(&d[4..], |c| Ok((c.u32_list()?, c.u32_list()?)))?;
+                 items.into_iter().zip(with).collect()
+             }
+             _ => Vec::new(),
+@@ -661,10 +657,50 @@ impl<'a> Reader<'a> {
+     }
+ }
+ 
++/// The tab order of each page of a spread: a u32 count, then for each the
++/// UID of the page and the list of its items.
++fn tab_orders(enc: Encoding, data: &[u8]) -> Result<Vec<(u32, Vec<u32>)>, Error> {
++    enc.read_lists(data, |c| {
++        let n = c.u32()?;
++        (0..n).map(|_| Ok((c.u32()?, c.u32_list()?))).collect()
++    })
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+     use crate::database::synthetic::flagged_string;
++    use crate::header::ByteOrder;
++    use crate::header::Version;
++
++    #[test]
++    fn reads_tab_orders_with_and_without_sort_keys() {
++        for order in [ByteOrder::Little, ByteOrder::Big] {
++            let enc = Encoding::new(
++                order,
++                Version {
++                    major: 22,
++                    minor: 0,
++                },
++            );
++            // The second page's UID reads as the sort key `V/`.
++            let page = enc.u32_from([0, 2, b'V', b'/']);
++            let want = vec![(9, vec![7]), (page, vec![8, 6])];
++            for has_keys in [false, true] {
++                let mut d = enc.u32_bytes(2).to_vec();
++                for (page, items) in &want {
++                    d.extend(enc.u32_bytes(*page));
++                    d.extend(enc.u32_bytes(items.len() as u32));
++                    d.extend(items.iter().flat_map(|&u| enc.u32_bytes(u)));
++                    for _ in items.iter().filter(|_| has_keys) {
++                        d.extend(enc.u16_bytes(2));
++                        d.extend(b"W/");
++                    }
++                }
++                assert_eq!(tab_orders(enc, &d).unwrap(), want);
++            }
++        }
++    }
+ 
+     #[test]
+     fn reads_layout_grids_with_a_built_in_font_style() {
+diff --git a/src/object.rs b/src/object.rs
+index 93c9630..a4415f1 100644
+--- a/src/object.rs
++++ b/src/object.rs
+@@ -59,6 +59,29 @@ impl Encoding {
+         }
+     }
+ 
++    /// Reads all of `data`, in which something follows a list, with `read`.
++    /// What follows can look like a sort key, so where the data ends just
++    /// where it should without any, it has none.
++    pub fn read_lists<'a, T>(
++        self,
++        data: &'a [u8],
++        read: impl Fn(&mut Cursor<'a>) -> Result<T, Error>,
++    ) -> Result<T, Error> {
++        if self.has_sort_keys {
++            let plain = Encoding {
++                has_sort_keys: false,
++                ..self
++            };
++            let mut c = plain.cursor(data);
++            if let Ok(value) = read(&mut c)
++                && c.remaining() == 0
++            {
++                return Ok(value);
++            }
++        }
++        read(&mut self.cursor(data))
++    }
++
+     /// The encoding of the file with this header.
+     pub fn of(header: &Header) -> Encoding {
+         Encoding::new(header.byte_order, header.version)
+@@ -440,6 +463,37 @@ mod tests {
+         assert_eq!(le.cursor(&data).string().unwrap(), "Regular");
+     }
+ 
++    #[test]
++    fn tells_what_follows_a_list_from_a_sort_key() {
++        let enc = Encoding::new(
++            ByteOrder::Big,
++            Version {
++                major: 22,
++                minor: 0,
++            },
++        );
++        // Lists each headed by a UID, one of which reads as the key `V/`.
++        let read = |c: &mut Cursor| -> Result<Vec<(u32, Vec<u32>)>, Error> {
++            (0..2).map(|_| Ok((c.u32()?, c.u32_list()?))).collect()
++        };
++        let looks_like_key = u32::from_be_bytes([0, 2, b'V', b'/']);
++        let plain: Vec<u8> = [9, 1, 7, looks_like_key, 1, 8]
++            .iter()
++            .flat_map(|&n: &u32| n.to_be_bytes())
++            .collect();
++        let want = vec![(9, vec![7]), (looks_like_key, vec![8])];
++        assert_eq!(enc.read_lists(&plain, read).unwrap(), want);
++
++        // The same lists with keys, and with something unread at the end.
++        let mut keyed = plain[..12].to_vec();
++        keyed.extend([0, 2, b'V', b'/']);
++        keyed.extend(&plain[12..]);
++        keyed.extend([0, 2, b'W', b'/']);
++        assert_eq!(enc.read_lists(&keyed, read).unwrap(), want);
++        keyed.extend([0; 4]);
++        assert_eq!(enc.read_lists(&keyed, read).unwrap(), want);
++    }
++
+     #[test]
+     fn skips_the_sort_keys_after_a_list() {
+         for order in [ByteOrder::Little, ByteOrder::Big] {
