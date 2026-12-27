@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, suggestNavLevel } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, suggestNavLevel, navLevelWithin } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -35,4 +35,12 @@ test('the contents go as deep as in print, or two levels, which is unsure only w
 
 test('isOfVersions knows the reports of files that differ', () => {
   assert.deepEqual(['versions-differ', 'pdf-differs', 'note-mismatch'].map(code => isOfVersions({ code })), [true, true, false])
+})
+
+test('navLevelWithin keeps to levels that have titles, and never empties the contents', () => {
+  assert.equal(navLevelWithin(2, [1, 2, 3]), 2)
+  assert.equal(navLevelWithin(2, [1, 3]), 1)
+  assert.equal(navLevelWithin(2, [3]), 3)
+  assert.equal(navLevelWithin(1, [2, 3]), 2)
+  assert.equal(navLevelWithin(2, []), 2)
 })

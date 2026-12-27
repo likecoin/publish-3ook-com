@@ -75,7 +75,7 @@
       />
       <p
         class="text-sm text-muted"
-        v-text="$t('indd_to_epub.question_version_help')"
+        v-text="$t(isWrongFile ? 'indd_to_epub.question_version_wrong' : 'indd_to_epub.question_version_help')"
       />
     </section>
 
@@ -119,7 +119,6 @@
 import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
 import type { NavLevel } from '~/utils/inddQuestions'
 import type { SplitLevel } from '~/utils/inddToEpub'
-import { SPLIT_LEVELS_OFFERED } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
 
@@ -132,8 +131,10 @@ const { questions, headings, wording, disabled } = defineProps<{
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
 const { named, versions, navLevel, printedLevel, isNavUnsure } = questions
-const { rows, levels, splitLevels } = headings
+const { rows, levels, splitLevels, splitOffered } = headings
 
+// Such a book cannot be downloaded.
+const isWrongFile = computed(() => versions.value.some(({ level }) => level === 'red'))
 const DIFFERENCES_SHOWN = 3
 /** What differs and where; the report has what to do about it. */
 const differences = computed(() => versions.value.flatMap((item) => {
@@ -165,7 +166,7 @@ const navHelp = computed(() => printedLevel.value
   ? $t('indd_to_epub.nav_level_printed', { level: printedLevel.value })
   : $t('indd_to_epub.nav_level_untold'))
 
-const splitItems = computed(() => levels.value.filter(level => SPLIT_LEVELS_OFFERED.includes(level) || splitLevels.value.includes(level)).map(level => ({
+const splitItems = computed(() => splitOffered.value.map(level => ({
   value: String(level),
   label: $t('indd_to_epub.split_levels_item', { level, n: ticked.value.filter(row => row.level === level).length }),
   description: describe(level),

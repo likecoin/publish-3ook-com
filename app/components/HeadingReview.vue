@@ -3,6 +3,9 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="flex flex-wrap items-center gap-2 text-sm">
         {{ $t('indd_to_epub.levels_summary', { nav: navLevel, split: splitLevels.join($t('docx_to_epub.list_separator')) }) }}
+        <template v-if="unlisted">
+          {{ $t('indd_to_epub.levels_unlisted', { n: unlisted }) }}
+        </template>
         <UButton
           color="neutral"
           variant="link"
@@ -175,6 +178,9 @@ const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, set
 
 const LEVEL_ITEMS = computed(() => [1, 2, 3].map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })))
 const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
+
+// Titles ticked or moved here may be deeper than the contents go.
+const unlisted = computed(() => rows.value.filter(({ checked, level }) => checked && level > navLevel).length)
 
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.

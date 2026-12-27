@@ -1,7 +1,7 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
 import type { IdmlBook } from '@likecoin/docx-to-epub/idml'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, suggestNavLevel } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, navLevelWithin, suggestNavLevel } from '~/utils/inddQuestions'
 
 /**
  * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
@@ -13,9 +13,8 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
 
   /** How deep the printed list of contents goes, null where there is none to go by. */
   const printedLevel = computed(() => book.value?.contentsLevel ?? null)
-  // No deeper than the titles there are.
   const navLevel = computed({
-    get: () => Math.min(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value.at(-1) ?? 1) as NavLevel,
+    get: () => navLevelWithin(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value),
     set: (level: NavLevel) => { navChoice.value = level },
   })
   const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))

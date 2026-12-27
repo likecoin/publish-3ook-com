@@ -13,7 +13,7 @@ import {
   roleOfLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel } from '~/utils/inddToEpub'
-import { confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = StructureLabel['role']
 
@@ -119,9 +119,12 @@ export function useHeadingReview(progress: Ref<string>) {
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
   /** The levels that ticked titles have, from the highest. */
   const levels = computed(() => [...new Set(rows.value.filter(({ checked }) => checked).map(({ level }) => level))].sort())
+  const suggestedSplit = computed(() => suggestSplitLevels(rows.value, paragraphs.value))
+  /** What there is to choose from, which a level unticked does not leave. */
+  const splitOffered = computed(() => levels.value.filter((level, i) => !i || SPLIT_LEVELS_OFFERED.includes(level) || suggestedSplit.value.includes(level)))
   // Follows the ticked titles until the author picks the levels. The highest of them always starts a page.
   const splitLevels = computed({
-    get: () => [...new Set([levels.value[0] ?? 1, ...(splitChoice.value ?? suggestSplitLevels(rows.value, paragraphs.value))])].sort(),
+    get: () => [...new Set([levels.value[0] ?? 1, ...(splitChoice.value ?? suggestedSplit.value)])].sort(),
     set: (levels: SplitLevel[]) => { splitChoice.value = levels },
   })
   // Suggestions reach the book only through the author's own ticks.
@@ -147,6 +150,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setAll,
-    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, structure,
+    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }

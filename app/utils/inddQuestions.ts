@@ -34,6 +34,11 @@ const NAV_LEVEL_UNTOLD: NavLevel = 2
 /** How deep the contents of the EPUB go: as in print, or two levels where print does not tell. */
 export const suggestNavLevel = (printed: NavLevel | null | undefined): NavLevel => printed ?? NAV_LEVEL_UNTOLD
 
+/** The deepest level the book has titles of that is within `depth`, or its highest, without which the contents would be empty. */
+export function navLevelWithin(depth: NavLevel, levels: NavLevel[]): NavLevel {
+  return levels.findLast(level => level <= depth) ?? levels[0] ?? depth
+}
+
 /** Whether that depth is a guess that leaves titles out. */
 export function isNavLevelUnsure(printed: NavLevel | null | undefined, levels: number[]): boolean {
   return !printed && levels.some(level => level > NAV_LEVEL_UNTOLD)
