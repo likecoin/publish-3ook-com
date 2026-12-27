@@ -260,7 +260,8 @@ export function useDocxToEpub() {
     breakdown.value = null
     const outcome = await withProgress($t('docx_to_epub.progress_analyze'), async () => {
       const { analyze, mergeDocx } = await import('@likecoin/docx-to-epub')
-      const bytes = chosen.length > 1
+      // One file kept of several goes through the merge too where it has tab names, which are dropped or kept there.
+      const bytes = chosen.length > 1 || included[0]?.tabNames.length
         ? await mergeDocx((await readFiles(chosen)).map((file, i) => ({ ...file, keepTabNames: included[i]?.keepTabNames })))
         : await chosen[0]!.arrayBuffer()
       return { bytes, analysis: await analyze(bytes) }

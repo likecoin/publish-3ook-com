@@ -59,3 +59,27 @@ test('an EPUB with the tables of another PDF cannot be gone on with where a new 
   }
   stop()
 })
+
+test('what was said of the tab names of a file holds where it is the only one kept of several', async () => {
+  for (const keepTabNames of [undefined, false, true]) {
+    const { book, stop } = await bookOf('a.docx', 'b.docx')
+    book.parts.value = book.parts.value.map((part, i) => ({ ...part, isIncluded: !i, keepTabNames }))
+    await nextTick()
+    await book.runAnalyze()
+    assert.deepEqual(merged, [[['a.docx', keepTabNames]]])
+    stop()
+  }
+})
+
+test('a file by itself, or the only one kept that has no tab names, is taken as it is', async () => {
+  const one = await bookOf('a.docx')
+  await one.book.runAnalyze()
+  assert.deepEqual(merged, [])
+  one.stop()
+  const other = await bookOf('a.docx', 'b.docx')
+  other.book.parts.value = other.book.parts.value.map((part, i) => ({ ...part, isIncluded: !!i }))
+  await nextTick()
+  await other.book.runAnalyze()
+  assert.deepEqual(merged, [])
+  other.stop()
+})
