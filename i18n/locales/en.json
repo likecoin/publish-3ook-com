@@ -686,6 +686,7 @@
   "indd_to_epub.judge_done": "AI has judged {n} of {total} pages",
   "indd_to_epub.judge_failed": "Could not judge the pictures",
   "indd_to_epub.judge_most": "At most {n} pages of a book are judged. PDF pages {pages} will not be, and their pictures are left out.",
+  "indd_to_epub.judge_refused": "AI cannot judge PDF pages {pages}. Trying again will not help. Their pictures may be missing; please check them against the report.",
   "indd_to_epub.judge_report": "The report in the next step lists the pictures put in and left out by page.",
   "indd_to_epub.judge_rest": "Let AI judge the {n} pages left",
   "indd_to_epub.judge_running": "AI is judging the pictures. You can stop at any time; what is judged is kept and the rest is skipped.",

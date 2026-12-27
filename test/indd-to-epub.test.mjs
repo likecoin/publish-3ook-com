@@ -221,6 +221,19 @@ test('judgePages does not ask again for a page that is refused as it is', async 
   assert.deepEqual([others, failure], [[[1, null], [2, 'ok']], null])
 })
 
+test('judgePages tells a page that is refused for good from one that had no answer', async () => {
+  const told = new Map()
+  await judgePages([1, 2, 3, 4], {
+    prepare: async number => ({ page: number, items: [], image: new Uint8Array() }),
+    ask: async ({ page }) => { throw refused({ 1: 400, 2: 429, 3: 502, 4: 403 }[page]) },
+    signal: new AbortController().signal,
+    onAnswer: (number, answer) => { told.set(number, answer) },
+    wait: async () => {},
+  })
+  assert.deepEqual(told.get(1), { page: 1, reply: null, isRefused: true })
+  assert.deepEqual([2, 3, 4].map(number => told.get(number)), [2, 3, 4].map(page => ({ page, reply: null })))
+})
+
 test('judgePages does not send a page with nothing in question', async () => {
   const { answers } = await judge([1], async () => assert.fail('sent'), { prepare: async () => null })
   assert.deepEqual(answers, [[1, undefined]])

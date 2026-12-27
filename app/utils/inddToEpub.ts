@@ -159,19 +159,28 @@ interface PageShown<Page, Item> {
   image: Uint8Array
 }
 
+export interface PageReply {
+  reply: unknown
+  /** The server will not take this page, however often it is asked. */
+  isRefused?: true
+}
+const NO_REPLY: PageReply = { reply: null }
+// What the server says of a page itself; another refusal, as by a proxy, may pass.
+const REFUSED_STATUSES = [400, 413, 422]
+
 interface JudgePagesOptions<Page, Item> {
   /** Draws a page, null when nothing on it is in question. */
   prepare: (number: number) => Promise<PageShown<Page, Item> | null>
   ask: (shown: PageShown<Page, Item>, signal: AbortSignal) => Promise<unknown>
-  onAnswer: (number: number, answer: { page: Page, reply: unknown } | null, done: number) => void
+  onAnswer: (number: number, answer: ({ page: Page } & PageReply) | null, done: number) => void
   onRateLimit?: (seconds: number) => void
   signal: AbortSignal
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
 /**
- * Shows pages to AI, a few at a time. One that keeps failing has a null reply and the others go on; only what
- * would fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
+ * Shows pages to AI, a few at a time. One that keeps failing or is refused has a null reply and the others go on;
+ * only what would fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
  * drawn has no answer, and is told of by an error once the others are done.
  */
 export async function judgePages<Page, Item>(
@@ -192,7 +201,7 @@ export async function judgePages<Page, Item>(
     drawing = next.then(() => {}, () => {})
     return next
   }
-  const replyTo = async (shown: PageShown<Page, Item>) => {
+  const replyTo = async (shown: PageShown<Page, Item>): Promise<PageReply | undefined> => {
     let retries = 0
     let rateLimitRetries = 0
     for (;;) {
@@ -202,11 +211,15 @@ export async function judgePages<Page, Item>(
       try {
         const reply = await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)]))
         unansweredInARow = 0
-        return reply
+        return { reply }
       }
       catch (error) {
         signal.throwIfAborted()
-        if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+        if (isRateLimitError(error)) {
+          if (rateLimitRetries >= MAX_RATE_LIMIT_RETRIES) {
+            unansweredInARow = 0
+            return NO_REPLY
+          }
           rateLimitRetries += 1
           const delay = rateLimitDelayMs(error)
           onRateLimit?.(Math.ceil(delay / 1000))
@@ -217,7 +230,7 @@ export async function judgePages<Page, Item>(
         if (failure) { return undefined }
         if (!isTransientError(error)) {
           unansweredInARow = 0
-          return null
+          return REFUSED_STATUSES.includes((error as FetchError).statusCode ?? 0) ? { reply: null, isRefused: true } : NO_REPLY
         }
         const isOutOfRetries = retriesOfAll >= PICTURE_RETRIES_MAX
         const delay = isOutOfRetries ? undefined : PICTURE_RETRY_DELAYS_MS[retries]
@@ -226,7 +239,7 @@ export async function judgePages<Page, Item>(
           if (isOutOfRetries) { await wait(PICTURE_RETRY_DELAYS_MS.at(-1)!, signal) }
           unansweredInARow += 1
           if (unansweredInARow >= UNANSWERED_IN_A_ROW) { failure = 'unavailable' }
-          return null
+          return NO_REPLY
         }
         retries += 1
         retriesOfAll += 1
@@ -234,10 +247,10 @@ export async function judgePages<Page, Item>(
       }
     }
   }
-  const tell = (number: number, shown: PageShown<Page, Item> | null, reply: unknown) => {
+  const tell = (number: number, answer: ({ page: Page } & PageReply) | null) => {
     told.add(number)
     done += 1
-    onAnswer(number, shown && { page: shown.page, reply }, done)
+    onAnswer(number, answer, done)
   }
   const work = async () => {
     while (queue.length && !failure && !signal.aborted) {
@@ -249,9 +262,13 @@ export async function judgePages<Page, Item>(
         continue
       }
       if (shown === undefined) { return }
-      const reply = shown && await replyTo(shown)
-      if (reply === undefined) { return }
-      tell(number, shown, reply)
+      if (!shown) {
+        tell(number, null)
+        continue
+      }
+      const reply = await replyTo(shown)
+      if (!reply) { return }
+      tell(number, { page: shown.page, ...reply })
     }
   }
   const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
@@ -262,7 +279,10 @@ export async function judgePages<Page, Item>(
   if (failure as JudgeFailure | null === 'unavailable') {
     for (const number of numbers.filter(one => !told.has(one))) {
       if (signal.aborted) { return failure }
-      try { tell(number, await prepare(number), null) }
+      try {
+        const shown = await prepare(number)
+        tell(number, shown && { page: shown.page, ...NO_REPLY })
+      }
       catch (error) { undrawn ??= { error } }
     }
   }

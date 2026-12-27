@@ -44,24 +44,26 @@ const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const { pictures, places, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, places: PagesOfFiles, disabled?: boolean }>()
 const emit = defineEmits<{ judge: [] }>()
-const { pages, pending, beyond, unanswered, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
+const { pages, pending, beyond, unanswered, refused, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
 
+const isAnyDone = computed(() => !!answered.value || !!refused.value.length)
 const title = computed(() => {
   if (failure.value === 'quota') { return $t('docx_to_epub.ai_quota') }
   if (failure.value === 'unavailable') { return $t('indd_to_epub.judge_unavailable') }
-  if (isSkipped.value && !answered.value) { return $t('indd_to_epub.judge_skipped', { n: pages.value.length }) }
-  if (answered.value) { return $t('indd_to_epub.judge_done', { n: answered.value, total: pages.value.length }) }
+  if (isSkipped.value && !isAnyDone.value) { return $t('indd_to_epub.judge_skipped', { n: pages.value.length }) }
+  if (isAnyDone.value) { return $t('indd_to_epub.judge_done', { n: answered.value, total: pages.value.length }) }
   return $t('indd_to_epub.judge_title', { n: pages.value.length })
 })
 const description = computed(() => [
-  !answered.value && !isSkipped.value && $t('indd_to_epub.judge_description'),
+  !isAnyDone.value && !isSkipped.value && $t('indd_to_epub.judge_description'),
   unanswered.value.length && $t('indd_to_epub.judge_unanswered', { pages: unanswered.value.join($t('docx_to_epub.list_separator')) }),
+  refused.value.length && $t('indd_to_epub.judge_refused', { pages: refused.value.join($t('docx_to_epub.list_separator')) }),
   beyond.value.length && $t('indd_to_epub.judge_most', { n: PICTURE_PAGES_MAX, pages: beyond.value.join($t('docx_to_epub.list_separator')) }),
-  (answered.value || isSkipped.value) && $t('indd_to_epub.judge_report'),
+  (isAnyDone.value || isSkipped.value) && $t('indd_to_epub.judge_report'),
 ].filter(line => !!line).map(line => nameFilePages(line as string, places)).join('\n'))
 const actions = computed(() => {
   if (!pending.value.length) { return [] }
-  const isStarted = !!answered.value || !!unanswered.value.length
+  const isStarted = isAnyDone.value || !!unanswered.value.length
   const isSecondary = isStarted || isSkipped.value
   const outline = { color: 'neutral' as const, variant: 'outline' as const, disabled }
   return [
