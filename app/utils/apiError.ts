@@ -30,6 +30,11 @@ export function getApiErrorCode(error: unknown): string | undefined {
   }
 }
 
+/** Whether signing in again mends it: a login too old, or one without the permission. */
+export function isSignInNeeded(error: unknown): boolean {
+  return getApiErrorCode(error) === 'INSUFFICIENT_PERMISSION' || (error instanceof FetchError && error.statusCode === 401)
+}
+
 // Codes worth explaining in the author's own words. Anything unmapped falls
 // through as the raw code, which still beats a bare status line.
 const API_ERROR_I18N_KEYS: Record<string, string> = {

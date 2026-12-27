@@ -92,3 +92,8 @@ test('a sign-in that fails leaves the offer to sign in', async () => {
   assert.deepEqual([state.failure, state.isSignedInAgain], ['permission', false])
   stop()
 })
+
+test('a login that has expired is offered to be signed in again', async () => {
+  const { stop } = await refusedForm(refusal(401, 'TOKEN_EXPIRED'))
+  stop()
+})

@@ -89,7 +89,7 @@ export function useDocxReview() {
     }
     catch (error) {
       current.abort()
-      if (signal.reason !== CANCELLED) { failure.value = reviewFailureOf(getApiErrorCode(error)) }
+      if (signal.reason !== CANCELLED) { failure.value = reviewFailureOf(error) }
       // These uploads cannot be gone on with, so the next try starts anew.
       const isLost = error instanceof UploadRefusedError || LOST_CODES.includes(getApiErrorCode(error) ?? '')
       if (isLost) { pending = null }
