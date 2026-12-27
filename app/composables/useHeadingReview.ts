@@ -24,7 +24,7 @@ export interface TitleLines {
   /** The line after a title that may be more of it. */
   after: (first: number) => number | null
   isJoined: (first: number) => boolean
-  /** The other lines of a title that the book itself had as one. */
+  /** The other lines that a title will be parted into, but for those joined by hand, which go first and are what they were. */
   others: (first: number) => number[]
   /** Each gives the paragraphs anew. */
   join: (first: number, second: number) => ParaInfo[]
@@ -40,7 +40,7 @@ export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
     others: (first) => {
       const own: number[] = []
       for (let next = book.joined.get(first); next !== undefined && !own.includes(next); next = book.joined.get(next)) { own.push(next) }
-      return own.filter(index => !byHand.has(index))
+      return own.some(index => byHand.has(index)) ? [] : own
     },
     join: (first, second) => {
       joinTitles(book, first, second)
@@ -49,6 +49,8 @@ export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
     },
     part: (first) => {
       partTitle(book, first, byHand)
+      const seconds = new Set(book.joined.values())
+      for (const index of byHand) { if (!seconds.has(index)) { byHand.delete(index) } }
       return titleInfos(book)
     },
   }
