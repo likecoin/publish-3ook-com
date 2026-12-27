@@ -6,7 +6,8 @@ import { setUpNuxt } from './helpers/nuxt.mjs'
 let built = []
 let canBuild = true
 let merged = []
-const planned = names => names.map((name, index) => ({ index, name, title: name, titleFrom: 'text', isOutline: false, isUnplaced: false, tabNames: index ? [] : ['分頁 1'] }))
+let tabNames = ['分頁 1']
+const planned = names => names.map((name, index) => ({ index, name, title: name, titleFrom: 'text', isOutline: false, isUnplaced: false, tabNames: index ? [] : tabNames }))
 const converter = {
   planMerge: async files => ({ parts: planned(files.map(({ name }) => name)), missing: [], duplicates: [] }),
   mergeDocx: async (files) => {
@@ -61,12 +62,21 @@ test('an EPUB with the tables of another PDF cannot be gone on with where a new 
 })
 
 test('what was said of the tab names of a file holds where it is the only one kept of several', async () => {
-  for (const keepTabNames of [undefined, false, true]) {
+  const two = ['分頁 1', '分頁 2']
+  for (const [names, keepTabNames, dropTabName, isMerged] of [
+    [['分頁 1'], undefined, true, false],
+    [['分頁 1'], true, false, false],
+    [two, undefined, undefined, true],
+    [two, true, false, false],
+  ]) {
+    tabNames = names
     const { book, stop } = await bookOf('a.docx', 'b.docx')
     book.parts.value = book.parts.value.map((part, i) => ({ ...part, isIncluded: !i, keepTabNames }))
     await nextTick()
     await book.runAnalyze()
-    assert.deepEqual(merged, [[['a.docx', keepTabNames]]])
+    await book.runBuild()
+    assert.deepEqual(merged, isMerged ? [[['a.docx', keepTabNames]]] : [])
+    assert.equal(built[0].options.dropTabName, dropTabName)
     stop()
   }
 })
@@ -74,7 +84,7 @@ test('what was said of the tab names of a file holds where it is the only one ke
 test('a file by itself, or the only one kept that has no tab names, is taken as it is', async () => {
   const one = await bookOf('a.docx')
   await one.book.runAnalyze()
-  assert.deepEqual(merged, [])
+  assert.deepEqual([merged, one.book.choices.value.dropTabName], [[], undefined])
   one.stop()
   const other = await bookOf('a.docx', 'b.docx')
   other.book.parts.value = other.book.parts.value.map((part, i) => ({ ...part, isIncluded: !!i }))
