@@ -1,13 +1,15 @@
 import type { AnalyzeResult, BookMeta, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
+import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
-type Role = StructureLabel['role']
+/** The fourth level is only for books made from InDesign. */
+type Role = IdmlLabel['role']
 
-const HEADING_LEVELS = { h1: 1, h2: 2, h3: 3, body: 0 } as const
+const HEADING_LEVELS = { h1: 1, h2: 2, h3: 3, h4: 4, body: 0 } as const
 
 // JSON keeps the parts apart whatever characters a detail or chapter title holds.
 export function itemKey(item: ReportItem): string {
@@ -63,14 +65,14 @@ export function confirmItems(confirmed: Set<string>, items: ReportItem[]): Set<s
   return new Set([...confirmed, ...items.map(itemKey)])
 }
 
-const byIndex = (labels: Map<number, StructureLabel>) =>
+const byIndex = <T extends IdmlLabel>(labels: Map<number, T>) =>
   [...labels.values()].sort((a, b) => a.index - b.index)
 
-export function mergeBatchLabels(batches: StructureLabel[][]): StructureLabel[] {
+export function mergeBatchLabels<T extends IdmlLabel>(batches: T[][]): T[] {
   return byIndex(new Map(batches.flat().map(label => [label.index, label])))
 }
 
-export function applyUserEdits(labels: StructureLabel[], edits: Map<number, Role>): StructureLabel[] {
+export function applyUserEdits<R extends Role>(labels: { index: number, role: R }[], edits: Map<number, R>): { index: number, role: R }[] {
   const merged = new Map(labels.map(label => [label.index, label]))
   for (const [index, role] of edits) {
     merged.set(index, { index, role })
@@ -79,7 +81,7 @@ export function applyUserEdits(labels: StructureLabel[], edits: Map<number, Role
 }
 
 // Mirrors build(): a label overrides the Word level, and table paragraphs never head a page.
-export function outlineFromLabels(paragraphs: ParaInfo[], labels: StructureLabel[]) {
+export function outlineFromLabels(paragraphs: ParaInfo[], labels: IdmlLabel[]) {
   const roles = new Map(labels.map(label => [label.index, label.role]))
   return paragraphs
     .flatMap(({ index, text, headingLevel, inTable }) => {
@@ -147,19 +149,31 @@ function usualFontSize(paragraphs: ParaInfo[]): number | null {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
-export function toStructureRequest(paragraphs: ParaInfo[], outline: AnalyzeResult['outline'] = []) {
+// It also refuses a fourth level, so such a title goes as one of the third.
+const API_LEVEL_MAX = 3
+type Heading = Omit<AnalyzeResult['outline'][number], 'level'> & { level: Level }
+
+export function toStructureRequest(paragraphs: ParaInfo[], outline: Heading[] = []) {
+  const headings = outline.filter(({ level }) => level <= API_LEVEL_MAX)
   return {
-    ...(outline.length && {
-      headings: outline.slice(0, MAX_REQUEST_HEADINGS).map(({ index, level, text }) => ({
+    ...(headings.length && {
+      headings: headings.slice(0, MAX_REQUEST_HEADINGS).map(({ index, level, text }) => ({
         index, level, text: cutPromptText(text),
       })),
     }),
-    paragraphs: paragraphs.map(({ styleId: _styleId, text, styleName, ...rest }) => ({
+    paragraphs: paragraphs.map(({ styleId: _styleId, text, styleName, headingLevel, ...rest }) => ({
       ...rest,
+      headingLevel: Math.min(headingLevel, API_LEVEL_MAX),
       styleName: cutToUtf16Length(styleName, STYLE_NAME_LENGTH),
       text: cutPromptText(text),
     })),
   }
+}
+
+/** The API's labels, in which a title it was told is of the third level and leaves there keeps its fourth. */
+export function withFourthLevel(labels: StructureLabel[], paragraphs: ParaInfo[]): IdmlLabel[] {
+  const fourth = new Set(paragraphs.filter(({ headingLevel }) => headingLevel > API_LEVEL_MAX).map(({ index }) => index))
+  return labels.map(label => label.role === 'h3' && fourth.has(label.index) ? { ...label, role: 'h4' } : label)
 }
 
 export type AiFailure = 'quota' | 'permission' | 'failed'
@@ -216,7 +230,7 @@ export function isTransientError(error: unknown): boolean {
 
 interface FetchStructureOptions {
   /** The headings styled in Word, sent with every batch. */
-  outline?: AnalyzeResult['outline']
+  outline?: Heading[]
   /** Replies already received, by batch, filled as batches succeed, so a later run sends only the rest. */
   completed?: StructureLabel[][]
   /** How many batches may be under way at once. */
@@ -293,10 +307,11 @@ export async function detectStructure(
   }
 }
 
-export interface HeadingCandidate {
+/** Word has three levels, which is what this stands for unless told otherwise. */
+export interface HeadingCandidate<L extends Level = 1 | 2 | 3> {
   index: number
   text: string
-  level: 1 | 2 | 3
+  level: L
   source: 'ai' | 'word' | 'number'
   /** Whether the row starts ticked; an unticked one stays listed for the author to decide. */
   isHeading: boolean
@@ -304,26 +319,28 @@ export interface HeadingCandidate {
   suggestion?: Role
 }
 
-export interface HeadingRow extends HeadingCandidate {
+export interface HeadingRow<L extends Level = 1 | 2 | 3> extends HeadingCandidate<L> {
   checked: boolean
 }
 
-const ROLE_OF_LEVEL = { 1: 'h1', 2: 'h2', 3: 'h3' } as const
+/** Those of a book made from InDesign. */
+export const LEVELS = [1, 2, 3, 4] as const
+const ROLE_OF_LEVEL = { 1: 'h1', 2: 'h2', 3: 'h3', 4: 'h4' } as const
 
-export function roleOfLevel(level: 1 | 2 | 3) {
+export function roleOfLevel<T extends Level>(level: T) {
   return ROLE_OF_LEVEL[level]
 }
 
 // The headings from the AI labels or Word styles, before the author's edits.
 // With `isWordTrusted` the AI only suggests: Word headings stay as they are, and AI additions start unticked.
-export function headingCandidates(
+export function headingCandidates<L extends Level = 1 | 2 | 3>(
   paragraphs: ParaInfo[],
-  labels: StructureLabel[],
+  labels: IdmlLabel[],
   isWordTrusted = false,
-): HeadingCandidate[] {
+): HeadingCandidate<L>[] {
   const aiRoles = new Map(labels.map(label => [label.index, label.role]))
   return paragraphs
-    .flatMap(({ index, text, headingLevel, inTable }): HeadingCandidate[] => {
+    .flatMap(({ index, text, headingLevel, inTable }): HeadingCandidate<L>[] => {
       if (inTable || !text.trim()) { return [] }
       const aiRole = aiRoles.get(index)
       const aiLevel = aiRole ? HEADING_LEVELS[aiRole] : headingLevel
@@ -331,13 +348,13 @@ export function headingCandidates(
       const isAi = aiLevel !== headingLevel
       if (isWordTrusted && headingLevel) {
         return [{
-          index, text, level: headingLevel, source: 'word', isHeading: true, ...(isAi && { suggestion: aiRole }),
+          index, text, level: headingLevel as L, source: 'word', isHeading: true, ...(isAi && { suggestion: aiRole }),
         }]
       }
       return [{
         index,
         text,
-        level: (aiLevel || headingLevel) as 1 | 2 | 3,
+        level: (aiLevel || headingLevel) as L,
         source: isAi ? 'ai' : 'word',
         isHeading: !isWordTrusted && !!aiLevel,
       }]
@@ -346,19 +363,19 @@ export function headingCandidates(
 }
 
 /** How many headings are not as Word has them, and how many of those start out ticked. */
-export function countAiHeadings(candidates: HeadingCandidate[]): { all: number, ticked: number } {
+export function countAiHeadings(candidates: HeadingCandidate<Level>[]): { all: number, ticked: number } {
   const found = candidates.filter(row => row.source !== 'word' || row.suggestion)
   return { all: found.length, ticked: found.filter(row => row.source !== 'word' && row.isHeading).length }
 }
 
 // Adds what the chapter numbering shows was missed or levelled oddly, as labels like the AI's own.
-export function labelChapterNumbers(
+export function labelChapterNumbers<T extends IdmlLabel>(
   paragraphs: ParaInfo[],
-  labels: StructureLabel[],
+  labels: T[],
   isWordTrusted: boolean,
-): { labels: StructureLabel[], numbered: Set<number>, doubtful: Set<number> } {
+): { labels: T[], numbered: Set<number>, doubtful: Set<number> } {
   const { added, relevelled, doubtful } = reviewChapterNumbers(paragraphs, headingsOf(paragraphs, isWordTrusted ? [] : labels))
-  const toLabels = (headings: HeadingLevel[]) => headings.map(({ index, level }) => ({ index, role: roleOfLevel(level) }))
+  const toLabels = (headings: HeadingLevel[]) => headings.map(({ index, level }) => ({ index, role: roleOfLevel(level) })) as T[]
   const numbered = [...added, ...relevelled]
   const reviewed = mergeBatchLabels([labels, toLabels(numbered)])
   // Lines such as 第二部完 head nothing, whatever the AI took them for.
@@ -377,26 +394,29 @@ export function labelChapterNumbers(
   }
 }
 
-const headingsOf = (paragraphs: ParaInfo[], labels: StructureLabel[]) =>
-  outlineFromLabels(paragraphs, labels).map(({ index, level }) => ({ index, level: level as 1 | 2 | 3 }))
+/** The rules for chapter numbers name three levels but only compare them, and give back the one they were given. */
+const forNumbering = (headings: { index: number, level: Level }[]) => headings as HeadingLevel[]
+
+const headingsOf = (paragraphs: ParaInfo[], labels: IdmlLabel[]) =>
+  forNumbering(outlineFromLabels(paragraphs, labels))
 
 // Texts either side of each hole in the numbering that no paragraph in the manuscript fills.
-export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow[]): { after: string, before: string }[] {
+export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow<Level>[]): { after: string, before: string }[] {
   const texts = new Map(rows.map(row => [row.index, row.text.trim()]))
   const checked = rows.filter(row => row.checked)
   const indexes = new Set(checked.map(row => row.index))
-  return reviewChapterNumbers(paragraphs, checked).gaps
+  return reviewChapterNumbers(paragraphs, forNumbering(checked)).gaps
     .filter(({ after, before }) => indexes.has(after) && indexes.has(before))
     .map(({ after, before }) => ({ after: texts.get(after) ?? '', before: texts.get(before) ?? '' }))
 }
 
 // An unticked row stays listed, at its old level, so it can be ticked back.
-export function applyEditsToRows(candidates: HeadingCandidate[], edits: Map<number, Role>): HeadingRow[] {
+export function applyEditsToRows<L extends Level>(candidates: HeadingCandidate<L>[], edits: Map<number, Role>): HeadingRow<L>[] {
   return candidates.map((candidate) => {
     const edit = edits.get(candidate.index)
     return {
       ...candidate,
-      level: edit && edit !== 'body' ? HEADING_LEVELS[edit] : candidate.level,
+      level: edit && edit !== 'body' ? HEADING_LEVELS[edit] as L : candidate.level,
       checked: edit ? edit !== 'body' : candidate.isHeading,
     }
   })

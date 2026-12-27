@@ -1,4 +1,5 @@
-import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import type { ParaInfo } from '@likecoin/docx-to-epub'
+import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
@@ -14,7 +15,7 @@ export const isBookFileName = (name: string) => isInddFileName(name) || isIdmlFi
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
-type Role = StructureLabel['role']
+type Role = IdmlLabel['role']
 
 const MB = 1024 * 1024
 /** Files above these may take more memory than a browser gives one page. */
@@ -68,7 +69,7 @@ export function isCredit(text: string, before = ''): boolean {
  * What the numbering and AI make of a book's titles. Those of the file itself stand, but for an author's name on
  * the title page; what else reads as a sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
-export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
+export function reviewTitles(paragraphs: ParaInfo[], labels: IdmlLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
   // A chapter's number, or the file itself, tells a title however it reads.
   const known = new Set([
@@ -84,7 +85,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
     const { length } = Array.from(text.trim())
     return length > TITLE_MAX_CHARS || (!headingLevel && length >= SENTENCE_MIN_CHARS && SENTENCE_END.test(text.trim()))
   })?.index ?? Infinity
-  const candidates = headingCandidates(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate => ({
+  const candidates = headingCandidates<Level>(paragraphs, reviewed, isTrusted).map((row): HeadingCandidate<Level> => ({
     ...row,
     ...(row.source === 'ai' && numbered.has(row.index) && { source: 'number' }),
     isHeading: row.isHeading && !doubtful.has(row.index)
@@ -100,7 +101,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: StructureLabel[], i
 }
 
 /** The titles someone ticked one by one that another look by AI no longer lists. */
-export function confirmedTitles(rows: HeadingRow[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate[] {
+export function confirmedTitles(rows: HeadingRow<Level>[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate<Level>[] {
   const shown = new Set(listed.map(({ index }) => index))
   return rows
     .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
@@ -117,7 +118,7 @@ export function keptEdits(edits: Map<number, Role>, settled: Set<number>, listed
 }
 
 /** Short lines in larger print that nothing took for a title, listed unticked so that whoever makes the book can. */
-export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate[] {
+export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate<Level>[] {
   const chars = new Map<number, number>()
   for (const { fontSizePt, text } of paragraphs) {
     if (fontSizePt) { chars.set(fontSizePt, (chars.get(fontSizePt) ?? 0) + text.length) }
@@ -159,19 +160,28 @@ interface PageShown<Page, Item> {
   image: Uint8Array
 }
 
+export interface PageReply {
+  reply: unknown
+  /** The server will not take this page, however often it is asked. */
+  isRefused?: true
+}
+const NO_REPLY: PageReply = { reply: null }
+// What the server says of a page itself; another refusal, as by a proxy, may pass.
+const REFUSED_STATUSES = [400, 413, 422]
+
 interface JudgePagesOptions<Page, Item> {
   /** Draws a page, null when nothing on it is in question. */
   prepare: (number: number) => Promise<PageShown<Page, Item> | null>
   ask: (shown: PageShown<Page, Item>, signal: AbortSignal) => Promise<unknown>
-  onAnswer: (number: number, answer: { page: Page, reply: unknown } | null, done: number) => void
+  onAnswer: (number: number, answer: ({ page: Page } & PageReply) | null, done: number) => void
   onRateLimit?: (seconds: number) => void
   signal: AbortSignal
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
 /**
- * Shows pages to AI, a few at a time. One that keeps failing has a null reply and the others go on; only what
- * would fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
+ * Shows pages to AI, a few at a time. One that keeps failing or is refused has a null reply and the others go on;
+ * only what would fail them all ends the run, and is returned. Stopping it keeps the answers there are. A page that cannot be
  * drawn has no answer, and is told of by an error once the others are done.
  */
 export async function judgePages<Page, Item>(
@@ -192,7 +202,7 @@ export async function judgePages<Page, Item>(
     drawing = next.then(() => {}, () => {})
     return next
   }
-  const replyTo = async (shown: PageShown<Page, Item>) => {
+  const replyTo = async (shown: PageShown<Page, Item>): Promise<PageReply | undefined> => {
     let retries = 0
     let rateLimitRetries = 0
     for (;;) {
@@ -202,11 +212,15 @@ export async function judgePages<Page, Item>(
       try {
         const reply = await ask(shown, AbortSignal.any([signal, AbortSignal.timeout(PICTURE_TIMEOUT_MS)]))
         unansweredInARow = 0
-        return reply
+        return { reply }
       }
       catch (error) {
         signal.throwIfAborted()
-        if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+        if (isRateLimitError(error)) {
+          if (rateLimitRetries >= MAX_RATE_LIMIT_RETRIES) {
+            unansweredInARow = 0
+            return NO_REPLY
+          }
           rateLimitRetries += 1
           const delay = rateLimitDelayMs(error)
           onRateLimit?.(Math.ceil(delay / 1000))
@@ -217,7 +231,7 @@ export async function judgePages<Page, Item>(
         if (failure) { return undefined }
         if (!isTransientError(error)) {
           unansweredInARow = 0
-          return null
+          return REFUSED_STATUSES.includes((error as FetchError).statusCode ?? 0) ? { reply: null, isRefused: true } : NO_REPLY
         }
         const isOutOfRetries = retriesOfAll >= PICTURE_RETRIES_MAX
         const delay = isOutOfRetries ? undefined : PICTURE_RETRY_DELAYS_MS[retries]
@@ -226,7 +240,7 @@ export async function judgePages<Page, Item>(
           if (isOutOfRetries) { await wait(PICTURE_RETRY_DELAYS_MS.at(-1)!, signal) }
           unansweredInARow += 1
           if (unansweredInARow >= UNANSWERED_IN_A_ROW) { failure = 'unavailable' }
-          return null
+          return NO_REPLY
         }
         retries += 1
         retriesOfAll += 1
@@ -234,10 +248,10 @@ export async function judgePages<Page, Item>(
       }
     }
   }
-  const tell = (number: number, shown: PageShown<Page, Item> | null, reply: unknown) => {
+  const tell = (number: number, answer: ({ page: Page } & PageReply) | null) => {
     told.add(number)
     done += 1
-    onAnswer(number, shown && { page: shown.page, reply }, done)
+    onAnswer(number, answer, done)
   }
   const work = async () => {
     while (queue.length && !failure && !signal.aborted) {
@@ -249,9 +263,13 @@ export async function judgePages<Page, Item>(
         continue
       }
       if (shown === undefined) { return }
-      const reply = shown && await replyTo(shown)
-      if (reply === undefined) { return }
-      tell(number, shown, reply)
+      if (!shown) {
+        tell(number, null)
+        continue
+      }
+      const reply = await replyTo(shown)
+      if (!reply) { return }
+      tell(number, { page: shown.page, ...reply })
     }
   }
   const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
@@ -262,7 +280,10 @@ export async function judgePages<Page, Item>(
   if (failure as JudgeFailure | null === 'unavailable') {
     for (const number of numbers.filter(one => !told.has(one))) {
       if (signal.aborted) { return failure }
-      try { tell(number, await prepare(number), null) }
+      try {
+        const shown = await prepare(number)
+        tell(number, shown && { page: shown.page, ...NO_REPLY })
+      }
       catch (error) { undrawn ??= { error } }
     }
   }
@@ -272,8 +293,9 @@ export async function judgePages<Page, Item>(
   return failure
 }
 
-export type SplitLevel = HeadingRow['level']
-export const SPLIT_LEVELS: SplitLevel[] = [1, 2, 3]
+export type SplitLevel = HeadingRow<Level>['level']
+/** Titles below these never start a page. */
+export const SPLIT_LEVELS_OFFERED: SplitLevel[] = [1, 2]
 
 // A part that only names what is in it may still have a line or two under its name.
 const DIVIDER_CHARS = 100
@@ -284,9 +306,9 @@ const median = (numbers: number[]) => [...numbers].sort((a, b) => a - b)[Math.fl
 
 /**
  * The levels whose titles are chapters, or parts of several chapters, each of which starts a page. The level of the chapters is the highest there is,
- * or a lower one where the titles above only divide the book, or where print starts nearly all of its titles on a new page.
+ * or the second where the titles above only divide the book, or where print starts nearly all of its titles on a new page.
  */
-export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'checked'>[], paragraphs: Pick<ParaInfo, 'index' | 'text' | 'pageBreakBefore'>[]): SplitLevel[] {
+export function suggestSplitLevels(rows: Pick<HeadingRow<Level>, 'index' | 'level' | 'checked'>[], paragraphs: Pick<ParaInfo, 'index' | 'text' | 'pageBreakBefore'>[]): SplitLevel[] {
   const ticked = rows.filter(({ checked }) => checked)
   const isTitlePage = ticked[0]?.level === 1 && ticked.slice(1).every(({ level }) => level > 1)
   const titles = isTitlePage ? ticked.slice(1) : ticked
@@ -301,24 +323,14 @@ export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'c
     if (own !== undefined && own !== index) { lengths.set(own, (lengths.get(own) ?? 0) + Array.from(text.trim()).length) }
   }
   const top = Math.min(...titles.map(({ level }) => level)) as SplitLevel
-  const levels = [top]
-  let areChapters = false
-  for (const level of SPLIT_LEVELS.filter(one => one > top)) {
-    const own = titles.filter(one => one.level === level)
-    if (!own.length) { break }
-    const parents = titles.flatMap((one, i) => {
-      if (one.level >= level) { return [] }
-      const end = titles.findIndex((other, j) => j > i && other.level <= one.level)
-      const [child, ...others] = titles.slice(i + 1, end < 0 ? undefined : end).filter(other => other.level === level)
-      return child ? [{ length: lengths.get(one.index) ?? 0, isApart: opensPage.has(child.index) || (others.length > 0 && others.filter(({ index }) => opensPage.has(index)).length * 2 >= others.length) }] : []
-    })
-    const isDivided = median(parents.map(({ length }) => length)) <= DIVIDER_CHARS && own.length >= parents.length * DIVIDER_CHILDREN
-      // Chapters that each open a page may have a small title right under theirs, which parts nothing.
-      && (!areChapters || parents.filter(({ isApart }) => isApart).length * 2 >= parents.length)
-    const isOnNewPage = own.filter(({ index }) => opensPage.has(index)).length >= own.length * NEW_PAGE_SHARE
-    if (!isDivided && !isOnNewPage) { break }
-    areChapters = isOnNewPage
-    levels.push(level)
-  }
-  return levels
+  const own = titles.filter(({ level }) => level === 2)
+  if (top > 1 || !own.length) { return [top] }
+  const parents = titles.filter((one, i) => {
+    if (one.level > 1) { return false }
+    const next = titles.slice(i + 1).find(({ level }) => level <= 2)
+    return next?.level === 2
+  })
+  const isDivided = median(parents.map(({ index }) => lengths.get(index) ?? 0)) <= DIVIDER_CHARS && own.length >= parents.length * DIVIDER_CHILDREN
+  const isOnNewPage = own.filter(({ index }) => opensPage.has(index)).length >= own.length * NEW_PAGE_SHARE
+  return isDivided || isOnNewPage ? [1, 2] : [1]
 }

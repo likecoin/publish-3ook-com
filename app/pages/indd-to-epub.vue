@@ -10,7 +10,7 @@
             v-bind="backButton"
           />
           <UButton
-            v-if="step < 4"
+            v-if="step < 5"
             v-bind="nextButton"
           />
         </div>
@@ -237,8 +237,20 @@
           </div>
         </template>
 
-        <!-- ② 確認章名 -->
+        <!-- ② 核對資料 -->
         <template v-else-if="step === 2">
+          <InddQuestions
+            v-model:meta="meta"
+            :questions="questions"
+            :headings="headings"
+            :wording="wording"
+            :disabled="isBusy"
+            @files="goToStep(0)"
+          />
+        </template>
+
+        <!-- ③ 確認章名 -->
+        <template v-else-if="step === 3">
           <PictureJudging
             :pictures="pictures"
             :places="places"
@@ -247,13 +259,15 @@
           />
           <HeadingReview
             :headings="headings"
+            :nav-level="questions.navLevel.value"
             :disabled="isBusy"
             @ai="askAi"
+            @levels="goToStep(1)"
           />
         </template>
 
-        <!-- ③ 預覽及報告 -->
-        <template v-else-if="step === 3 && result">
+        <!-- ④ 預覽及報告 -->
+        <template v-else-if="step === 4 && result">
           <p
             class="text-sm"
             v-text="$t(result.outline.length > 1 ? 'indd_to_epub.summary' : 'indd_to_epub.summary_undivided', { ...result.counts, contents: result.contents.length, chapters: result.outline.length })"
@@ -296,8 +310,8 @@
           />
         </template>
 
-        <!-- ④ 下載 -->
-        <template v-else-if="step === 4 && result">
+        <!-- ⑤ 下載 -->
+        <template v-else-if="step === 5 && result">
           <div class="flex items-center gap-3 p-3 rounded-lg ring ring-default">
             <UIcon
               name="i-heroicons-document-text"
@@ -357,7 +371,7 @@
               color: 'neutral',
               variant: 'outline',
               icon: 'i-heroicons-chevron-left',
-              onClick: () => { step = 3 },
+              onClick: () => { step = 4 },
             }]"
           />
 
@@ -380,7 +394,7 @@
         <template #footer>
           <div class="flex flex-wrap items-center justify-end gap-2">
             <p
-              v-if="step === 4"
+              v-if="step === 5"
               class="text-sm text-muted text-right"
               v-text="$t('docx_to_epub.create_book_hint')"
             />
@@ -390,7 +404,7 @@
               class="sm:hidden"
             />
             <UButton
-              v-if="step === 4"
+              v-if="step === 5"
               variant="outline"
               trailing-icon="i-heroicons-arrow-right"
               :to="localeRoute({ name: 'new-book' })"
@@ -419,7 +433,7 @@ import type { PageRange } from '~/utils/inddRanges'
 import { inEnglish } from '~/utils/inddReportEnglish'
 import { BOOK_ACCEPT, INDD_SIZE_ADVISED, PDF_ACCEPT, PDF_SIZE_ADVISED, isBookFileName, isPdfFileName } from '~/utils/inddToEpub'
 
-type Step = 1 | 2 | 3 | 4
+type Step = 1 | 2 | 3 | 4 | 5
 type UploadKey = 'indd' | 'pdf' | 'cover'
 
 const { t: $t, locale } = useI18n()
@@ -428,7 +442,7 @@ const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
 
 const {
-  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
+  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
   runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
@@ -447,16 +461,17 @@ const LANGUAGE_ITEMS = [
 ]
 const STEP_TITLE_KEYS: Record<Step, string> = {
   1: 'indd_to_epub.upload_title',
-  2: 'docx_to_epub.step_headings',
-  3: 'docx_to_epub.preview_title',
-  4: 'docx_to_epub.download_title',
+  2: 'indd_to_epub.step_questions',
+  3: 'docx_to_epub.step_headings',
+  4: 'docx_to_epub.preview_title',
+  5: 'docx_to_epub.download_title',
 }
 
 const isBusy = computed(() => !!progress.value)
 const cardTitle = computed(() => $t(STEP_TITLE_KEYS[step.value]))
 // UStepper reads a numeric model value as a 0-based index, not as an item value.
-const steps = computed(() => (['upload', 'headings', 'preview', 'download'] as const).map((key, index) => ({
-  title: $t(`docx_to_epub.step_${key}`),
+const steps = computed(() => (['docx_to_epub.step_upload', 'indd_to_epub.step_questions', 'docx_to_epub.step_headings', 'docx_to_epub.step_preview', 'docx_to_epub.step_download'] as const).map((key, index) => ({
+  title: $t(key),
   disabled: index + 1 > step.value,
 })))
 
@@ -529,7 +544,8 @@ const areFilesReady = computed(() => {
 const canGoNext = computed(() => {
   switch (step.value) {
     case 1: return !!(areFilesReady.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
-    case 2: return !!book.value
+    case 2: return !!(book.value && meta.value.title.trim() && meta.value.author.trim())
+    case 3: return !!book.value
     default: return !!result.value && !hasUnappliedChoices.value
   }
 })
@@ -585,15 +601,17 @@ async function goNext() {
       }
       await runRead()
     }
-    if (step.value === 2 && !result.value) { await runBuild() }
+    if (step.value === 3 && !result.value) { await runBuild() }
   }
   catch (error) {
     showFailure(error)
     return
   }
   // Recheck after the await: a run whose inputs changed discards its result, and a required field may now be empty.
-  const isStepDone = canGoNext.value && (step.value !== 1 || !!book.value) && (step.value !== 2 || !!result.value)
-  if (isStepDone && step.value < 4) { step.value = (step.value + 1) as Step }
+  const isStepDone = canGoNext.value && (step.value !== 1 || !!book.value) && (step.value !== 3 || !!result.value)
+  // With no answer in doubt the questions are passed over; the next step tells of the levels, with a way back.
+  const next = step.value === 1 && !questions.isAnyUnsure.value ? 3 : step.value + 1
+  if (isStepDone && next <= 5) { step.value = next as Step }
 }
 
 // Signing for permission can outlast the start of a build, which new titles would throw away.

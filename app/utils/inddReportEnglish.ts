@@ -45,10 +45,27 @@ const MESSAGES: Record<string, string> = {
   'chapter-tail': '$1 chapters end in a title or a number alone, which may belong to the next chapter. Please check',
   'imprint-unsure': 'No page is certain to be the imprint, so it is not a chapter of its own. Please check',
   'imprint-chapter': 'The imprint is a chapter of its own and is in the table of contents',
-  'imprint-differs': 'The imprint differs between the INDD and the PDF. The EPUB follows the INDD. Please decide which to use',
+  'imprint-differs': 'The imprint differs between the INDD and the PDF. The EPUB has the text of the INDD, without what only the PDF has. Please decide line by line',
+  'imprint-unread': 'The imprint of the PDF has no text that can be read, mostly as it was turned into outlines, so it was not compared with the INDD. The EPUB has the text of the INDD. Please check it against the PDF',
+  'imprint-beside': 'The page beside the imprint may be the rest of it, but this is not certain. It stays where it is. Please check',
+  'signs-unsure': 'For $1 characters of a symbol font, the PDF did not show whether each is a sign or a space. Please check them against the PDF',
+  'unpainted-paragraphs': '$1 paragraphs have no colour at all, and print does not show them. They are not in the EPUB',
+  'unpainted-kept': '$1 paragraphs have text without a colour, all through or in a whole table cell. The PDF could not prove whether print shows it, so it is kept in the EPUB. Please check',
+  'imprint-moved': 'The imprint, which print has before or within the text, is now at the end of the book',
+  'unpainted-letters': '$1 paragraphs have letters without a colour, which print does not show. They are not in the EPUB',
+  'unpainted-unsure': '$1 paragraphs have letters without a colour. They are not in the EPUB, but the PDF could not prove that print does not show them. Please check',
+  'copyright-restored': 'The sign © of $1 paragraphs has no code in the INDD. It is put in by the words around it',
   'title-signs-dropped': 'The ornaments before $1 titles are not in the EPUB',
   'conservation-failed': 'The text of the EPUB does not match the INDD. Please check',
   'note-mismatch': '$1 note numbers do not match their notes. Please check',
+  'title-letters-restored': 'Some letters of $1 titles are small drawings in the INDD, and were put back as the printed list of contents has them. Please check',
+  'word-pictures': 'Small drawings stand for letters or signs in $1 places in the text. They were cut out of the PDF and put back where they were, but cannot be searched or read aloud. Please change them to text if you know what they are',
+  'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole, with its text as the image description',
+  'advert-title-pieced': 'The letters of book titles are set apart on $1 advertisement pages, and were joined into one in the image description. Please check their order',
+  'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
+  'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
+  'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
+  'notes-counted': 'The notes are numbered through the whole book, which may not be as in print. Please check',
   'note-without-text': '$1 note numbers have no note',
   'note-without-reference': '$1 notes have no number in the text',
   'typed-notes-linked': '$1 typed notes are now linked footnotes',
@@ -137,9 +154,15 @@ const PHRASES: [RegExp, string][] = [
   [/約佔版面 (\d+)%/, 'about $1% of the page'],
   [/全部當作圖片/, 'all taken as pictures'],
   [/全部當作裝飾/, 'all taken as decoration'],
+  [/印刷的註號不是數字，或未能由 PDF 讀出/, 'the printed note numbers are not digits, or could not be read from the PDF'],
+  [/未能由 PDF 讀出印刷的註號/, 'the printed note numbers could not be read from the PDF'],
+  [/印刷的註號在一章之內重新開始或不順序/, 'the printed note numbers start again within a chapter, or are out of order'],
+  [/正文提到註釋的號碼，要按新號碼修改/, 'the text names a note by its number, which has to be changed to the new one'],
   [/可能是版權頁/, 'may be the imprint'],
   [/同一幅圖，AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the same picture; the AI service did not answer, so it may be missing; please convert the book again later'],
   [/AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the AI service did not answer, so pictures here may be missing; please convert the book again later'],
+  [/同一幅圖，這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對/, 'the same picture; AI cannot judge this page, and converting again will not help, so it may be missing; please check it against the PDF'],
+  [/這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對/, 'AI cannot judge this page, and converting again will not help, so pictures here may be missing; please check it against the PDF'],
 ].map(([pattern, english]) => [new RegExp(`^${(pattern as RegExp).source}$`), english as string])
 
 const phrase = (text: string) => {
@@ -147,6 +170,20 @@ const phrase = (text: string) => {
   return found && text.replace(...found)
 }
 const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.replaceAll('、', ', ')}`
+
+const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
+// Each keeps the words of the book between its brackets.
+const DETAILS: Record<string, [RegExp, string][]> = {
+  'contents-differs': [[/」，正文是「/, '」, in the text「']],
+  'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
+  'signs-unsure': [
+    [/註釋：(?=「|只有)/, 'Note: '],
+    [/(「[^」]*」)後面(?=的符號|可能欠)/, 'after $1, '], [/(「[^」]*」)前面(?=的符號|可能欠)/, 'before $1, '], [/只有符號的一行(?=的符號|可能欠)/, 'on a line of signs alone, '],
+    [/的符號(.*)是按同類符號補上$/, 'the sign$1 is put in after others like it'], [/可能欠一個符號(.*)$/, 'a sign may be missing:$1'],
+  ],
+  'unpainted-letters': UNPAINTED,
+  'unpainted-unsure': UNPAINTED,
+}
 
 // Words of the book, which follow a page, stay as they are.
 function lineInEnglish(line: string): string {
@@ -172,6 +209,6 @@ export function inEnglish(item: ReportItem): ReportItem {
   return {
     ...item,
     message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!) : item.message,
-    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => item.code === 'contents-differs' ? line.replace('」，正文是「', '」, in the text「') : line).join('\n') }),
+    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => (DETAILS[item.code] ?? []).reduce((said, [pattern, english]) => said.replace(pattern, english), line)).join('\n') }),
   }
 }

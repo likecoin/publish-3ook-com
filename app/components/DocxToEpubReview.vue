@@ -121,7 +121,7 @@
             <UProgress :model-value="percent" />
             <p
               class="text-xs text-muted"
-              v-text="$t('docx_to_epub.review_sending', { n: percent })"
+              v-text="isFinishing ? $t('docx_to_epub.review_finishing') : $t('docx_to_epub.review_sending', { n: percent })"
             />
           </div>
         </div>
@@ -170,7 +170,7 @@ const { title, author, collect, isBroken } = defineProps<{
   disabled?: boolean
 }>()
 
-const { isSending, percent, failure, sentId, submit, cancel, reset } = useDocxReview()
+const { isSending, isFinishing, percent, failure, sentId, submit, cancel, reset } = useDocxReview()
 
 const description = computed(() => $t(`docx_to_epub.review_description${isBroken ? '_broken' : ''}`))
 

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { FetchError } from 'ofetch'
 
-import { isEmail, REVIEW_LIMITS, reviewFailureOf, reviewFileName, reviewProblem, UploadRefusedError, uploadResumable } from '../app/utils/docxReview.ts'
+import { completeReview, isEmail, REVIEW_LIMITS, reviewFailureOf, reviewFileName, reviewProblem, UploadRefusedError, uploadResumable } from '../app/utils/docxReview.ts'
 
 const sized = (kind, size) => ({ kind, name: kind, data: { size } })
 
@@ -79,4 +80,32 @@ test('gives up after a few tries, and at once when cancelled', async () => {
   const cancelled = storeOf()
   await assert.rejects(uploadResumable('url', data, { ...cancelled, signal: AbortSignal.abort('x') }))
   assert.equal(cancelled.calls.length, 0)
+})
+
+test('waits for an earlier try that is still being sent, and gives up on anything else', async () => {
+  const sending = Object.assign(new FetchError('sending'), { statusCode: 409, data: 'DOCX_REVIEW_SENDING' })
+  const run = async (ends) => {
+    const waits = []
+    const complete = async () => {
+      const end = ends.length > 1 ? ends.shift() : ends[0]
+      if (end instanceof Error) { throw end }
+      return end
+    }
+    const result = await completeReview(complete, async (ms) => { waits.push(ms) }).catch(error => error)
+    return { result, waits }
+  }
+  assert.deepEqual(await run([sending, sending, 'sent']), { result: 'sent', waits: [10000, 10000] })
+  const lost = new Error('no network')
+  const refused = Object.assign(new FetchError('refused'), { statusCode: 403, data: 'INSUFFICIENT_PERMISSION' })
+  const unsent = Object.assign(new FetchError('unsent'), { statusCode: 502, data: 'DOCX_REVIEW_EMAIL_FAILED' })
+  assert.deepEqual(await run([sending, refused]), { result: refused, waits: [10000] })
+  assert.deepEqual(await run([sending, unsent]), { result: unsent, waits: [10000] })
+  // Heard nothing of the first try yet, so there is nothing to wait for.
+  assert.deepEqual(await run([lost]), { result: lost, waits: [] })
+  assert.deepEqual(await run([sending, lost, 'sent']), { result: 'sent', waits: [10000, 10000] })
+  // Longer than the five minutes after which the API lets another request take over.
+  const { result, waits } = await run([sending])
+  assert.equal(result, sending)
+  assert.ok(waits.reduce((sum, ms) => sum + ms) > 5 * 60 * 1000)
+  assert.equal(reviewFailureOf('DOCX_REVIEW_SENDING'), 'sending')
 })

@@ -1,7 +1,7 @@
 import type { IdmlBook, JudgedPage, PageCandidates, PictureItem, PictureJudgement } from '@likecoin/docx-to-epub/idml'
 import type { PdfSource } from '@likecoin/docx-to-epub'
 import { createGeneration } from '~/utils/docxToEpub'
-import type { JudgeFailure } from '~/utils/inddToEpub'
+import type { JudgeFailure, PageReply } from '~/utils/inddToEpub'
 import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
 
 /**
@@ -14,7 +14,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
 
   const pages = shallowRef<number[]>([])
   // By page: what AI made of it, or null where nothing on it was in question after all.
-  const answers = shallowRef(new Map<number, JudgedPage | null>())
+  const answers = shallowRef(new Map<number, (JudgedPage & PageReply) | null>())
   const isSkipped = ref(false)
   const failure = ref<JudgeFailure | null>(null)
   let read: IdmlBook | null = null
@@ -40,17 +40,20 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   }
   onScopeDispose(reset)
 
-  /** By AI, or for want of a question. */
-  const isSettled = (number: number) => {
+  /** Settled is by AI, or for want of a question. Undefined for a page not shown yet. */
+  const stateOf = (number: number) => {
     const answer = answers.value.get(number)
-    return answer !== undefined && answer?.reply !== null
+    if (answer === undefined) { return undefined }
+    if (answer?.reply !== null) { return 'settled' }
+    return answer.isRefused ? 'refused' : 'unanswered'
   }
   /** The pages that may still be sent, those past the most for a book being left out. */
-  const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter(number => !isSettled(number)))
+  const pending = computed(() => pages.value.slice(0, PICTURE_PAGES_MAX).filter(number => [undefined, 'unanswered'].includes(stateOf(number))))
   /** The pages past that most, by number. */
   const beyond = computed(() => pages.value.slice(PICTURE_PAGES_MAX).sort((a, b) => a - b))
-  const answered = computed(() => pages.value.filter(isSettled).length)
-  const unanswered = computed(() => pages.value.filter(number => answers.value.get(number)?.reply === null).sort((a, b) => a - b))
+  const answered = computed(() => pages.value.filter(number => stateOf(number) === 'settled').length)
+  const unanswered = computed(() => pages.value.filter(number => stateOf(number) === 'unanswered').sort((a, b) => a - b))
+  const refused = computed(() => pages.value.filter(number => stateOf(number) === 'refused').sort((a, b) => a - b))
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
 
   async function run() {
@@ -93,7 +96,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   }
 
   return {
-    pages, pending, beyond, unanswered, answered, judged, isSkipped, failure, isStoppable,
+    pages, pending, beyond, unanswered, refused, answered, judged, isSkipped, failure, isStoppable,
     reset, run,
     skip: () => { isSkipped.value = true },
     stop: () => { controller?.abort() },

@@ -1,0 +1,86 @@
+import type { BookMeta } from '@likecoin/docx-to-epub'
+import type { IdmlBook, Level } from '@likecoin/docx-to-epub/idml'
+import { roleOfLevel } from '~/utils/docxToEpub'
+import type { PagesOfFiles } from '~/utils/inddFiles'
+import { nameFilePages } from '~/utils/inddFiles'
+import type { NavLevel } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '~/utils/inddQuestions'
+
+/**
+ * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
+ * An answer given by hand stands until other files are read.
+ */
+export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>, headings: ReturnType<typeof useHeadingReview>, places: Ref<PagesOfFiles>) {
+  const { t: $t } = useI18n()
+  const navChoice = ref<NavLevel | null>(null)
+
+  const rowOf = computed(() => new Map(headings.rows.value.map(row => [row.index, row])))
+  /** The titles of each group that was made text, for them to come back together. */
+  const dropped = shallowRef(new Map<number, ReadonlySet<number>>())
+  /** The titles set alike as the book has them, with those that AI or the chapter numbers told. */
+  const alike = computed(() => {
+    if (!book.value) { return [] }
+    const { titleGroups, infos } = book.value
+    const isTitle = (index: number) => rowOf.value.get(index)?.checked || [...dropped.value.values()].some(own => own.has(index))
+    // By the levels they were found with, as those chosen since would put them in other groups.
+    return withFound(titleGroups, headings.listed.value.filter(({ index, source }) => source !== 'word' && isTitle(index)), infos)
+  })
+  /** Each group with the level it has now and how many of its titles the printed contents has. */
+  const groups = computed(() => alike.value.flatMap(({ id, level: given, own }) => {
+    const rows = own.flatMap(at => rowOf.value.get(at) ?? [])
+    const titles = titlesToMove(rows, dropped.value.get(id))
+    if (!titles.length) { return [] }
+    return [{ id, given, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
+  }))
+  function setGroupLevel(id: number, level: Level | 0) {
+    const own = groups.value.find(group => group.id === id)?.titles.map(({ index }) => index) ?? []
+    if (!level) { dropped.value = new Map(dropped.value).set(id, new Set(own)) }
+    headings.setRoles(own, level ? roleOfLevel(level) : 'body')
+  }
+  watch(book, () => {
+    navChoice.value = null
+    dropped.value = new Map()
+  }, { flush: 'sync' })
+  const notesOf = (group: typeof groups.value[number]) => levelNotes(group, groups.value)
+
+  /** The parts of the book with their chapters, none for one that has only chapters. */
+  const parts = computed(() => {
+    const given = book.value?.parts ?? []
+    return given.length ? partLines(outlineOfParts(headings.rows.value), new Set(given.map(({ own }) => own))) : []
+  })
+  /** The page of the PDF a title is on, null where it was not found. */
+  const pageNameOf = (index: number) => {
+    const page = book.value?.paragraphs[index]?.place?.page
+    return page === undefined ? null : nameFilePages($t('indd_to_epub.files_page', { page: page + 1 }), places.value)
+  }
+
+  /** How deep the printed list of contents goes, null where there is none to go by. */
+  const printedLevelGiven = computed(() => book.value?.contentsLevel ?? null)
+  /** The same by the levels its titles have now. */
+  const printedLevel = computed(() => printedLevelNow(printedLevelGiven.value, groups.value))
+  const navLevel = computed({
+    get: () => navLevelWithin(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value),
+    set: (level: NavLevel) => { navChoice.value = level },
+  })
+  const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))
+
+  /** What the imprint has, and whether what was typed goes by it. */
+  const named = computed(() => {
+    const { title, author } = book.value?.named ?? {}
+    return [
+      ...(title ? [{ key: 'title' as const, printed: title, isSame: isSameTitle(meta.value.title, title) }] : []),
+      ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
+    ]
+  })
+  /** What to ask of, by what the imprint has. */
+  const namesAsked = computed(() => named.value.length > 1 ? 'names' : named.value[0]?.key)
+  const versions = computed(() => book.value?.report.filter(isOfVersions) ?? [])
+
+  /** Whether the levels are told only by how the titles are set. */
+  const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
+
+  /** Whether any answer is in doubt, without which none is asked. */
+  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => !isSame) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, versions, isAnyUnsure }
+}

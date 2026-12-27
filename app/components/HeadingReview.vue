@@ -1,12 +1,20 @@
 <template>
   <div class="flex flex-col gap-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <UCheckboxGroup
-        v-model="splitValues"
-        :legend="$t('indd_to_epub.split_levels')"
-        :items="splitLevelItems"
-        orientation="horizontal"
-      />
+      <p class="flex flex-wrap items-center gap-2 text-sm">
+        {{ $t('indd_to_epub.levels_summary', { nav: navLevel, split: splitLevels.join($t('docx_to_epub.list_separator')) }) }}
+        <template v-if="unlisted">
+          {{ $t('indd_to_epub.levels_unlisted', { n: unlisted }) }}
+        </template>
+        <UButton
+          color="neutral"
+          variant="link"
+          size="sm"
+          :label="$t('indd_to_epub.levels_change')"
+          :disabled="disabled"
+          @click="emit('levels')"
+        />
+      </p>
       <UButton
         color="neutral"
         variant="outline"
@@ -17,18 +25,6 @@
       />
     </div>
 
-    <p
-      class="text-sm text-muted"
-      v-text="$t('indd_to_epub.split_levels_help')"
-    />
-
-    <UAlert
-      v-if="isUnsplit"
-      color="warning"
-      variant="subtle"
-      icon="i-heroicons-information-circle"
-      :title="$t('indd_to_epub.split_levels_unused')"
-    />
     <UAlert
       v-if="gaps.length"
       color="warning"
@@ -96,7 +92,7 @@
           v-text="$t('docx_to_epub.column_heading')"
         />
         <span
-          class="w-20"
+          class="w-24"
           v-text="$t('docx_to_epub.column_level')"
         />
         <span
@@ -136,8 +132,8 @@
           :aria-label="`${row.text} · ${$t('docx_to_epub.column_level')}`"
           data-sentry-element="heading-level"
           size="sm"
-          class="w-20"
-          @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
+          class="w-24"
+          @update:model-value="setRole(row.index, roleOfLevel($event as Level))"
         />
         <UBadge
           :color="row.source === 'word' ? 'neutral' : 'primary'"
@@ -170,37 +166,22 @@
 </template>
 
 <script setup lang="ts">
-import { roleOfLevel } from '~/utils/docxToEpub'
-import { SPLIT_LEVELS } from '~/utils/inddToEpub'
+import type { Level } from '@likecoin/docx-to-epub/idml'
+import { LEVELS, roleOfLevel } from '~/utils/docxToEpub'
+import type { NavLevel } from '~/utils/inddQuestions'
 
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
-const { headings, disabled } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, disabled?: boolean }>()
-const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }] }>()
+const { headings, navLevel, disabled } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, navLevel: NavLevel, disabled?: boolean }>()
+const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }], levels: [] }>()
 const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setAll } = headings
 
-const LEVEL_ITEMS = [
-  { label: 'H1', value: 1 },
-  { label: 'H2', value: 2 },
-  { label: 'H3', value: 3 },
-]
-const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
+const LEVEL_ITEMS = computed(() => LEVELS.map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })))
+const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8', 4: 'pl-12' }
 
-const ticked = computed(() => rows.value.filter(row => row.checked))
-const splitLevelItems = computed(() => SPLIT_LEVELS.map(value => ({
-  label: $t('indd_to_epub.split_levels_item', { level: `H${value}`, n: ticked.value.filter(row => row.level === value).length }),
-  value: String(value),
-  // The book is split at one level at least.
-  disabled: disabled || (splitLevels.value.length === 1 && splitLevels.value[0] === value),
-})))
-// A checkbox group takes its values as text.
-const splitValues = computed({
-  get: () => splitLevels.value.map(String),
-  set: (values: string[]) => { splitLevels.value = SPLIT_LEVELS.filter(level => values.includes(String(level))) },
-})
-// Titles may be unticked or moved to other levels after the choice.
-const isUnsplit = computed(() => ticked.value.length > 1 && !ticked.value.some(row => splitLevels.value.includes(row.level)))
+// Titles ticked or moved here may be deeper than the contents go.
+const unlisted = computed(() => rows.value.filter(({ checked, level }) => checked && level > navLevel).length)
 
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.

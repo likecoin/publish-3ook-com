@@ -53,3 +53,29 @@ test('inEnglish says which pictures are kept that AI took for decoration', () =>
   assert.match(message, /^AI took 2 pictures for decoration/)
   assert.equal(detail, 'PDF page 60: about 18% of the page')
 })
+
+test('inEnglish says what differs in the imprint, line by line, and what print does not show', () => {
+  const { message, detail } = inEnglish(item('imprint-differs', '版權頁的文字在 INDD 和 PDF 不同', '兩邊不同：INDD「編輯：甲」，PDF「編輯：乙」\n只在 INDD，已保留：「電子版」\n只在 PDF，沒有放入：「承印：丙」'))
+  assert.match(message, /line by line$/)
+  assert.equal(detail, 'Different: INDD「編輯：甲」, PDF「編輯：乙」\nOnly in the INDD, kept: 「電子版」\nOnly in the PDF, left out: 「承印：丙」')
+  assert.equal(inEnglish(item('unpainted-letters', '有 1 段內有沒有填色的字', 'PDF 第 2 頁：作者：甲（沒有放入「者者」）')).detail, 'PDF page 2: 作者：甲 (left out: 「者者」)')
+})
+
+test('inEnglish says that a page cannot be judged, and which signs to check', () => {
+  const said = detail => inEnglish(item('pictures-unsure', '有 1 幅圖沒有放入，請核對', detail)).detail
+  assert.match(said('PDF 第 12 頁：這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對'), /^PDF page 12: AI cannot judge this page/)
+  assert.match(said('PDF 第 2、3 頁：同一幅圖，這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對'), /^PDF page 2, 3: the same picture; AI cannot/)
+  const { detail } = inEnglish(item('signs-unsure', '有 4 個符號字型的字元未能在 PDF 確認是符號還是空格，請對照 PDF', 'PDF 第 5 頁：「電話」後面可能欠一個符號 ☎（Wingdings U+00AD）\nPDF 第 6 頁：「地址」前面的符號 ■（Wingdings U+00A0）是按同類符號補上\nPDF 第 7 頁：只有符號的一行可能欠一個符號（Symbol U+00AD）\n註釋：「甲」後面可能欠一個符號（Symbol U+00AD）'))
+  assert.deepEqual(detail.split('\n'), [
+    'PDF page 5: after 「電話」, a sign may be missing: ☎（Wingdings U+00AD）',
+    'PDF page 6: before 「地址」, the sign ■（Wingdings U+00A0） is put in after others like it',
+    'PDF page 7: on a line of signs alone, a sign may be missing:（Symbol U+00AD）',
+    'Note: after 「甲」, a sign may be missing:（Symbol U+00AD）',
+  ])
+})
+
+test('inEnglish says why the notes are numbered through the book', () => {
+  const { message, detail } = inEnglish(item('notes-counted', '註釋的號碼在全書連續編排，可能和印刷不同，請核對', '未能由 PDF 讀出印刷的註號：PDF 第 3、4 頁\n印刷的註號不是數字，或未能由 PDF 讀出：PDF 第 5 頁\n正文提到註釋的號碼，要按新號碼修改：PDF 第 9 頁'))
+  assert.match(message, /^The notes are numbered/)
+  assert.equal(detail, 'the printed note numbers could not be read from the PDF: PDF page 3, 4\nthe printed note numbers are not digits, or could not be read from the PDF: PDF page 5\nthe text names a note by its number, which has to be changed to the new one: PDF page 9')
+})

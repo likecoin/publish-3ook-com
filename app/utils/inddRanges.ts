@@ -90,7 +90,7 @@ const FEW = 40
 /** The least share of a page's letters for it to be of a file, which must have twice as many as any other. */
 const OWN = 0.15
 const CLEARLY = 2
-const lettersOf = (text: string) => text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')
+export const lettersOf = (text: string) => text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')
 
 /** The share of a page's height or width at its edges where numbers and running heads stand. */
 const EDGE = 0.16

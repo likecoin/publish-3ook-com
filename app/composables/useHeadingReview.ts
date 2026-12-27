@@ -1,4 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure, HeadingCandidate } from '~/utils/docxToEpub'
 import {
@@ -11,11 +12,12 @@ import {
   outlineFromLabels,
   paragraphsForAi,
   roleOfLevel,
+  withFourthLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel } from '~/utils/inddToEpub'
-import { confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
 
-type Role = StructureLabel['role']
+type Role = IdmlLabel['role']
 
 // The API takes 10 requests a minute, which most manuscripts stay within.
 const AI_CONCURRENCY = 3
@@ -30,12 +32,12 @@ export function useHeadingReview(progress: Ref<string>) {
   const isTrusted = ref(false)
   // The paragraphs of the imprint, where the book is known to have one.
   const imprint = shallowRef<ReadonlySet<number>>(new Set())
-  const labels = shallowRef<StructureLabel[]>([])
+  const labels = shallowRef<IdmlLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
   // The rows settled one by one, which outlast another look by AI; ticking all does not.
   let settled = new Set<number>()
   // Of these, the titles that AI no longer names, which stay in the list and the book.
-  const confirmed = shallowRef<HeadingCandidate[]>([])
+  const confirmed = shallowRef<HeadingCandidate<Level>[]>([])
   const splitChoice = ref<SplitLevel[] | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -86,7 +88,7 @@ export function useHeadingReview(progress: Ref<string>) {
         (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', { method: 'POST', body, signal }),
         {
           signal: controller.signal,
-          outline: outlineFromLabels(paragraphs.value, []) as { index: number, level: 1 | 2 | 3, text: string }[],
+          outline: outlineFromLabels(paragraphs.value, []),
           completed: own,
           concurrency: AI_CONCURRENCY,
           onRetry: (current) => { progress.value = $t('docx_to_epub.progress_retry', { current, total }) },
@@ -102,7 +104,7 @@ export function useHeadingReview(progress: Ref<string>) {
         return
       }
       const before = rows.value
-      labels.value = outcome.labels
+      labels.value = withFourthLevel(outcome.labels, paragraphs.value)
       confirmed.value = confirmedTitles(before, settled, found.value)
       edits.value = keptEdits(edits.value, settled, listed.value)
     }
@@ -117,19 +119,29 @@ export function useHeadingReview(progress: Ref<string>) {
   const rows = computed(() => applyEditsToRows(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
-  // Follows the ticked titles until the author picks the levels.
+  /** The levels that ticked titles have, from the highest. */
+  const levels = computed(() => [...new Set(rows.value.filter(({ checked }) => checked).map(({ level }) => level))].sort())
+  const suggestedSplit = computed(() => suggestSplitLevels(rows.value, paragraphs.value))
+  /** What there is to choose from, which a level unticked does not leave. */
+  const splitOffered = computed(() => levels.value.filter((level, i) => !i || SPLIT_LEVELS_OFFERED.includes(level) || suggestedSplit.value.includes(level)))
+  // Follows the ticked titles until the author picks the levels. The highest of them always starts a page.
   const splitLevels = computed({
-    get: () => splitChoice.value ?? suggestSplitLevels(rows.value, paragraphs.value),
+    get: () => [...new Set([levels.value[0] ?? 1, ...(splitChoice.value ?? suggestedSplit.value)])].sort(),
     set: (levels: SplitLevel[]) => { splitChoice.value = levels },
   })
   // Suggestions reach the book only through the author's own ticks.
   const structure = computed(() => applyUserEdits(reviewed.value.labels, edits.value))
 
-  function setRole(index: number, role: Role) {
+  function setRoles(indexes: number[], role: Role) {
     generation.bump()
-    settled.add(index)
-    edits.value = new Map(edits.value).set(index, role)
+    const next = new Map(edits.value)
+    for (const index of indexes) {
+      settled.add(index)
+      next.set(index, role)
+    }
+    edits.value = next
   }
+  const setRole = (index: number, role: Role) => setRoles([index], role)
 
   function setAll(isChecked: boolean) {
     generation.bump()
@@ -144,7 +156,7 @@ export function useHeadingReview(progress: Ref<string>) {
   }
 
   return {
-    reset, runAi, setRole, setAll,
-    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, splitLevels, structure,
+    reset, runAi, setRole, setRoles, setAll,
+    isTrusted, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }

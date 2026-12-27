@@ -40,6 +40,7 @@ import {
   paragraphsForAi,
   suggestSplitLevel,
   toStructureRequest,
+  withFourthLevel,
 } from '../app/utils/docxToEpub.ts'
 
 const item = (level, code, extra = {}) => ({ level, code, message: code, ...extra })
@@ -738,4 +739,19 @@ test('countAiHeadings counts as worked out only what starts out ticked', () => {
   assert.deepEqual(countAiHeadings(rows), { all: 3, ticked: 2 })
   // Word's own headings stay ticked whatever AI makes of them.
   assert.deepEqual(countAiHeadings([row('word', true, { suggestion: 'h2' }), row('ai', false)]), { all: 2, ticked: 0 })
+})
+
+test('the API is sent no fourth level, which it refuses', () => {
+  const para = (index, headingLevel) => ({ index, headingLevel, text: `題${index}`, styleId: '', styleName: '', fontSizePt: 10, bold: false, centered: false, pageBreakBefore: false, inTable: false, hasImage: false })
+  const body = toStructureRequest([para(0, 4), para(1, 0)], [{ index: 0, level: 4, text: '甲' }, { index: 1, level: 3, text: '乙' }])
+  assert.deepEqual(body.paragraphs.map(({ headingLevel }) => headingLevel), [3, 0])
+  assert.deepEqual(body.headings.map(({ index }) => index), [1])
+  const labels = [{ index: 0, role: 'h3' }, { index: 1, role: 'h3' }]
+  assert.deepEqual(withFourthLevel(labels, [para(0, 4), para(1, 0)]).map(({ role }) => role), ['h4', 'h3'])
+})
+
+test('a numbered title missed among those of the fourth level is one of them', () => {
+  const texts = ['第一節 山', '晨霧籠罩山谷，牧人趕着羊群走過。', '第二節 水', '晨霧籠罩山谷，牧人趕着羊群走過。', '第三節 木', '晨霧籠罩山谷，牧人趕着羊群走過。', '第四節 石', '晨霧籠罩山谷，牧人趕着羊群走過。']
+  const paragraphs = texts.map((text, index) => ({ index, text, headingLevel: index % 2 || index === 4 ? 0 : 4, styleId: '', styleName: '', fontSizePt: 10, bold: false, centered: false, pageBreakBefore: false, inTable: false, hasImage: false }))
+  assert.deepEqual(labelChapterNumbers(paragraphs, [], false).labels, [{ index: 4, role: 'h4' }])
 })

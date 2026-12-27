@@ -1,0 +1,191 @@
+<template>
+  <div class="flex flex-col gap-8">
+    <p
+      class="text-sm text-muted"
+      v-text="$t('indd_to_epub.questions_help')"
+    />
+
+    <section
+      v-if="named.length"
+      class="flex flex-col gap-3"
+    >
+      <h4
+        class="font-semibold"
+        v-text="$t(`indd_to_epub.question_${namesAsked!}`)"
+      />
+      <UFormField
+        v-for="{ key, printed, isSame } in named"
+        :key="key"
+        :label="$t(`docx_to_epub.${key}_label`)"
+      >
+        <UInput
+          v-model="meta[key]"
+          :disabled="disabled"
+          class="w-full max-w-lg"
+        />
+        <template #help>
+          <span
+            v-if="isSame"
+            class="flex items-center gap-1"
+          >
+            <UIcon
+              name="i-heroicons-check-circle"
+              class="text-success shrink-0"
+            />
+            {{ $t('indd_to_epub.question_names_same') }}
+          </span>
+          <span
+            v-else
+            class="flex flex-wrap items-center gap-2 text-default"
+          >
+            <UIcon
+              name="i-heroicons-exclamation-triangle"
+              class="text-warning shrink-0"
+            />
+            {{ $t('indd_to_epub.question_names_differ', { printed }) }}
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="xs"
+              :disabled="disabled"
+              :label="$t('indd_to_epub.question_names_use')"
+              @click="meta[key] = printed"
+            />
+          </span>
+        </template>
+      </UFormField>
+    </section>
+
+    <section
+      v-if="versions.length"
+      class="flex flex-col gap-3"
+    >
+      <h4
+        class="font-semibold"
+        v-text="$t('indd_to_epub.question_version')"
+      />
+      <UAlert
+        color="warning"
+        variant="subtle"
+        icon="i-heroicons-exclamation-triangle"
+        :title="$t('indd_to_epub.question_version_differ')"
+        :description="differences"
+        :actions="[{ label: $t('indd_to_epub.question_version_change'), color: 'neutral', variant: 'outline', disabled, onClick: () => emit('files') }]"
+        :ui="{ title: 'text-highlighted', description: 'text-default whitespace-pre-line break-words' }"
+      />
+      <p
+        class="text-sm text-muted"
+        v-text="$t(isWrongFile ? 'indd_to_epub.question_version_wrong' : 'indd_to_epub.question_version_help')"
+      />
+    </section>
+
+    <InddTitleGroups
+      v-if="questions.groups.value.length > 1"
+      :questions="questions"
+      :disabled="disabled"
+    />
+    <InddParts
+      v-if="questions.parts.value.length"
+      :questions="questions"
+      :headings="headings"
+      :disabled="disabled"
+    />
+
+    <section class="flex flex-col gap-4">
+      <h4
+        class="font-semibold"
+        v-text="$t('indd_to_epub.question_levels')"
+      />
+      <URadioGroup
+        v-if="levels.length"
+        v-model="navValue"
+        :legend="$t('indd_to_epub.nav_level')"
+        :items="navItems"
+        :disabled="disabled"
+      />
+      <p
+        class="flex items-start gap-1.5 text-sm"
+        :class="isNavUnsure ? 'text-default' : 'text-muted'"
+      >
+        <UIcon
+          v-if="isNavUnsure"
+          name="i-heroicons-exclamation-triangle"
+          class="text-warning shrink-0 mt-0.5"
+        />
+        {{ navHelp }}
+      </p>
+      <UCheckboxGroup
+        v-model="splitValues"
+        :legend="$t('indd_to_epub.split_levels')"
+        :items="splitItems"
+      />
+      <p
+        class="text-sm text-muted"
+        v-text="$t('indd_to_epub.split_levels_help')"
+      />
+    </section>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
+import type { NavLevel } from '~/utils/inddQuestions'
+import type { SplitLevel } from '~/utils/inddToEpub'
+
+const { t: $t } = useI18n()
+
+const { questions, headings, wording, disabled } = defineProps<{
+  questions: ReturnType<typeof useInddQuestions>
+  headings: ReturnType<typeof useHeadingReview>
+  wording?: (item: ReportItem) => ReportItem
+  disabled?: boolean
+}>()
+const meta = defineModel<BookMeta>('meta', { required: true })
+const emit = defineEmits<{ files: [] }>()
+const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure } = questions
+const { rows, levels, splitLevels, splitOffered } = headings
+
+// Such a book cannot be downloaded.
+const isWrongFile = computed(() => versions.value.some(({ level }) => level === 'red'))
+const DIFFERENCES_SHOWN = 3
+/** What differs and where; the report has what to do about it. */
+const differences = computed(() => versions.value.flatMap((item) => {
+  const [indd, pdf] = item.message.match(/\d+/g) ?? []
+  const places = (wording?.(item) ?? item).detail?.split('\n') ?? []
+  return [
+    $t(`indd_to_epub.question_version_${item.code.replaceAll('-', '_')}`, { indd, pdf }),
+    ...places.slice(0, DIFFERENCES_SHOWN),
+    ...(places.length > DIFFERENCES_SHOWN ? [$t('indd_to_epub.question_version_more', { n: places.length - DIFFERENCES_SHOWN })] : []),
+  ]
+}).join('\n'))
+
+const ticked = computed(() => rows.value.filter(({ checked }) => checked))
+const describe = (level: number) => {
+  const example = ticked.value.find(row => row.level === level)?.text.trim()
+  return example && $t('indd_to_epub.level_example', { title: example })
+}
+// Radio and checkbox groups take their values as text.
+const navItems = computed(() => levels.value.map(level => ({
+  value: String(level),
+  label: $t('indd_to_epub.nav_level_item', { level, n: ticked.value.filter(row => row.level <= level).length }),
+  description: describe(level),
+})))
+const navValue = computed({
+  get: () => String(navLevel.value),
+  set: (value: string) => { navLevel.value = Number(value) as NavLevel },
+})
+const navHelp = computed(() => printedLevel.value
+  ? $t(printedLevel.value === printedLevelGiven.value ? 'indd_to_epub.nav_level_printed' : 'indd_to_epub.nav_level_moved', { level: printedLevel.value })
+  : $t('indd_to_epub.nav_level_untold'))
+
+const splitItems = computed(() => splitOffered.value.map(level => ({
+  value: String(level),
+  label: $t('indd_to_epub.split_levels_item', { level, n: ticked.value.filter(row => row.level === level).length }),
+  description: describe(level),
+  disabled: disabled || level === levels.value[0],
+})))
+const splitValues = computed({
+  get: () => splitLevels.value.map(String),
+  set: (values: string[]) => { splitLevels.value = values.map(value => Number(value) as SplitLevel) },
+})
+</script>
