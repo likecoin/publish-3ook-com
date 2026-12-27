@@ -75,7 +75,7 @@ test('inEnglish says that a page cannot be judged, and which signs to check', ()
 })
 
 test('inEnglish says why the notes are numbered through the book', () => {
-  const { message, detail } = inEnglish(item('notes-counted', '註釋的號碼在全書連續編排，可能和印刷不同，請核對', '未能由 PDF 讀出印刷的註號：PDF 第 3、4 頁\n正文提到註釋的號碼，要按新號碼修改：PDF 第 9 頁'))
+  const { message, detail } = inEnglish(item('notes-counted', '註釋的號碼在全書連續編排，可能和印刷不同，請核對', '未能由 PDF 讀出印刷的註號：PDF 第 3、4 頁\n印刷的註號不是數字，或未能由 PDF 讀出：PDF 第 5 頁\n正文提到註釋的號碼，要按新號碼修改：PDF 第 9 頁'))
   assert.match(message, /^The notes are numbered/)
-  assert.equal(detail, 'the printed note numbers could not be read from the PDF: PDF page 3, 4\nthe text names a note by its number, which has to be changed to the new one: PDF page 9')
+  assert.equal(detail, 'the printed note numbers could not be read from the PDF: PDF page 3, 4\nthe printed note numbers are not digits, or could not be read from the PDF: PDF page 5\nthe text names a note by its number, which has to be changed to the new one: PDF page 9')
 })

@@ -147,6 +147,7 @@ const PHRASES: [RegExp, string][] = [
   [/約佔版面 (\d+)%/, 'about $1% of the page'],
   [/全部當作圖片/, 'all taken as pictures'],
   [/全部當作裝飾/, 'all taken as decoration'],
+  [/印刷的註號不是數字，或未能由 PDF 讀出/, 'the printed note numbers are not digits, or could not be read from the PDF'],
   [/未能由 PDF 讀出印刷的註號/, 'the printed note numbers could not be read from the PDF'],
   [/印刷的註號在一章之內重新開始或不順序/, 'the printed note numbers start again within a chapter, or are out of order'],
   [/正文提到註釋的號碼，要按新號碼修改/, 'the text names a note by its number, which has to be changed to the new one'],
