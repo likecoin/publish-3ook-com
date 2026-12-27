@@ -36,11 +36,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     return withFound(titleGroups, headings.listed.value.filter(({ index }) => isTitle(index)), infos)
   })
   /** Each group with the level it has now and how many of its titles the printed contents has. */
-  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection, isInferred }) => {
+  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection, isSigned, isInferred }) => {
     const rows = own.flatMap(at => rowOf.value.get(at) ?? [])
     const titles = titlesToMove(rows, dropped.value.get(id))
     if (!titles.length) { return [] }
-    return [{ id, given, isSection, ...(rows.some(({ isSigned }) => isSigned) && { isSigned: true as const }), isInferred, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
+    return [{ id, given, isSection, isSigned, isInferred, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
   }))
   function setGroupLevel(id: number, level: Level | 0) {
     const own = groups.value.find(group => group.id === id)?.titles.map(({ index }) => index) ?? []
@@ -122,7 +122,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
+  const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || groups.value.some(({ isInferred }) => isInferred) || !!jacketTexts.value.length)
 
   return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, usualNavLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
 }

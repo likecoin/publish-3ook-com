@@ -279,7 +279,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
+        options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, isSignedInNav: questions.navLevel.value > questions.usualNavLevel.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
         },
