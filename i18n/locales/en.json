@@ -416,6 +416,7 @@
   "docx_to_epub.review_send": "Send",
   "docx_to_epub.review_sending": "Uploading files: {n}%. Please keep this page open until it is done.",
   "docx_to_epub.review_sent": "Received, reference {id}. After our check, we will contact you by email if needed.",
+  "docx_to_epub.review_signed_in": "You are signed in again. Nothing has been sent yet; please check the form and press “Send”.",
   "docx_to_epub.review_title": "Ask our team to check",
   "docx_to_epub.review_total_size": "All files together must be 600 MB or smaller.",
   "docx_to_epub.scene_breaks_drop": "Do not keep",

@@ -111,8 +111,16 @@
               color: 'neutral',
               variant: 'solid',
               loading: isAuthenticating,
-              onClick: upgradeAndSend,
+              onClick: signInAgain,
             }] : []"
+          />
+          <UAlert
+            v-if="isSignedInAgain"
+            color="success"
+            variant="subtle"
+            icon="i-heroicons-check-circle"
+            role="status"
+            :title="$t('docx_to_epub.review_signed_in')"
           />
           <div
             v-if="isSending"
@@ -138,6 +146,7 @@
             color="neutral"
             variant="outline"
             :label="$t('common.cancel')"
+            :disabled="isFinishing"
             @click="isSending ? cancel() : isOpen = false"
           />
           <UButton
@@ -179,6 +188,7 @@ const files = shallowRef<ReviewFile[]>([])
 const message = ref('')
 const email = ref('')
 const hasConsent = ref(false)
+const isSignedInAgain = ref(false)
 
 const problem = computed(() => reviewProblem(files.value))
 const canSend = computed(() => (
@@ -188,6 +198,7 @@ const canSend = computed(() => (
 async function open() {
   if (sentId.value) { message.value = '' }
   reset()
+  isSignedInAgain.value = false
   // Consent is to the files listed, which may be others than last time.
   hasConsent.value = false
   files.value = collect()
@@ -198,11 +209,16 @@ async function open() {
   }
 }
 
-function send() {
-  return submit(files.value, { title, author, email: email.value.trim(), message: message.value.trim() })
+async function send() {
+  if (!isOpen.value || !canSend.value) { return }
+  isSignedInAgain.value = false
+  await submit(files.value, { title, author, email: email.value.trim(), message: message.value.trim() })
 }
 
-async function upgradeAndSend() {
-  if (await upgradeSessionPermissions()) { await send() }
+// Much may change while signing in, so sending is always asked for again.
+async function signInAgain() {
+  if (!await upgradeSessionPermissions() || isSending.value) { return }
+  reset()
+  isSignedInAgain.value = true
 }
 </script>
