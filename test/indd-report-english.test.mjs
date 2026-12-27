@@ -94,3 +94,12 @@ test('inEnglish tells where the titles of the jacket are from', () => {
   assert.equal(message, 'The texts of the jacket you chose are in the EPUB, as 3 chapters')
   assert.deepEqual(detail.split('\n'), ['「作者簡介」: a title that was added', '「書衣文字」: only in the table of contents, as the page has no title', '「說明」: the title of the jacket'])
 })
+
+test('inEnglish says which letters print lacks, and what may be a running head', () => {
+  const missing = inEnglish(item('letters-missing', '有 2 個字在 PDF 印成空白方格（字型沒有這個字），沒有放入 EPUB，請核對原來是甚麼字', 'PDF 第 5 頁：「牧人〔字〕過橋」'))
+  assert.match(missing.message, /^2 letters are printed as empty boxes/)
+  assert.equal(missing.detail, 'PDF page 5: 「牧人〔字〕過橋」')
+  const heads = inEnglish(item('heads-kept', '有 1 組文字在連續幾頁的同一位置重複，可能是書眉，也可能是欄目名，已保留在正文，請核對', '「山谷」：PDF 第 5、6 頁'))
+  assert.match(heads.message, /^1 pieces of text/)
+  assert.equal(heads.detail, '「山谷」: PDF page 5, 6')
+})

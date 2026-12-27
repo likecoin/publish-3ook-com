@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -27,6 +27,18 @@ test('isSameTitle tells other titles apart, one that begins alike among them', (
   assert.ok(!isSameTitle('甲乙', '甲乙丙'))
   assert.ok(!isSameTitle('丁的故事', '甲乙丙：丁的故事'))
   assert.ok(!isSameTitle('甲乙丙', '戊己庚'))
+})
+
+test('isPublisherOf takes a name of four Chinese letters or more without its kind of company, and no other part of it', () => {
+  const of = typed => isPublisherOf(typed, '甲乙丙丁戊有限公司')
+  assert.deepEqual(['甲乙丙丁戊有限公司', '甲乙丙丁戊', '甲乙 丙丁'].map(of), [true, true, false])
+  assert.ok(isPublisherOf('甲乙丙丁', '甲乙丙丁（香港）文化事業有限公司'))
+  assert.ok(isPublisherOf('甲乙丙丁出版', '甲乙丙丁出版社有限公司'))
+  assert.ok(isPublisherOf('甲乙書局', '甲乙書局（香港）有限公司'))
+  for (const body of ['甲乙丙大學', '甲乙研究院', '甲乙丙教會']) { assert.ok(!isPublisherOf(body, `${body}出版社`)) }
+  assert.ok(!isPublisherOf('甲乙丙丁', '甲乙丙丁社'))
+  assert.deepEqual(['', '甲乙丙', '乙丙丁戊', '甲乙丙丁戊文化', '甲乙AB'].map(of), [false, false, false, false, false])
+  assert.ok(!isPublisherOf('Penguin', 'PenguinBooks'))
 })
 
 test('hasAuthors asks for every author in print, in any order', () => {
@@ -72,16 +84,6 @@ test('a group has the level of most of its ticked titles, and moves without thos
   assert.deepEqual(titlesToMove([row(1, 2, false), row(2, 2, false, false)], new Set([2])).map(({ index }) => index), [2])
 })
 
-test('printedLevelNow follows the titles the contents lists to their new level', () => {
-  const group = (given, level, listed = 5) => ({ given, level, titles: Array(5).fill({ text: '' }), listed })
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 2), group(3, 3, 0)]), 2)
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 3), group(2, 4, 0)]), 3)
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 0)]), 1)
-  // A group below that moves changes nothing, though few of the others were found in print.
-  assert.equal(printedLevelNow(2, [group(1, 1), group(2, 2, 1), group(3, 4, 0)]), 2)
-  assert.equal(printedLevelNow(null, [group(1, 2)]), null)
-})
-
 test('outlineOfParts puts chapters under the title before them, without lower or unticked titles', () => {
   const parts = outlineOfParts([row(1, 1), row(2, 1), row(3, 2), row(4, 3), row(5, 2, false), row(6, 2), row(7, 1)])
   assert.deepEqual(parts.map(({ title, chapters }) => [title.index, chapters.map(({ index }) => index)]), [[1, []], [2, [3, 6]], [7, []]])
@@ -116,6 +118,7 @@ test('withFound puts a title found later with those set alike, and leaves out on
   assert.deepEqual(withFound(groups, found, infos).map(({ own }) => own), [[0, 4], [1, 3]])
   // Of two set alike, the one of its level.
   assert.deepEqual(withFound([{ level: 1, own: [0] }, { level: 2, own: [4] }], [{ index: 6, level: 2 }], [...infos, infos[0]]).map(({ own }) => own), [[0], [4, 6]])
+  assert.deepEqual(withFound([{ level: 1, own: [0], isSection: true }], [{ index: 6, level: 1 }], [...infos, infos[0]]).map(({ own }) => own), [[0]])
   assert.deepEqual(withFound([], found, []), [])
 })
 

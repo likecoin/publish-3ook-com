@@ -8,6 +8,7 @@ import { isIdmlFileName } from './idmlFile.ts'
 import { INDD_ACCEPT_ATTRIBUTE, isInddFileName } from './indd-convert.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 import type { AiFailure, HeadingCandidate, HeadingRow } from './docxToEpub.ts'
+import { lookOf, wordsOf } from './inddQuestions.ts'
 
 /** What a book is taken from: an INDD, or an IDML where that cannot be read. */
 export const BOOK_ACCEPT = `${INDD_ACCEPT_ATTRIBUTE},.idml`
@@ -119,6 +120,43 @@ export function keptEdits(edits: Map<number, Role>, settled: Set<number>, listed
 /** A row of the titles to look over; `possible` is the group of a line that may be one, which nothing sure tells. */
 export interface TitleCandidate extends HeadingCandidate<Level> {
   possible?: number
+  /** Whether it was picked from the text by hand. */
+  isAdded?: true
+  /** Whether it is a number alone, over a section of a chapter. */
+  isSection?: true
+}
+/** Whether a title is in no contents however deep that goes, as the number of a section is unless it is put at the top. */
+export const isNeverListed = ({ isSection, level }: { isSection?: true, level: Level | 0 }) => !!isSection && level > 1
+
+/** The lines picked from the text by hand as titles, with the levels they were given, less those `known`; one joined to another since is not among them. */
+export function addedRows(added: ReadonlyMap<number, Level>, paragraphs: ParaInfo[], known: { index: number }[]): TitleCandidate[] {
+  const listed = new Set(known.map(({ index }) => index))
+  return paragraphs
+    .filter(({ index }) => added.has(index) && !listed.has(index))
+    .map(({ index, text }): TitleCandidate => ({ index, text, level: added.get(index)!, source: 'number', isHeading: true, isAdded: true }))
+}
+
+/** A line of the book to search, with its words as they are compared. */
+export interface SearchLine { index: number, text: string, words: string }
+/** The lines that can be made titles, to be searched again and again. */
+export const searchLines = (paragraphs: ParaInfo[]): SearchLine[] =>
+  paragraphs.filter(({ inTable }) => !inTable).map(({ index, text }) => ({ index, text, words: wordsOf(text) }))
+
+/** The lines with some words in them, whatever their spaces and signs, those short enough for a title first. */
+export function linesWith(words: string, lines: SearchLine[], listed: { index: number }[]): SearchLine[] {
+  const looked = wordsOf(words)
+  if (!looked) { return [] }
+  const known = new Set(listed.map(({ index }) => index))
+  const found = lines.filter(line => !known.has(line.index) && line.words.includes(looked))
+  const isShort = ({ text }: SearchLine) => Array.from(text.trim()).length <= TITLE_MAX_CHARS
+  return [...found.filter(isShort), ...found.filter(one => !isShort(one))]
+}
+
+/** The level a line picked as a title starts with: that of a title set as it is, or of the title before it. */
+export function levelToStart(index: number, rows: Pick<HeadingRow<Level>, 'index' | 'level' | 'checked'>[], paragraphs: ParaInfo[]): Level {
+  const looks = new Map(paragraphs.map(one => [one.index, lookOf(one)]))
+  const ticked = rows.filter(({ checked }) => checked)
+  return (ticked.find(row => looks.get(row.index) === looks.get(index)) ?? ticked.findLast(row => row.index < index))?.level ?? 1
 }
 
 /** The lines the converter says may be titles, less those `known`, listed unticked so that whoever makes the book can tell. */

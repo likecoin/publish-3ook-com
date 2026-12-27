@@ -144,6 +144,7 @@
 <script setup lang="ts">
 import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
 import type { NavLevel } from '~/utils/inddQuestions'
+import { isNeverListed } from '~/utils/inddToEpub'
 import type { SplitLevel } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
@@ -156,8 +157,9 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure, jacketChosen, jacketTexts } = questions
-const { rows, levels, splitLevels, splitOffered } = headings
+const { named, namesAsked, versions, navLevel, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
+const { rows, main, levels, splitLevels, splitOffered } = headings
+const hasSections = computed(() => rows.value.some(row => row.checked && isNeverListed(row)))
 
 // Such a book cannot be downloaded.
 const isWrongFile = computed(() => versions.value.some(({ level }) => level === 'red'))
@@ -173,7 +175,7 @@ const differences = computed(() => versions.value.flatMap((item) => {
   ]
 }).join('\n'))
 
-const ticked = computed(() => rows.value.filter(({ checked }) => checked))
+const ticked = computed(() => main.value.filter(({ checked }) => checked))
 const describe = (level: number) => {
   const example = ticked.value.find(row => row.level === level)?.text.trim()
   return example && $t('indd_to_epub.level_example', { title: example })
@@ -188,9 +190,10 @@ const navValue = computed({
   get: () => String(navLevel.value),
   set: (value: string) => { navLevel.value = Number(value) as NavLevel },
 })
-const navHelp = computed(() => printedLevel.value
-  ? $t(printedLevel.value === printedLevelGiven.value ? 'indd_to_epub.nav_level_printed' : 'indd_to_epub.nav_level_moved', { level: printedLevel.value })
-  : $t('indd_to_epub.nav_level_untold'))
+const navHelp = computed(() => [
+  printedLevel.value ? $t('indd_to_epub.nav_level_printed', { level: printedLevel.value }) : $t('indd_to_epub.nav_level_untold'),
+  ...(hasSections.value ? [$t('indd_to_epub.nav_level_sections')] : []),
+].join('\n'))
 
 const splitItems = computed(() => splitOffered.value.map(level => ({
   value: String(level),

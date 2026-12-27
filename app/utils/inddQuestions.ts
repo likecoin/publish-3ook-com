@@ -8,7 +8,8 @@ import { lettersOf } from './inddRanges.ts'
 
 /** Letters that are written in two ways, each after the one it is taken for. */
 const VARIANTS = new Map(['貓猫', '裡裏', '台臺', '為爲', '群羣', '麵麪', '線綫', '衛衞', '啟啓', '啟啔', '教敎', '強强', '戶户戸', '黃黄', '內内', '產産', '峰峯', '床牀', '絕絶', '雞鷄', '淨净凈', '污汙', '溫温', '錄録', '綠緑', '歷歴', '真眞', '青靑', '說説', '著着', '眾衆', '鄉鄕', '查査', '麼麽', '秘祕', '痴癡', '嘆歎', '畫畵', '吃喫'].flatMap(([one, ...others]) => others.map(other => [other, one!] as const)))
-const wordsOf = (text: string) => lettersOf(text).toLowerCase().replace(/\p{Script=Han}/gu, letter => VARIANTS.get(letter) ?? letter)
+/** The words of a text without its spaces and signs, each letter in one of its ways to be written. */
+export const wordsOf = (text: string) => lettersOf(text).toLowerCase().replace(/\p{Script=Han}/gu, letter => VARIANTS.get(letter) ?? letter)
 
 const SUBTITLE_MARK = /[\s：:｜|—–―\-（(《〈]/gu
 /** A title, and what it is without its subtitle, wherever that may begin. */
@@ -24,6 +25,22 @@ export function isSameTitle(one: string, other: string): boolean {
 
 /** Whether what was typed is the title in print, with its subtitle or without, and not the subtitle alone or with another. */
 export const isTitleOf = (typed: string, title: string, full: string): boolean => wordsOf(typed) === wordsOf(title) || isSameTitle(typed, full)
+
+/** So many Chinese letters that begin the name of a publisher are its name in short, as fewer may begin that of another. */
+const PUBLISHER_SHORT = 4
+/** What the name in short may lack: the kind of company, and where that is. */
+const COMPANY_REST = /^社?(?:香港|台灣|國際|文化|傳播|傳媒|媒體|出版社?|事業|企業|集團|股份|有限|責任|公司)*$/u
+/** Another body, whose press has a name that begins with its own. */
+const INSTITUTION = /(?:大學|中心|[院所局會館])$/u
+/** Whether what was typed is a name of the publisher in print, or that without the kind of company at its end. */
+export function isPublisherOf(typed: string, name: string): boolean {
+  const [own, whole] = [wordsOf(typed), wordsOf(name)]
+  if (isSameTitle(typed, name)) { return true }
+  if ((own.match(/\p{Script=Han}/gu)?.length ?? 0) < PUBLISHER_SHORT || !whole.startsWith(own)) { return false }
+  const rest = whole.slice(own.length)
+  if (rest.startsWith('社') && !own.endsWith('出版')) { return false }
+  return COMPANY_REST.test(rest) && !(rest.startsWith('出版') && INSTITUTION.test(own))
+}
 
 /** What parts a subtitle for certain, as a space or a hyphen may be within a title. */
 const SUBTITLE_SURE = /[：:｜|—–―（(《〈》〉]/u
@@ -130,11 +147,13 @@ export function titlesToMove<T extends Pick<TitleRow, 'index' | 'checked' | 'isH
 }
 
 type Look = Pick<ParaInfo, 'styleName' | 'fontSizePt' | 'bold' | 'centered'>
-const lookOf = ({ styleName, fontSizePt, bold, centered }: Look) => JSON.stringify([styleName, fontSizePt, bold, centered])
+/** How a line is set. */
+export const lookOf = ({ styleName, fontSizePt, bold, centered }: Look) => JSON.stringify([styleName, fontSizePt, bold, centered])
 /** The groups with the titles that were found later, each in one that has a title set as it is, of its own level if there is any; one like none is left out. */
-export function withFound<G extends { level: Level, own: number[] }>(groups: G[], found: { index: number, level: Level }[], infos: Look[]): G[] {
+export function withFound<G extends { level: Level, own: number[], isSection?: true }>(groups: G[], found: { index: number, level: Level }[], infos: Look[]): G[] {
   const looks = new Map<string, G[]>()
-  for (const group of groups) {
+  // A line set as the numbers of sections are is no such number.
+  for (const group of groups.filter(({ isSection }) => !isSection)) {
     for (const look of new Set(group.own.map(at => lookOf(infos[at]!)))) { looks.set(look, [...(looks.get(look) ?? []), group]) }
   }
   const grouped = new Set(groups.flatMap(({ own }) => own))
@@ -145,16 +164,8 @@ export function withFound<G extends { level: Level, own: number[] }>(groups: G[]
   return groups.map(group => ({ ...group, own: [...group.own, ...others.filter(one => one.group === group).map(({ index }) => index)].sort((a, b) => a - b) }))
 }
 
-/** A group of titles with the level the file gives it, the one it has now, and how many of its titles the printed contents lists. */
-interface LevelledGroup { given: Level, level: Level | 0, titles: { text: string }[], listed: number }
-
-/** How deep the printed contents goes once groups of titles have other levels: to the deepest of those it lists. */
-export function printedLevelNow(printed: NavLevel | null, groups: LevelledGroup[]): NavLevel | null {
-  if (!printed || groups.every(({ given, level }) => given === level)) { return printed }
-  // One that has its level still speaks for it, however few of its titles were found in the contents.
-  const told = groups.filter(({ given, level, titles, listed }) => given <= printed && (given === level || listed * 2 >= titles.length)).map(({ level }) => level)
-  return (Math.max(0, ...told) || printed) as NavLevel
-}
+/** A group of titles with the level the file gives it and the one it has now. */
+interface LevelledGroup { given: Level, level: Level | 0, titles: { text: string }[] }
 
 const missingIn = (levels: (Level | 0)[], top: number): Level[] =>
   LEVELS.filter(level => !levels.includes(level) && level >= top && level < Math.max(...levels))
