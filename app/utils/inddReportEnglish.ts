@@ -63,7 +63,14 @@ const MESSAGES: Record<string, string> = {
   'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole, with its text as the image description',
   'advert-title-pieced': 'The letters of book titles are set apart on $1 advertisement pages, and were joined into one in the image description. Please check their order',
   'pictures-described': 'The descriptions of $1 pictures were written by AI from what they show. Please check them',
-  'publisher-marks': '$1 small pictures on a title page or in the imprint were taken for the mark of the publisher, and are described so. Please change this if they are not',
+  'publisher-marks': '$1 small pictures on a title page or in the imprint were taken for the logo of the publisher or of a series, and are described so. Please change this if they are not',
+  'contents-wording': '$1 entries of the printed table of contents are worded differently from their titles in the text. The contents of the EPUB go by the text. Please check',
+  'contents-untitled': '$1 entries of the printed table of contents have no title in the book, so the contents of the EPUB do not have them. Please check',
+  'title-aligns': '$1 titles are aligned differently from others of their kind, and each is set as in print. Please check',
+  'address-broken': 'Some web addresses are on two lines in print and may not be whole, so they are not links. Please check',
+  'colour-voices': '$1 paragraphs are told apart by another colour and may be someone else speaking. The EPUB sets them in another typeface or in bold. Please check',
+  'colour-stress': '$1 paragraphs have words that stand out by their colour, which are bold in the EPUB',
+  'title-page-unfound': 'No title page was found: the book does not have the title and author you typed in. Please check what you typed',
   'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
@@ -177,6 +184,8 @@ const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.repla
 const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
 // Each keeps the words of the book between its brackets.
 const DETAILS: Record<string, [RegExp, string][]> = {
+  'contents-wording': [[/」，正文是「/, '」, in the text「']],
+  'title-aligns': [[/」靠右$/, '」 to the right'], [/」靠左$/, '」 to the left'], [/」置中$/, '」 in the middle']],
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
   'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
   'signs-unsure': [
