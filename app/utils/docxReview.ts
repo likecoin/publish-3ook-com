@@ -119,7 +119,7 @@ export async function completeReview(complete: () => Promise<unknown>, wait: (ms
   }
 }
 
-export type ReviewFailure = 'quota' | 'permission' | 'wallet' | 'off' | 'sending' | 'failed'
+export type ReviewFailure = 'quota' | 'permission' | 'wallet' | 'off' | 'sending' | 'unsure' | 'failed'
 
 export function reviewFailureOf(error: unknown): ReviewFailure {
   if (isSignInNeeded(error)) { return 'permission' }

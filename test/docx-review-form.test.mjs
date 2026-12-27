@@ -13,9 +13,9 @@ setUpNuxt({
     useI18n: () => ({ t: key => key }),
     useUserStore: () => ({ lazyFetchBookUserProfile: async () => ({ notificationEmail: 'writer@example.com' }) }),
     useAuth: () => ({ isAuthenticating: ref(false), upgradeSessionPermissions: () => signIn.promise }),
-    useLikeCoApiFetch: () => async (url) => {
+    useLikeCoApiFetch: () => async (url, options) => {
       asked.push(url)
-      return reply()
+      return reply(options)
     },
     useDocxReview: () => useDocxReview(),
     getApiErrorCode,
@@ -108,23 +108,22 @@ test('signing in leaves what a send made meanwhile came to', async () => {
   stop()
 })
 
-test('the form can be closed while the request is handed in, and shows how that ended when opened again', async () => {
+test('cancelling while the request is handed in says that it may be sent, and sending again asks after the same one', async () => {
   const { state, stop } = await refusedForm()
-  const handedIn = Promise.withResolvers()
-  // With no address to upload to, the files count as sent.
-  reply = () => (asked.at(-1).endsWith('/complete') ? handedIn.promise : { id: 'A1', uploadUrls: [] })
-  Object.assign(state, { files: [] })
+  reply = ({ signal }) => (asked.at(-1).endsWith('/complete')
+    ? new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason)) })
+    : { id: 'A1', uploadUrls: [] })
+  // With no file there is nothing to upload first.
+  state.files = []
   const sending = state.send()
   await new Promise(resolve => setTimeout(resolve, 5))
   assert.equal(state.isFinishing, true)
-  state.leave()
-  assert.deepEqual([state.isOpen, state.isSending], [false, true])
-  handedIn.resolve()
+  state.cancel()
   await sending
-  await state.open()
-  assert.deepEqual([state.isOpen, state.sentId], [true, 'A1'])
-  state.leave()
-  await state.open()
-  assert.equal(state.sentId, '')
+  assert.deepEqual([state.isOpen, state.isSending, state.failure], [true, false, 'unsure'])
+  asked = []
+  reply = () => ({})
+  await state.send()
+  assert.deepEqual([asked, state.sentId], [['/likernft/book/docx/review/A1/complete'], 'A1'])
   stop()
 })

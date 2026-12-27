@@ -90,6 +90,8 @@ export function useDocxReview() {
     catch (error) {
       current.abort()
       if (signal.reason !== CANCELLED) { failure.value = reviewFailureOf(error) }
+      // Too late to call it back: the team may have it already. Sending again asks after the same request.
+      else if (isFinishing.value) { failure.value = 'unsure' }
       // These uploads cannot be gone on with, so the next try starts anew.
       const isLost = error instanceof UploadRefusedError || LOST_CODES.includes(getApiErrorCode(error) ?? '')
       if (isLost) { pending = null }
