@@ -1,3 +1,7 @@
+import { getApiErrorCode } from './apiError.ts'
+import { isTransientError } from './docxToEpub.ts'
+import { isRateLimitError } from './genreSuggestQueue.ts'
+
 // What an author hands over when asking the team to look at a conversion.
 export interface ReviewFile {
   kind: 'docx' | 'cover' | 'pdf' | 'epub' | 'details'
@@ -95,7 +99,27 @@ export const sendByXhr: SendUpload = (url, { headers, body, signal, onProgress }
   xhr.send(body)
 })
 
-export type ReviewFailure = 'quota' | 'permission' | 'wallet' | 'off' | 'failed'
+const SENDING_CODE = 'DOCX_REVIEW_SENDING'
+// The API lets another request take over after five minutes, and takes ten of these a minute.
+const SENDING_WAIT_MS = 10 * 1000
+const SENDING_WAITS_MAX = 33
+const EMAIL_FAILED_CODE = 'DOCX_REVIEW_EMAIL_FAILED'
+
+/** Hands the request in. Where an earlier try is still being sent, waits to hear how it ends. */
+export async function completeReview(complete: () => Promise<unknown>, wait: (ms: number) => Promise<void>) {
+  for (let waits = 0; ; waits += 1) {
+    try { return await complete() }
+    catch (error) {
+      const code = getApiErrorCode(error)
+      // Once it is known to be under way, a break of the network says nothing of how it ends.
+      const isPassing = waits > 0 && code !== EMAIL_FAILED_CODE && (isTransientError(error) || isRateLimitError(error))
+      if (waits >= SENDING_WAITS_MAX || (code !== SENDING_CODE && !isPassing)) { throw error }
+      await wait(SENDING_WAIT_MS)
+    }
+  }
+}
+
+export type ReviewFailure = 'quota' | 'permission' | 'wallet' | 'off' | 'sending' | 'failed'
 
 export function reviewFailureOf(code: string | undefined): ReviewFailure {
   switch (code) {
@@ -104,6 +128,7 @@ export function reviewFailureOf(code: string | undefined): ReviewFailure {
     case 'WALLET_NOT_SET':
     case 'LIKE_WALLET_NOT_SUPPORTED': return 'wallet'
     case 'DOCX_REVIEW_NOT_CONFIGURED': return 'off'
+    case SENDING_CODE: return 'sending'
     default: return 'failed'
   }
 }

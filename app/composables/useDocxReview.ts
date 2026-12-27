@@ -1,5 +1,5 @@
 import type { ReviewFailure, ReviewFile } from '~/utils/docxReview'
-import { reviewFailureOf, reviewFileName, sendByXhr, UploadRefusedError, uploadResumable } from '~/utils/docxReview'
+import { completeReview, reviewFailureOf, reviewFileName, sendByXhr, UploadRefusedError, uploadResumable } from '~/utils/docxReview'
 import { sleep } from '~/utils/docxToEpub'
 
 const UPLOAD_CONCURRENCY = 3
@@ -24,6 +24,8 @@ export function useDocxReview() {
   const apiFetch = useLikeCoApiFetch()
 
   const isSending = ref(false)
+  /** Every file has arrived, and the request is being handed in. */
+  const isFinishing = ref(false)
   const percent = ref(0)
   const failure = ref<ReviewFailure | null>(null)
   const sentId = ref('')
@@ -77,7 +79,11 @@ export function useDocxReview() {
       }
       const { id } = pending!
       await upload(pending!, isResuming, signal)
-      await apiFetch(`/likernft/book/docx/review/${id}/complete`, { method: 'POST', signal, retry: 0 })
+      isFinishing.value = true
+      await completeReview(
+        () => apiFetch(`/likernft/book/docx/review/${id}/complete`, { method: 'POST', signal, retry: 0 }),
+        ms => sleep(ms, signal),
+      )
       pending = null
       sentId.value = id
     }
@@ -89,6 +95,7 @@ export function useDocxReview() {
       if (isLost) { pending = null }
     }
     finally {
+      isFinishing.value = false
       isSending.value = false
     }
   }
@@ -101,7 +108,7 @@ export function useDocxReview() {
     sentId.value = ''
   }
 
-  return { isSending, percent, failure, sentId, submit, cancel, reset }
+  return { isSending, isFinishing, percent, failure, sentId, submit, cancel, reset }
 }
 
 const CANCELLED = 'cancelled'
