@@ -105,7 +105,7 @@ const detailOf = ({ titles, isSection, level }: Group) => [
 
 function warningsOf(group: Group): string[] {
   const { missing, same } = notesOf(group)
-  const unlisted = group.isSection ? 0 : group.titles.filter(({ level }) => level > navLevel.value).length
+  const unlisted = group.isSection ? 0 : group.titles.filter(({ checked, level }) => checked && level > navLevel.value).length
   return [
     ...(group.listed && unlisted ? [$t('indd_to_epub.group_unlisted', { level: navLevel.value, n: unlisted })] : []),
     ...(group.listed && group.level !== group.given ? [$t('indd_to_epub.group_changed', { n: group.listed })] : []),
