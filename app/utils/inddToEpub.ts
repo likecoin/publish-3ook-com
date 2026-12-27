@@ -122,7 +122,7 @@ export interface TitleCandidate extends HeadingCandidate<Level> {
   possible?: number
   /** Whether it was picked from the text by hand. */
   isAdded?: true
-  /** Whether it is a number alone, over a section of a chapter. */
+  /** Whether it is a number alone, over a section of a chapter, or the title of a signed piece in one. */
   isSection?: true
 }
 /** Whether a title is in no contents however deep that goes, as the number of a section is unless it is put at the top. */

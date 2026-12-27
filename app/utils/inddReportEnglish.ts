@@ -79,6 +79,7 @@ const MESSAGES: Record<string, string> = {
   'letters-missing': '$1 letters are printed as empty boxes in the PDF, as the font does not have them, and are left out of the EPUB. Please check what they should be',
   'heads-kept': '$1 pieces of text are in the same place on several pages in a row. They may be running heads or the names of columns, and are kept in the text. Please check',
   'titles-joined': '$1 titles are printed on two lines set alike, and were joined into one each. If they are two titles, go back to the step of the titles to part them',
+  'titles-signed': '$1 lines at the top of a page have the name of a writer under them, and were taken as titles within their chapter that are not in the contents. Please check',
   'sections-unsure': '$1 lines are only a number, like the number of a section, but one is missing or it is alone. Please check. Those in a heading style stay headings, and the others stay as text',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
   'notes-counted': 'The notes are numbered through the whole book, which may not be as in print. Please check',
