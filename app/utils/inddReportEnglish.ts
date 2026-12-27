@@ -77,7 +77,7 @@ const MESSAGES: Record<string, string> = {
   'labels-pictured': '$1 pictures have labels on them that are text of their own, and were taken from the PDF as one picture with these labels',
   'note-marks-unlinked': '$1 small numbers in the text look like the marks of notes, but which notes they belong to could not be told. They are set small, without links. Please check',
   'titles-joined': '$1 titles are printed on two lines set alike, and were joined into one each. If they are two titles, go back to the step of the titles to part them',
-  'sections-unsure': '$1 lines are only a number, like the number of a section, but one is missing or it is alone. They stay as text, as in the file. Please check',
+  'sections-unsure': '$1 lines are only a number, like the number of a section, but one is missing or it is alone. Please check. Those in a heading style stay headings, and the others stay as text',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
   'notes-counted': 'The notes are numbered through the whole book, which may not be as in print. Please check',
   'note-picture-unsure': '$1 pictures stand beside the notes, and which note they belong to is not certain. They follow the last note of that page. Please check',
