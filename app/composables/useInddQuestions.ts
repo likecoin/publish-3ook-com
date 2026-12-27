@@ -13,26 +13,25 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
 
   /** How deep the printed list of contents goes, null where there is none to go by. */
   const printedLevel = computed(() => book.value?.contentsLevel ?? null)
+  // No deeper than the titles there are.
   const navLevel = computed({
-    get: () => navChoice.value ?? suggestNavLevel(printedLevel.value),
+    get: () => Math.min(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value.at(-1) ?? 1) as NavLevel,
     set: (level: NavLevel) => { navChoice.value = level },
   })
-  const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.rows.value))
+  const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))
 
   /** What the imprint has, and whether what was typed goes by it. */
   const named = computed(() => {
     const { title, author } = book.value?.named ?? {}
-    return {
-      title: title ? { printed: title, isSame: isSameTitle(meta.value.title, title) } : null,
-      author: author ? { printed: author, isSame: hasAuthors(meta.value.author, author) } : null,
-    }
+    return [
+      ...(title ? [{ key: 'title' as const, printed: title, isSame: isSameTitle(meta.value.title, title) }] : []),
+      ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
+    ]
   })
   const versions = computed(() => book.value?.report.filter(isOfVersions) ?? [])
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => (
-    named.value.title?.isSame === false || named.value.author?.isSame === false || !!versions.value.length || isNavUnsure.value
-  ))
+  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => !isSame) || !!versions.value.length || isNavUnsure.value)
 
   return { printedLevel, navLevel, isNavUnsure, named, versions, isAnyUnsure }
 }

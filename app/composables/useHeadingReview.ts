@@ -117,9 +117,11 @@ export function useHeadingReview(progress: Ref<string>) {
   const rows = computed(() => applyEditsToRows(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
-  // Follows the ticked titles until the author picks the levels.
+  /** The levels that ticked titles have, from the highest. */
+  const levels = computed(() => [...new Set(rows.value.filter(({ checked }) => checked).map(({ level }) => level))].sort())
+  // Follows the ticked titles until the author picks the levels. The highest of them always starts a page.
   const splitLevels = computed({
-    get: () => splitChoice.value ?? suggestSplitLevels(rows.value, paragraphs.value),
+    get: () => [...new Set([levels.value[0] ?? 1, ...(splitChoice.value ?? suggestSplitLevels(rows.value, paragraphs.value))])].sort(),
     set: (levels: SplitLevel[]) => { splitChoice.value = levels },
   })
   // Suggestions reach the book only through the author's own ticks.
@@ -145,6 +147,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setAll,
-    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, splitLevels, structure,
+    isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, structure,
   }
 }

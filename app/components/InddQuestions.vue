@@ -6,7 +6,7 @@
     />
 
     <section
-      v-if="names.length"
+      v-if="named.length"
       class="flex flex-col gap-3"
     >
       <h4
@@ -14,9 +14,9 @@
         v-text="$t('indd_to_epub.question_names')"
       />
       <UFormField
-        v-for="{ key, printed, isSame, label } in names"
+        v-for="{ key, printed, isSame } in named"
         :key="key"
-        :label="label"
+        :label="$t(`docx_to_epub.${key}_label`)"
       >
         <UInput
           v-model="meta[key]"
@@ -85,6 +85,7 @@
         v-text="$t('indd_to_epub.question_levels')"
       />
       <URadioGroup
+        v-if="levels.length"
         v-model="navValue"
         :legend="$t('indd_to_epub.nav_level')"
         :items="navItems"
@@ -117,7 +118,7 @@
 <script setup lang="ts">
 import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { NAV_LEVELS } from '~/utils/inddQuestions'
+import type { SplitLevel } from '~/utils/inddToEpub'
 import { SPLIT_LEVELS_OFFERED } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
@@ -131,43 +132,47 @@ const { questions, headings, wording, disabled } = defineProps<{
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
 const { named, versions, navLevel, printedLevel, isNavUnsure } = questions
-const { rows, splitLevels } = headings
-
-const names = computed(() => (['title', 'author'] as const).flatMap((key) => {
-  const one = named.value[key]
-  return one ? [{ key, ...one, label: $t(`docx_to_epub.${key}_label`) }] : []
-}))
+const { rows, levels, splitLevels } = headings
 
 const DIFFERENCES_SHOWN = 3
-const differences = computed(() => versions.value.map(item => wording?.(item) ?? item).flatMap(({ message, detail }) => [
-  message, ...(detail?.split('\n').slice(0, DIFFERENCES_SHOWN) ?? []),
-]).join('\n'))
+/** What differs and where; the report has what to do about it. */
+const differences = computed(() => versions.value.flatMap((item) => {
+  const [indd, pdf] = item.message.match(/\d+/g) ?? []
+  const places = (wording?.(item) ?? item).detail?.split('\n') ?? []
+  return [
+    $t(`indd_to_epub.question_version_${item.code.replaceAll('-', '_')}`, { indd, pdf }),
+    ...places.slice(0, DIFFERENCES_SHOWN),
+    ...(places.length > DIFFERENCES_SHOWN ? [$t('indd_to_epub.question_version_more', { n: places.length - DIFFERENCES_SHOWN })] : []),
+  ]
+}).join('\n'))
 
-const countOf = (isCounted: (level: number) => boolean) => rows.value.filter(({ level, checked }) => checked && isCounted(level)).length
-const navItems = computed(() => {
-  const deepest = Math.max(navLevel.value, ...rows.value.filter(({ checked }) => checked).map(({ level }) => level))
-  return NAV_LEVELS.filter(level => level <= deepest).map(value => ({
-    value: String(value),
-    label: $t('indd_to_epub.nav_level_item', { level: value, n: countOf(level => level <= value) }),
-  }))
-})
+const ticked = computed(() => rows.value.filter(({ checked }) => checked))
+const describe = (level: number) => {
+  const example = ticked.value.find(row => row.level === level)?.text.trim()
+  return example && $t('indd_to_epub.level_example', { title: example })
+}
 // Radio and checkbox groups take their values as text.
+const navItems = computed(() => levels.value.map(level => ({
+  value: String(level),
+  label: $t('indd_to_epub.nav_level_item', { level, n: ticked.value.filter(row => row.level <= level).length }),
+  description: describe(level),
+})))
 const navValue = computed({
   get: () => String(navLevel.value),
   set: (value: string) => { navLevel.value = Number(value) as NavLevel },
 })
-const navHelp = computed(() => $t(`indd_to_epub.nav_level_${printedLevel.value ? 'printed' : 'untold'}`, { level: printedLevel.value ?? navLevel.value }))
+const navHelp = computed(() => printedLevel.value
+  ? $t('indd_to_epub.nav_level_printed', { level: printedLevel.value })
+  : $t('indd_to_epub.nav_level_untold'))
 
-// A level that is not offered stays only where it is the one the book has.
-const splitChoices = computed(() => [...new Set([...SPLIT_LEVELS_OFFERED, ...splitLevels.value])])
-const splitItems = computed(() => splitChoices.value.map(value => ({
-  value: String(value),
-  label: $t('indd_to_epub.split_levels_item', { level: value, n: countOf(level => level === value) }),
-  // The book is split at one level at least.
-  disabled: disabled || (splitLevels.value.length === 1 && splitLevels.value[0] === value),
+const splitItems = computed(() => levels.value.filter(level => SPLIT_LEVELS_OFFERED.includes(level) || splitLevels.value.includes(level)).map(level => ({
+  value: String(level),
+  label: $t('indd_to_epub.split_levels_item', { level, n: ticked.value.filter(row => row.level === level).length }),
+  description: describe(level),
+  disabled: disabled || level === levels.value[0],
 })))
 const splitValues = computed({
   get: () => splitLevels.value.map(String),
-  set: (values: string[]) => { splitLevels.value = splitChoices.value.filter(level => values.includes(String(level))) },
+  set: (values: string[]) => { splitLevels.value = values.map(value => Number(value) as SplitLevel) },
 })
 </script>

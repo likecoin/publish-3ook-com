@@ -28,11 +28,9 @@ test('hasAuthors asks for every author in print, in any order', () => {
 
 test('the contents go as deep as in print, or two levels, which is unsure only where it leaves titles out', () => {
   assert.deepEqual([3, null, undefined].map(suggestNavLevel), [3, 2, 2])
-  const rows = (...levels) => levels.map(level => ({ level, checked: true }))
-  assert.equal(isNavLevelUnsure(null, rows(1, 2, 3)), true)
-  assert.equal(isNavLevelUnsure(null, rows(1, 2)), false)
-  assert.equal(isNavLevelUnsure(1, rows(1, 2, 3)), false)
-  assert.equal(isNavLevelUnsure(null, [{ level: 3, checked: false }]), false)
+  assert.equal(isNavLevelUnsure(null, [1, 2, 3]), true)
+  assert.equal(isNavLevelUnsure(null, [1, 2]), false)
+  assert.equal(isNavLevelUnsure(1, [1, 2, 3]), false)
 })
 
 test('isOfVersions knows the reports of files that differ', () => {

@@ -23,13 +23,6 @@
     </div>
 
     <UAlert
-      v-if="isUnsplit"
-      color="warning"
-      variant="subtle"
-      icon="i-heroicons-information-circle"
-      :title="$t('indd_to_epub.split_levels_unused')"
-    />
-    <UAlert
       v-if="gaps.length"
       color="warning"
       variant="subtle"
@@ -186,10 +179,6 @@ const LEVEL_ITEMS = [
   { label: 'H3', value: 3 },
 ]
 const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
-
-const ticked = computed(() => rows.value.filter(row => row.checked))
-// Titles may be unticked or moved to other levels after the choice.
-const isUnsplit = computed(() => ticked.value.length > 1 && !ticked.value.some(row => splitLevels.value.includes(row.level)))
 
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.
