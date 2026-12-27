@@ -96,15 +96,17 @@ const LEVEL_ITEMS = computed(() => [
 ])
 const INDENTS: Record<number, string> = { 0: '', 1: '', 2: 'pl-2 sm:pl-4', 3: 'pl-4 sm:pl-8', 4: 'pl-6 sm:pl-12' }
 
-const detailOf = ({ titles }: Group) => [
+const detailOf = ({ titles, isSection, level }: Group) => [
+  isSection && level > 1 && $t('indd_to_epub.group_sections'),
   $t('indd_to_epub.group_count', { n: titles.length }),
   pageNameOf(titles[0]!.index),
 ].filter(Boolean).join(' · ')
 
 function warningsOf(group: Group): string[] {
   const { missing, same } = notesOf(group)
+  const unlisted = group.isSection ? 0 : group.titles.filter(({ level }) => level > navLevel.value).length
   return [
-    ...(group.listed && group.level > navLevel.value ? [$t('indd_to_epub.group_unlisted', { level: navLevel.value, n: group.titles.length })] : []),
+    ...(group.listed && unlisted ? [$t('indd_to_epub.group_unlisted', { level: navLevel.value, n: unlisted })] : []),
     ...(group.listed && group.level !== group.given ? [$t('indd_to_epub.group_changed', { n: group.listed })] : []),
     ...missing.map(level => $t('indd_to_epub.group_missing', { level })),
     ...(same ? [$t('indd_to_epub.group_same', { title: same })] : []),

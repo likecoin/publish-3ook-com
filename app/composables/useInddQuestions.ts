@@ -5,6 +5,7 @@ import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
 import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { isNeverListed } from '~/utils/inddToEpub'
 
 /** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
 const FULL_DATE = '2026-12-31'.length
@@ -36,11 +37,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     return withFound(titleGroups, headings.listed.value.filter(({ index }) => isTitle(index)), infos)
   })
   /** Each group with the level it has now and how many of its titles the printed contents has. */
-  const groups = computed(() => alike.value.flatMap(({ id, level: given, own }) => {
+  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection }) => {
     const rows = own.flatMap(at => rowOf.value.get(at) ?? [])
     const titles = titlesToMove(rows, dropped.value.get(id))
     if (!titles.length) { return [] }
-    return [{ id, given, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
+    return [{ id, given, isSection, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
   }))
   function setGroupLevel(id: number, level: Level | 0) {
     const own = groups.value.find(group => group.id === id)?.titles.map(({ index }) => index) ?? []
@@ -61,7 +62,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** The parts of the book with their chapters, none for one that has only chapters. */
   const parts = computed(() => {
     const given = book.value?.parts ?? []
-    return given.length ? partLines(outlineOfParts(headings.rows.value), new Set(given.map(({ own }) => own))) : []
+    return given.length ? partLines(outlineOfParts(headings.rows.value.filter(row => !isNeverListed(row))), new Set(given.map(({ own }) => own))) : []
   })
   /** The page of the PDF a title is on, null where it was not found. */
   const pageNameOf = (index: number) => {

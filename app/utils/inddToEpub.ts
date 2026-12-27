@@ -122,7 +122,11 @@ export interface TitleCandidate extends HeadingCandidate<Level> {
   possible?: number
   /** Whether it was picked from the text by hand. */
   isAdded?: true
+  /** Whether it is a number alone, over a section of a chapter. */
+  isSection?: true
 }
+/** Whether a title is in no contents however deep that goes, as the number of a section is unless it is put at the top. */
+export const isNeverListed = ({ isSection, level }: { isSection?: true, level: Level }) => !!isSection && level > 1
 
 /** The lines picked from the text by hand as titles, with the levels they were given, less those `known`; one joined to another since is not among them. */
 export function addedRows(added: ReadonlyMap<number, Level>, paragraphs: ParaInfo[], known: { index: number }[]): TitleCandidate[] {

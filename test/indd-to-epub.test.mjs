@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -368,4 +368,8 @@ test('suggestSplitLevels takes the level of the chapters, and what stands over t
 test('suggestSplitLevels leaves out what is not ticked', () => {
   const paragraphs = [0, 1, 2, 3].map(index => ({ index, text: index % 2 ? TEXT : '木橋', pageBreakBefore: true }))
   assert.deepEqual(suggestSplitLevels([{ index: 0, level: 1, checked: false }, { index: 2, level: 2, checked: true }], paragraphs), [2])
+})
+
+test('isNeverListed keeps the numbers of sections out of the contents unless they are put at the top', () => {
+  assert.deepEqual([{ isSection: true, level: 2 }, { isSection: true, level: 1 }, { level: 2 }].map(isNeverListed), [true, false, false])
 })

@@ -70,6 +70,7 @@
 import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { LEVELS, roleOfLevel } from '~/utils/docxToEpub'
 import type { HeadingRow } from '~/utils/docxToEpub'
+import { isNeverListed } from '~/utils/inddToEpub'
 import type { TitleCandidate } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
@@ -88,6 +89,7 @@ const LEVEL_ITEMS = computed(() => LEVELS.map(level => ({ label: $t('indd_to_epu
 const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8', 4: 'pl-12' }
 
 const source = computed(() => {
+  if (isNeverListed(row)) { return $t('indd_to_epub.source_section') }
   if (row.isAdded) { return $t('indd_to_epub.source_added') }
   if (row.possible !== undefined) { return $t('indd_to_epub.source_possible') }
   return row.source === 'word' ? $t('indd_to_epub.source_file') : $t(`docx_to_epub.source_${row.source}`)

@@ -150,9 +150,10 @@ type Look = Pick<ParaInfo, 'styleName' | 'fontSizePt' | 'bold' | 'centered'>
 /** How a line is set. */
 export const lookOf = ({ styleName, fontSizePt, bold, centered }: Look) => JSON.stringify([styleName, fontSizePt, bold, centered])
 /** The groups with the titles that were found later, each in one that has a title set as it is, of its own level if there is any; one like none is left out. */
-export function withFound<G extends { level: Level, own: number[] }>(groups: G[], found: { index: number, level: Level }[], infos: Look[]): G[] {
+export function withFound<G extends { level: Level, own: number[], isSection?: true }>(groups: G[], found: { index: number, level: Level }[], infos: Look[]): G[] {
   const looks = new Map<string, G[]>()
-  for (const group of groups) {
+  // A line set as the numbers of sections are is no such number.
+  for (const group of groups.filter(({ isSection }) => !isSection)) {
     for (const look of new Set(group.own.map(at => lookOf(infos[at]!)))) { looks.set(look, [...(looks.get(look) ?? []), group]) }
   }
   const grouped = new Set(groups.flatMap(({ own }) => own))

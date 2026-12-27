@@ -15,7 +15,7 @@ import {
   withFourthLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel, TitleCandidate } from '~/utils/inddToEpub'
-import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, isNeverListed, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = IdmlLabel['role']
 
@@ -78,6 +78,8 @@ export function useHeadingReview(progress: Ref<string>) {
   // The lines picked from the text by hand, with the levels they started with.
   const added = shallowRef(new Map<number, Level>())
   const lines = shallowRef<TitleLines | null>(null)
+  // The numbers alone over the sections of chapters.
+  const sections = shallowRef<ReadonlySet<number>>(new Set())
   const splitChoice = ref<SplitLevel[] | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -88,7 +90,7 @@ export function useHeadingReview(progress: Ref<string>) {
   // Another book or a hand edit outdates a running AI call.
   const generation = createGeneration()
 
-  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set(), nextPossible: PossibleTitles[] = [], nextLines: TitleLines | null = null) {
+  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set(), nextPossible: PossibleTitles[] = [], nextLines: TitleLines | null = null, nextSections: ReadonlySet<number> = new Set()) {
     generation.bump()
     controller?.abort()
     paragraphs.value = next
@@ -101,6 +103,7 @@ export function useHeadingReview(progress: Ref<string>) {
     confirmed.value = []
     added.value = new Map()
     lines.value = nextLines
+    sections.value = nextSections
     splitChoice.value = null
     aiFailure.value = null
     aiResume.value = null
@@ -165,12 +168,14 @@ export function useHeadingReview(progress: Ref<string>) {
     return [...known.value, ...confirmed.value.flatMap(row => (texts.has(row.index) ? [{ ...row, text: texts.get(row.index)! }] : []))].sort((a, b) => a.index - b.index)
   })
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
-  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value, edits.value))
-  const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
+  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value.map(row => (sections.value.has(row.index) ? { ...row, isSection: true as const } : row)), edits.value))
+  /** Those that may be in the contents and start a page. */
+  const main = computed(() => rows.value.filter(row => !isNeverListed(row)))
+  const gaps = computed(() => chapterGaps(paragraphs.value, main.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
   /** The levels that ticked titles have, from the highest. */
-  const levels = computed(() => [...new Set(rows.value.filter(({ checked }) => checked).map(({ level }) => level))].sort())
-  const suggestedSplit = computed(() => suggestSplitLevels(rows.value, paragraphs.value))
+  const levels = computed(() => [...new Set(main.value.filter(({ checked }) => checked).map(({ level }) => level))].sort())
+  const suggestedSplit = computed(() => suggestSplitLevels(main.value, paragraphs.value))
   /** What there is to choose from, which a level unticked does not leave. */
   const splitOffered = computed(() => levels.value.filter((level, i) => !i || SPLIT_LEVELS_OFFERED.includes(level) || suggestedSplit.value.includes(level)))
   // Follows the ticked titles until the author picks the levels. The highest of them always starts a page.
@@ -216,7 +221,12 @@ export function useHeadingReview(progress: Ref<string>) {
     generation.bump()
     const row = rows.value.find(({ index }) => index === first)
     // Those that were never on their own are what the whole was made.
-    if (row) { setRoles(lines.value.others(first), row.checked ? roleOfLevel(row.level) : 'body') }
+    if (row) {
+      const others = lines.value.others(first)
+      // Each has to be in the list for it to be unticked.
+      if (row.checked) { added.value = new Map([...added.value, ...others.map(index => [index, row.level] as const)]) }
+      setRoles(others, row.checked ? roleOfLevel(row.level) : 'body')
+    }
     paragraphs.value = lines.value.part(first)
   }
 

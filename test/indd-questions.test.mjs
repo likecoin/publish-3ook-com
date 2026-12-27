@@ -118,6 +118,7 @@ test('withFound puts a title found later with those set alike, and leaves out on
   assert.deepEqual(withFound(groups, found, infos).map(({ own }) => own), [[0, 4], [1, 3]])
   // Of two set alike, the one of its level.
   assert.deepEqual(withFound([{ level: 1, own: [0] }, { level: 2, own: [4] }], [{ index: 6, level: 2 }], [...infos, infos[0]]).map(({ own }) => own), [[0], [4, 6]])
+  assert.deepEqual(withFound([{ level: 1, own: [0], isSection: true }], [{ index: 6, level: 1 }], [...infos, infos[0]]).map(({ own }) => own), [[0]])
   assert.deepEqual(withFound([], found, []), [])
 })
 
