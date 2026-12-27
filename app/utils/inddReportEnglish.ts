@@ -70,7 +70,7 @@ const MESSAGES: Record<string, string> = {
   'address-broken': 'Some web addresses are on two lines in print and may not be whole, so they are not links. Please check',
   'colour-voices': '$1 paragraphs are told apart by another colour and may be someone else speaking. The EPUB sets them in another typeface or in bold. Please check',
   'colour-stress': '$1 paragraphs have words that stand out by their colour, which are bold in the EPUB',
-  'title-page-unfound': 'No title page was found: the book does not have the title and author you typed in. Please check what you typed',
+  'title-page-unfound': 'No title page was found: the text of the book does not have the title and author you typed in. They may be mistyped, or be drawn as shapes. Please check',
   'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
