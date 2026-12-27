@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlePagesOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -113,4 +113,26 @@ test('isTitlePrinted looks for a title across lines, with or without its subtitl
   assert.equal(isTitlePrinted('甲乙丙——丁的故事', ['', '甲乙　丙']), true)
   assert.equal(isTitlePrinted('甲乙丁', ['甲乙丙']), false)
   assert.equal(isTitlePrinted('甲乙丙', ['', '　']), null)
+})
+
+test('isTitlePrinted takes no word or two of a title for it, nor says that it is missing where that is not sure', () => {
+  assert.equal(isTitlePrinted('The Great Gatsby', ['All rights reserved by the publisher']), false)
+  assert.equal(isTitlePrinted('甲乙 掌故', ['甲乙中環某街一號']), false)
+  assert.equal(isTitlePrinted('甲乙：掌故', ['甲乙中環某街一號']), false)
+  assert.equal(isTitlePrinted('甲乙丙', ['丁著'], false), null)
+  assert.equal(isTitlePrinted('甲乙丙', ['甲乙丙'], false), true)
+  assert.equal(isTitlePrinted('甲', ['甲乙']), null)
+  // The end of a page and the start of the next are no title.
+  assert.equal(isTitlePrinted('甲乙丙', ['丁甲', '乙丙戊']), false)
+})
+
+test('titlePagesOf looks at short pages up to the first title and at the imprint, by the PDF and the INDD', () => {
+  const page = (text, more = {}) => ({ letters: text, text, isContents: false, isImprint: false, hasLettering: false, ...more })
+  const pages = [page('書名', { letters: '名' }), page('目錄', { isContents: true }), page('長'.repeat(400)), page('第一章'), page('正文'), page('版權', { isImprint: true })]
+  assert.deepEqual(titlePagesOf(pages, 3), { texts: ['名', '書名', '第一章', '第一章', '版權', '版權'], isSure: true })
+  assert.equal(titlePagesOf([page('書名', { hasLettering: true }), ...pages.slice(1)], 3).isSure, false)
+  assert.equal(titlePagesOf(pages, null).isSure, false)
+  // An imprint that is not certain is looked at, but does not tell that the title is missing.
+  const unsure = titlePagesOf([page('書名'), page('正文'), page('正文'), page('I S B N 978')], 0)
+  assert.deepEqual(unsure, { texts: ['書名', '書名', 'I S B N 978', 'I S B N 978'], isSure: false })
 })
