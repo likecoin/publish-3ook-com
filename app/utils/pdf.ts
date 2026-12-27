@@ -247,8 +247,7 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
       const list = await page.getOperatorList({ annotationMode: 0 })
       if (!throughLetters(list, OPS).size) { plain.add(number) }
       // Before the clean-up below, which lets go of the fonts too.
-      const { items } = await page.getTextContent()
-      const names = new Set(items.flatMap(item => ('fontName' in item ? item.fontName : [])))
+      const names = new Set(list.fnArray.flatMap((fn, i) => (fn === OPS.setFont ? [String(list.argsArray[i][0])] : [])))
       const fonts = Object.fromEntries([...names].flatMap((key) => {
         const name: unknown = page.commonObjs.has(key) ? page.commonObjs.get(key)?.name : undefined
         return typeof name === 'string' ? [[key, name]] : []

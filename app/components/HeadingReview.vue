@@ -6,6 +6,9 @@
         <template v-if="unlisted">
           {{ $t('indd_to_epub.levels_unlisted', { n: unlisted }) }}
         </template>
+        <template v-if="publisher">
+          {{ $t('indd_to_epub.publisher_filled', { publisher }) }}
+        </template>
         <UButton
           color="neutral"
           variant="link"
@@ -180,7 +183,13 @@ import { possibleGroups } from '~/utils/inddToEpub'
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
-const { headings, navLevel, disabled } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, navLevel: NavLevel, disabled?: boolean }>()
+const { headings, navLevel, publisher, disabled } = defineProps<{
+  headings: ReturnType<typeof useHeadingReview>
+  navLevel: NavLevel
+  /** The publisher that was filled in from the imprint. */
+  publisher?: string
+  disabled?: boolean
+}>()
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }], levels: [] }>()
 const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setRoles, setAll } = headings
 

@@ -6,6 +6,9 @@ import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
 import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
 
+/** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
+const FULL_DATE = '2026-12-31'.length
+
 /**
  * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
  * An answer given by hand stands until other files are read.
@@ -90,16 +93,19 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** What the imprint has, and whether what was typed goes by it, null where there is no telling; a title it does not label is only looked for. */
   const named = computed(() => {
     if (!titleTexts.value) { return [] }
-    const { title = null, author, publisher, date } = book.value?.named ?? {}
-    const typed = meta.value.title
+    const { title = null, author, publisher, publishers, date } = book.value?.named ?? {}
+    const typed = meta.value
+    const names = publisher ? [publisher] : publishers ?? []
     return [
-      { key: 'title' as const, printed: title, isSame: title ? isSameTitle(typed, title) : isTitlePrinted(typed, titleTexts.value) },
-      ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
-      ...(publisher ? [{ key: 'publisher' as const, printed: publisher, isSame: isSameTitle(meta.value.publisher ?? '', publisher) }] : []),
-      // Print mostly names the month alone, and the day is for the user to give.
-      ...(date ? [{ key: 'date' as const, printed: date, isSame: !!meta.value.date?.startsWith(date) }] : []),
+      { key: 'title' as const, printed: title, canUse: true, isSame: title ? isSameTitle(typed.title, title) : isTitlePrinted(typed.title, titleTexts.value) },
+      ...(author ? [{ key: 'author' as const, printed: author, canUse: true, isSame: hasAuthors(typed.author, author) }] : []),
+      ...(names.length ? [{ key: 'publisher' as const, printed: names.join('／'), canUse: !!publisher, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
+      // Print mostly names the month alone, and the day is for the user to give, who need not.
+      ...(date ? [{ key: 'date' as const, printed: date, canUse: date.length === FULL_DATE, isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
     ]
   })
+  /** The publisher as it was filled in, none where someone typed another. */
+  const publisherFilled = computed(() => filled.value && meta.value.publisher === filled.value ? filled.value : undefined)
   /** What to ask of, by what the imprint has. */
   const namesAsked = computed(() => named.value.length > 1 ? 'names' : named.value[0]?.key)
   const versions = computed(() => book.value?.report.filter(isOfVersions) ?? [])
@@ -107,8 +113,8 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** Whether the levels are told only by how the titles are set. */
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
-  /** Whether any answer is in doubt or was filled in for the user, without which none is asked. */
-  const isAnyUnsure = computed(() => !!filled.value || named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+  /** Whether any answer is in doubt, without which none is asked. */
+  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, versions, isAnyUnsure }
 }

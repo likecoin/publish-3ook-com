@@ -260,6 +260,7 @@
           <HeadingReview
             :headings="headings"
             :nav-level="questions.navLevel.value"
+            :publisher="questions.publisherFilled.value"
             :disabled="isBusy"
             @ai="askAi"
             @levels="goToStep(1)"

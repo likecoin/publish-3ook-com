@@ -738,6 +738,7 @@
   "indd_to_epub.progress_judge": "AI is judging the pictures (page {current} of {total})…",
   "indd_to_epub.progress_pictures": "Taking pictures from the PDF ({current}/{total})…",
   "indd_to_epub.progress_read": "Checking against the PDF (page {current} of {total})…",
+  "indd_to_epub.publisher_filled": "The publisher is filled in from the imprint: {publisher}.",
   "indd_to_epub.question_author": "Is the author right?",
   "indd_to_epub.question_groups": "Are the levels of the titles right?",
   "indd_to_epub.question_groups_help": "Each line is a group of titles that are set alike, and they change level together. Levels tell what belongs under what, not how large the print is: a title belongs to the one above it of a higher level. Single titles can be changed in the next step.",
