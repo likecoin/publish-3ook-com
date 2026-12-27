@@ -62,6 +62,15 @@ const MESSAGES: Record<string, string> = {
   'word-pictures': 'Small drawings stand for letters or signs in $1 places in the text. They were cut out of the PDF and put back where they were, but cannot be searched or read aloud. Please change them to text if you know what they are',
   'advert-pages': 'The text and pictures of $1 advertisement pages are one design, so each page was kept whole, with its text as the image description',
   'advert-title-pieced': 'The letters of book titles are set apart on $1 advertisement pages, and were joined into one in the image description. Please check their order',
+  'pictures-described': 'The descriptions of $1 pictures were written by AI from what they show. Please check them',
+  'publisher-marks': '$1 small pictures on a title page or in the imprint were taken for the logo of the publisher or of a series, and are described so. Please change this if they are not',
+  'contents-wording': '$1 entries of the printed table of contents are worded differently from their titles in the text. The contents of the EPUB go by the text. Please check',
+  'contents-untitled': '$1 entries of the printed table of contents have no title in the book, so the contents of the EPUB do not have them. Please check',
+  'title-aligns': '$1 titles are aligned differently from others of their kind, and each is set as in print. Please check',
+  'address-broken': 'Some web addresses are on two lines in print and may not be whole, so they are not links. Please check',
+  'colour-voices': '$1 paragraphs are told apart by another colour and may be someone else speaking. The EPUB sets them in another typeface or in bold. Please check',
+  'colour-stress': '$1 paragraphs have words that stand out by their colour, which are bold in the EPUB',
+  'title-page-unfound': 'No title page was found: the text of the book does not have the title and author you typed in. They may be mistyped, or be drawn as shapes. Please check',
   'pictures-unnamed': '$1 pictures have no description but the word for a picture. Please add one where it is needed',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'drawn-dots': 'The small shapes before $1 paragraphs became the signs of a list',
@@ -78,6 +87,7 @@ const MESSAGES: Record<string, string> = {
   'auto-numbers': '$1 paragraphs are numbered by InDesign. The numbers were checked against the PDF; those listed were not found there',
   'opener-pages': '$1 chapter opening pages are kept whole as pictures, as their titles and art are one design. The titles stay in the table of contents and in the picture descriptions. To use text titles instead, choose this under the layout options above',
   'opener-lettering': '$1 chapter opening pages may have words drawn as shapes, which the picture descriptions lack. Please check, and add what is missing',
+  'opener-drawn': 'The titles of $1 chapter opening pages are drawn as shapes in the PDF. They were checked against the INDD by their place and length, and the pages are kept whole. Please check that the title in each picture is the one in the table of contents',
   'opener-unsure': '$1 chapter opening pages may be designed as a whole, but this is not certain. They have text titles. Please check',
   'title-pages': 'The title page is kept whole as a picture, as its title and art are one design. Please check its description',
   'title-page-lacks': 'The text of the title page lacks the book title, which may be drawn as a shape. Please add it',
@@ -142,7 +152,7 @@ const PHRASES: [RegExp, string][] = [
   [/未能在印刷頁確認標題的位置/, 'the title was not found on the printed page'],
   [/縮至手機闊度後，標題太小/, 'the title is too small at the width of a phone'],
   [/同一頁有不同級別的標題/, 'titles of different levels on one page'],
-  [/同級的其他章首頁沒有整頁設計/, 'other opening pages of this level have no such design'],
+  [/同級的其他章首頁(?:沒有|多數不能保留)整頁設計/, 'most other opening pages of this level cannot be kept as they are designed'],
   [/未能分開頁上的文字和圖/, 'text and art could not be told apart'],
   [/PDF 沒有這一頁/, 'the PDF does not have this page'],
   [/跨頁圖，未能拼合/, 'a picture over two pages that could not be joined'],
@@ -174,6 +184,8 @@ const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.repla
 const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
 // Each keeps the words of the book between its brackets.
 const DETAILS: Record<string, [RegExp, string][]> = {
+  'contents-wording': [[/」，正文是「/, '」, in the text「']],
+  'title-aligns': [[/」靠右$/, '」 to the right'], [/」靠左$/, '」 to the left'], [/」置中$/, '」 in the middle']],
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
   'imprint-differs': [[/^兩邊不同：INDD(「.*」)，PDF(「.*」)$/, 'Different: INDD$1, PDF$2'], [/^只在 INDD，已保留：/, 'Only in the INDD, kept: '], [/^只在 PDF，沒有放入：/, 'Only in the PDF, left out: ']],
   'signs-unsure': [

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -106,4 +106,59 @@ test('withFound puts a title found later with those set alike, and leaves out on
   // Of two set alike, the one of its level.
   assert.deepEqual(withFound([{ level: 1, own: [0] }, { level: 2, own: [4] }], [{ index: 6, level: 2 }], [...infos, infos[0]]).map(({ own }) => own), [[0], [4, 6]])
   assert.deepEqual(withFound([], found, []), [])
+})
+
+const texts = (own, near = own, isSure = true) => ({ own, near, isSure })
+
+test('isTitlePrinted looks for a title on each page, with or without its subtitle', () => {
+  assert.equal(isTitlePrinted('甲乙丙：丁的故事', texts(['甲乙丙丁的故事戊著'])), true)
+  assert.equal(isTitlePrinted('甲乙丙——丁的故事', texts(['', '甲乙　丙'])), true)
+  assert.equal(isTitlePrinted('甲乙丙――丁的故事', texts(['甲乙丙'])), true)
+  assert.equal(isTitlePrinted('《甲乙丙》：丁的故事', texts(['甲乙丙'])), true)
+  assert.equal(isTitlePrinted('甲乙丁', texts(['甲乙丙'])), false)
+})
+
+test('isTitlePrinted does not take a word or two of a title for it', () => {
+  assert.equal(isTitlePrinted('The Great Gatsby', texts(['All rights reserved by the publisher'])), null)
+  assert.equal(isTitlePrinted('甲乙 掌故', texts(['甲乙中環某街一號'])), null)
+  assert.equal(isTitlePrinted('甲', texts(['甲乙'])), null)
+  assert.equal(isTitlePrinted('', texts(['甲乙'])), null)
+})
+
+test('isTitlePrinted knows a short title only by a line of its own', () => {
+  assert.equal(isTitlePrinted('甲乙', texts(['甲乙丙丁'])), null)
+  assert.equal(isTitlePrinted('甲乙', texts(['香港甲乙出版社'])), null)
+  assert.equal(isTitlePrinted('甲乙丙：錯題', texts(['甲乙丙丁的故事'])), null)
+  assert.equal(isTitlePrinted('甲乙丙丁', texts(['某某著\n甲乙\n丙丁\n出版社'])), true)
+})
+
+test('isTitlePrinted looks for Latin titles by their words', () => {
+  assert.equal(isTitlePrinted('Wrong Book', texts(['The Great Gatsby by F Scott Fitzgerald rowing'])), false)
+  assert.equal(isTitlePrinted('The Great Gatsby', texts(['The Great Gatsby\nF Scott Fitzgerald'])), true)
+})
+
+test('isTitlePrinted says that a title is missing only where that is sure', () => {
+  assert.equal(isTitlePrinted('甲乙丙', texts(['丁著'], ['丁著'], false)), null)
+  assert.equal(isTitlePrinted('甲乙丙', texts(['甲乙丙'], [], false)), true)
+  // A short main title alone, letters stored out of order, and a page after one that seems to have a title.
+  assert.equal(isTitlePrinted('活著：副題', texts(['活著'])), null)
+  assert.equal(isTitlePrinted('甲乙丙 丁戊', texts(['甲乙丙'])), null)
+  assert.equal(isTitlePrinted('山海之間', texts(['山間海之'])), null)
+  assert.equal(isTitlePrinted('甲乙丙', texts(['丁著'], ['丁著', '甲乙丙'])), null)
+})
+
+test('titleTextsOf takes the short pages before the first title and the imprint, and is sure where nothing there is drawn', () => {
+  const page = (text, more = {}) => ({ letters: text, text, isContents: false, isImprint: false, hasArt: false, ...more })
+  const [title, blank, contents, chapter, imprint] = [page('書名', { letters: '名' }), page(''), page('目錄', { isContents: true }), page('第一章'), page('版權', { isImprint: true })]
+  const found = titleTextsOf([title, blank, contents, chapter, imprint], 3)
+  assert.deepEqual(found.own, ['名', '書名', '版權', '版權'])
+  assert.ok(found.near.includes('第一章'))
+  assert.equal(found.isSure, true)
+  const isSure = (pages, first) => titleTextsOf(pages, first).isSure
+  assert.equal(isSure([title, chapter, imprint], null), false)
+  assert.equal(isSure([title, chapter], 1), false)
+  assert.equal(isSure([blank, chapter, imprint], 1), false)
+  assert.equal(isSure([{ ...title, hasArt: true }, chapter, imprint], 1), false)
+  assert.equal(isSure([title, page('長'.repeat(400)), chapter, imprint], 2), false)
+  assert.equal(isSure([title, page('版'.repeat(400), { isImprint: true }), chapter], 2), true)
 })

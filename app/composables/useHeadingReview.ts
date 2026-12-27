@@ -1,5 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
-import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
+import type { IdmlLabel, Level, PossibleTitles } from '@likecoin/docx-to-epub/idml'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure, HeadingCandidate } from '~/utils/docxToEpub'
 import {
@@ -14,8 +14,8 @@ import {
   roleOfLevel,
   withFourthLevel,
 } from '~/utils/docxToEpub'
-import type { SplitLevel } from '~/utils/inddToEpub'
-import { SPLIT_LEVELS_OFFERED, confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
+import type { SplitLevel, TitleCandidate } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, confirmedTitles, keptEdits, possibleRows, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = IdmlLabel['role']
 
@@ -32,6 +32,8 @@ export function useHeadingReview(progress: Ref<string>) {
   const isTrusted = ref(false)
   // The paragraphs of the imprint, where the book is known to have one.
   const imprint = shallowRef<ReadonlySet<number>>(new Set())
+  // The lines that may be titles, by how they are set.
+  const possible = shallowRef<PossibleTitles[]>([])
   const labels = shallowRef<IdmlLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
   // The rows settled one by one, which outlast another look by AI; ticking all does not.
@@ -48,12 +50,13 @@ export function useHeadingReview(progress: Ref<string>) {
   // Another book or a hand edit outdates a running AI call.
   const generation = createGeneration()
 
-  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set()) {
+  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set(), nextPossible: PossibleTitles[] = []) {
     generation.bump()
     controller?.abort()
     paragraphs.value = next
     isTrusted.value = isNextTrusted
     imprint.value = nextImprint
+    possible.value = nextPossible
     labels.value = []
     edits.value = new Map()
     settled = new Set()
@@ -113,10 +116,10 @@ export function useHeadingReview(progress: Ref<string>) {
 
   const reviewed = computed(() => reviewTitles(paragraphs.value, labels.value, isTrusted.value, imprint.value))
   const candidates = computed(() => reviewed.value.candidates)
-  const found = computed(() => [...candidates.value, ...possibleTitles(paragraphs.value, candidates.value)])
-  const listed = computed(() => [...found.value, ...confirmed.value].sort((a, b) => a.index - b.index))
+  const found = computed(() => [...candidates.value, ...possibleRows(possible.value, paragraphs.value, candidates.value)])
+  const listed = computed((): TitleCandidate[] => [...found.value, ...confirmed.value].sort((a, b) => a.index - b.index))
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
-  const rows = computed(() => applyEditsToRows(listed.value, edits.value))
+  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(paragraphs.value, rows.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
   /** The levels that ticked titles have, from the highest. */
@@ -157,6 +160,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setRoles, setAll,
-    isTrusted, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
+    isTrusted, imprint, listed, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }

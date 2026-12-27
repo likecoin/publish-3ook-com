@@ -32,18 +32,19 @@
               name="i-heroicons-check-circle"
               class="text-success shrink-0"
             />
-            {{ $t('indd_to_epub.question_names_same') }}
+            {{ $t(printed ? 'indd_to_epub.question_names_same' : 'indd_to_epub.question_title_seen') }}
           </span>
           <span
-            v-else
+            v-else-if="isSame === false"
             class="flex flex-wrap items-center gap-2 text-default"
           >
             <UIcon
               name="i-heroicons-exclamation-triangle"
               class="text-warning shrink-0"
             />
-            {{ $t('indd_to_epub.question_names_differ', { printed }) }}
+            {{ printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
             <UButton
+              v-if="printed"
               color="neutral"
               variant="outline"
               size="xs"

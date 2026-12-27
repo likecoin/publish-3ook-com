@@ -100,49 +100,67 @@
           v-text="$t('docx_to_epub.column_source')"
         />
       </div>
-      <div
-        v-for="row in listedRows"
+      <HeadingReviewRow
+        v-for="row in mainRows"
         :key="row.index"
-        class="flex items-center gap-3 px-3 py-2 text-sm"
-      >
-        <!-- Sentry notes a click by data-sentry-element, and not by the label, which holds the title. -->
-        <UCheckbox
-          :model-value="row.checked"
+        :row="row"
+        :disabled="disabled"
+        @role="setRole(row.index, $event)"
+      />
+      <template v-if="possibleLines.length || groups.length">
+        <p
+          class="px-3 py-2 bg-elevated/50 text-xs text-muted"
+          v-text="$t('indd_to_epub.possible_titles', { n: possibleLines.length || groups.length })"
+        />
+        <template
+          v-for="{ id, rows: own, unticked, sample, level, checked } in groups"
+          :key="`group-${id}`"
+        >
+          <div class="flex items-center gap-3 px-3 py-2 text-sm">
+            <UCheckbox
+              :model-value="checked"
+              :disabled="disabled"
+              :aria-label="sample"
+              data-sentry-element="heading-group-check"
+              @update:model-value="tickGroup(own, unticked, level, $event === true)"
+            />
+            <span
+              class="flex-1 min-w-0 truncate text-muted"
+              v-text="sample"
+            />
+            <span
+              class="text-xs text-muted shrink-0"
+              v-text="$t('indd_to_epub.possible_lines', { n: own.length })"
+            />
+            <UButton
+              v-if="unticked.length"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              :icon="openGroups.has(id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+              :aria-label="$t(`docx_to_epub.optional_${openGroups.has(id) ? 'hide' : 'show'}`, { n: unticked.length })"
+              :aria-expanded="openGroups.has(id)"
+              @click="toggleGroup(id)"
+            />
+          </div>
+          <template v-if="openGroups.has(id)">
+            <HeadingReviewRow
+              v-for="row in unticked"
+              :key="row.index"
+              :row="row"
+              :disabled="disabled"
+              @role="setRole(row.index, $event)"
+            />
+          </template>
+        </template>
+        <HeadingReviewRow
+          v-for="row in possibleLines"
+          :key="row.index"
+          :row="row"
           :disabled="disabled"
-          :aria-label="row.text"
-          data-sentry-element="heading-check"
-          @update:model-value="setRole(row.index, $event ? roleOfLevel(row.level) : 'body')"
+          @role="setRole(row.index, $event)"
         />
-        <span
-          class="flex-1 min-w-0 truncate"
-          :class="[INDENTS[row.level], row.checked ? 'font-medium' : 'text-muted']"
-          v-text="row.text"
-        />
-        <span
-          v-if="row.suggestion"
-          class="text-xs text-warning shrink-0"
-          v-text="row.suggestion === 'body'
-            ? $t('docx_to_epub.ai_suggests_body')
-            : $t('docx_to_epub.ai_suggests_level', { level: row.suggestion.toUpperCase() })"
-        />
-        <USelect
-          :model-value="row.level"
-          :items="LEVEL_ITEMS"
-          :disabled="disabled"
-          :aria-label="`${row.text} · ${$t('docx_to_epub.column_level')}`"
-          data-sentry-element="heading-level"
-          size="sm"
-          class="w-24"
-          @update:model-value="setRole(row.index, roleOfLevel($event as Level))"
-        />
-        <UBadge
-          :color="row.source === 'word' ? 'neutral' : 'primary'"
-          variant="subtle"
-          size="sm"
-          class="w-20 justify-center hidden sm:inline-flex"
-          :label="row.source === 'word' ? $t('indd_to_epub.source_file') : $t(`docx_to_epub.source_${row.source}`)"
-        />
-      </div>
+      </template>
       <UButton
         v-if="optionalRows.length"
         color="neutral"
@@ -154,6 +172,15 @@
         :aria-expanded="isShowingOptional"
         @click="isShowingOptional = !isShowingOptional"
       />
+      <template v-if="isShowingOptional">
+        <HeadingReviewRow
+          v-for="row in optionalRows"
+          :key="row.index"
+          :row="row"
+          :disabled="disabled"
+          @role="setRole(row.index, $event)"
+        />
+      </template>
     </div>
     <UAlert
       v-else
@@ -166,28 +193,45 @@
 </template>
 
 <script setup lang="ts">
-import type { Level } from '@likecoin/docx-to-epub/idml'
-import { LEVELS, roleOfLevel } from '~/utils/docxToEpub'
+import { roleOfLevel } from '~/utils/docxToEpub'
 import type { NavLevel } from '~/utils/inddQuestions'
+import { possibleGroups } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const { headings, navLevel, disabled } = defineProps<{ headings: ReturnType<typeof useHeadingReview>, navLevel: NavLevel, disabled?: boolean }>()
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }], levels: [] }>()
-const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setAll } = headings
-
-const LEVEL_ITEMS = computed(() => LEVELS.map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })))
-const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8', 4: 'pl-12' }
+const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setRoles, setAll } = headings
 
 // Titles ticked or moved here may be deeper than the contents go.
 const unlisted = computed(() => rows.value.filter(({ checked, level }) => checked && level > navLevel).length)
 
 const isShowingOptional = ref(false)
 // Lines the build leaves as body text unless ticked, kept after the titles so they do not break up the outline.
-const optionalRows = computed(() => rows.value.filter(row => !row.isHeading && !row.checked))
+const optionalRows = computed(() => rows.value.filter(row => !row.isHeading && !row.checked && row.possible === undefined))
+// Many of these are ticked by how they are set, and then stand among the titles one by one.
+const groups = computed(() => possibleGroups(rows.value).map(({ id, rows: own }) => {
+  const ticked = own.filter(({ checked }) => checked)
+  return {
+    id,
+    rows: own,
+    unticked: own.filter(({ checked }) => !checked),
+    sample: own.slice(0, 3).map(({ text }) => text).join($t('docx_to_epub.list_separator')),
+    level: (ticked[0] ?? own[0]!).level,
+    checked: ticked.length === own.length || (ticked.length ? 'indeterminate' as const : false),
+  }
+}))
+const openGroups = ref(new Set<number>())
+function toggleGroup(id: number) {
+  if (!openGroups.value.delete(id)) { openGroups.value.add(id) }
+}
+// Those ticked one by one keep the levels they have.
+function tickGroup(own: { index: number }[], unticked: { index: number }[], level: NavLevel, isTicked: boolean) {
+  setRoles((isTicked ? unticked : own).map(({ index }) => index), isTicked ? roleOfLevel(level) : 'body')
+}
+const possibleLines = computed(() => (groups.value.length ? [] : rows.value.filter(row => row.possible !== undefined && !row.checked)))
 const mainRows = computed(() => rows.value.filter(row => row.isHeading || row.checked))
-const listedRows = computed(() => [...mainRows.value, ...(isShowingOptional.value ? optionalRows.value : [])])
 const allChecked = computed(() => {
   if (mainRows.value.length && mainRows.value.every(row => row.checked)) { return true }
   return mainRows.value.some(row => row.checked) ? 'indeterminate' as const : false

@@ -1,5 +1,5 @@
 import type { ParaInfo } from '@likecoin/docx-to-epub'
-import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
+import type { IdmlLabel, Level, PossibleTitles } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
@@ -29,7 +29,6 @@ export function isPdfFileName(name: string): boolean {
 const TITLE_MAX_CHARS = 60
 // Words that praise a book on its title page are shorter.
 const SENTENCE_MIN_CHARS = 20
-const LARGER = 1.15
 
 const SENTENCE_END = /[。．！？!?][」』”’"'）)\]】]*$/u
 const QUOTED = /^(?:\s*(?:「(?:[^「」]|「[^「」]*」)*」|『[^『』]*』|“[^“”]*”|‘[^‘’]*’|"[^"]*"))+$/u
@@ -117,19 +116,29 @@ export function keptEdits(edits: Map<number, Role>, settled: Set<number>, listed
   return new Map([...edits].filter(([index, role]) => settled.has(index) && (role === 'body' || shown.has(index))))
 }
 
-/** Short lines in larger print that nothing took for a title, listed unticked so that whoever makes the book can. */
-export function possibleTitles(paragraphs: ParaInfo[], known: { index: number }[]): HeadingCandidate<Level>[] {
-  const chars = new Map<number, number>()
-  for (const { fontSizePt, text } of paragraphs) {
-    if (fontSizePt) { chars.set(fontSizePt, (chars.get(fontSizePt) ?? 0) + text.length) }
-  }
-  const usual = [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] ?? Infinity
+/** A row of the titles to look over; `possible` is the group of a line that may be one, which nothing sure tells. */
+export interface TitleCandidate extends HeadingCandidate<Level> {
+  possible?: number
+}
+
+/** The lines the converter says may be titles, less those `known`, listed unticked so that whoever makes the book can tell. */
+export function possibleRows(groups: PossibleTitles[], paragraphs: ParaInfo[], known: { index: number }[]): TitleCandidate[] {
   const listed = new Set(known.map(({ index }) => index))
-  return paragraphs
-    .filter(({ index, text, fontSizePt, inTable }) => (
-      !listed.has(index) && !inTable && (fontSizePt ?? 0) >= usual * LARGER && text.trim() && Array.from(text.trim()).length <= TITLE_MAX_CHARS
-    ))
-    .map(({ index, text }) => ({ index, text, level: 1, source: 'number', isHeading: false }))
+  // Those of the printed contents are left out, so their places are not their indexes.
+  const textOf = new Map(paragraphs.map(({ index, text }) => [index, text]))
+  // A look used again and again is likely one of small titles.
+  return groups.flatMap(({ id, own }) => own
+    .filter(index => textOf.has(index) && !listed.has(index))
+    .map((index): TitleCandidate => ({ index, text: textOf.get(index)!, level: own.length > 1 ? 2 : 1, source: 'number', isHeading: false, possible: id })))
+}
+
+// More lines than this are ticked by group.
+const POSSIBLE_LINES_MAX = 30
+/** The lines that may be titles as groups to tick as a whole, none where there are few enough to go through one by one. */
+export function possibleGroups<Row extends TitleCandidate>(rows: Row[]): { id: number, rows: Row[] }[] {
+  const own = rows.filter(({ possible }) => possible !== undefined)
+  if (own.length <= POSSIBLE_LINES_MAX) { return [] }
+  return [...new Set(own.map(({ possible }) => possible!))].map(id => ({ id, rows: own.filter(({ possible }) => possible === id) }))
 }
 
 /** The most pages of one book that are shown to AI; the rest are left out and listed. */

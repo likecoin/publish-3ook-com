@@ -4,17 +4,29 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, keptEdits, possibleGroups, possibleRows, reviewTitles, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
   assert.equal(isPdfFileName('book.pdf.zip'), false)
 })
 
-test('possibleTitles lists short lines in larger print that are no titles yet, unticked', () => {
-  const para = (index, text, fontSizePt, extra = {}) => ({ index, text, fontSizePt, inTable: false, ...extra })
-  const paragraphs = [para(0, '第一章', 20), para(1, '正文'.repeat(50), 10), para(2, '解說', 14), para(3, '大字'.repeat(40), 14), para(4, '格', 14, { inTable: true })]
-  assert.deepEqual(possibleTitles(paragraphs, [{ index: 0 }]).map(({ index, isHeading }) => [index, isHeading]), [[2, false]])
+const lines = n => Array.from({ length: n }, (_, index) => ({ index, text: `第${index}行` }))
+
+test('possibleRows lists what may be titles unticked, less what is listed already', () => {
+  const rows = possibleRows([{ id: 1, own: [1, 3] }, { id: 2, own: [2] }, { id: 9, own: [9] }], lines(5), [{ index: 3 }])
+  assert.deepEqual(rows.map(({ index, level, isHeading, possible }) => [index, level, isHeading, possible]), [[1, 2, false, 1], [2, 1, false, 2]])
+})
+
+test('possibleRows goes by the indexes of lines, some of which are left out', () => {
+  const rows = possibleRows([{ id: 3, own: [3, 4] }], lines(5).filter(({ index }) => index !== 1 && index !== 4).map(one => ({ ...one, text: `第${one.index}行` })), [])
+  assert.deepEqual(rows.map(({ index, text }) => [index, text]), [[3, '第3行']])
+})
+
+test('possibleGroups parts them by group only where there are too many to go through', () => {
+  const rowsOf = n => possibleRows([{ id: 0, own: lines(n).map(({ index }) => index).slice(0, -1) }, { id: n - 1, own: [n - 1] }], lines(n), [])
+  assert.deepEqual(possibleGroups(rowsOf(30)), [])
+  assert.deepEqual(possibleGroups([...rowsOf(31), { index: 50 }]).map(({ id, rows }) => [id, rows.length]), [[0, 30], [30, 1]])
 })
 
 test('confirmedTitles keeps what was ticked by hand and AI names no longer', () => {

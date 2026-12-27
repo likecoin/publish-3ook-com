@@ -411,7 +411,7 @@ export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow<Level>[]): 
 }
 
 // An unticked row stays listed, at its old level, so it can be ticked back.
-export function applyEditsToRows<L extends Level>(candidates: HeadingCandidate<L>[], edits: Map<number, Role>): HeadingRow<L>[] {
+export function applyEditsToRows<L extends Level, C extends HeadingCandidate<L> = HeadingCandidate<L>>(candidates: (C & HeadingCandidate<L>)[], edits: Map<number, Role>): (C & HeadingRow<L>)[] {
   return candidates.map((candidate) => {
     const edit = edits.get(candidate.index)
     return {

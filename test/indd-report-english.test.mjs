@@ -79,3 +79,7 @@ test('inEnglish says why the notes are numbered through the book', () => {
   assert.match(message, /^The notes are numbered/)
   assert.equal(detail, 'the printed note numbers could not be read from the PDF: PDF page 3, 4\nthe printed note numbers are not digits, or could not be read from the PDF: PDF page 5\nthe text names a note by its number, which has to be changed to the new one: PDF page 9')
 })
+
+test('inEnglish says how a title is aligned', () => {
+  assert.equal(inEnglish(item('title-aligns', '有 1 個標題的對齊和同類標題不同', 'PDF 第 9 頁「鐘聲靠右」靠右')).detail, 'PDF page 9「鐘聲靠右」 to the right')
+})
