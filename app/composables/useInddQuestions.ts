@@ -15,7 +15,7 @@ const FULL_DATE = '2026-12-31'.length
  */
 export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>, headings: ReturnType<typeof useHeadingReview>, places: Ref<PagesOfFiles>) {
   const { t: $t } = useI18n()
-  const navChoice = ref<NavLevel | null>(null)
+  const navChoice = ref<{ level: NavLevel, isDeeper: boolean } | null>(null)
   /** The texts of the jacket that go in, by what each was said to be, null until it is. */
   const jacketChosen = shallowRef<Record<string, JacketKind | null>>({})
   const jacket = computed(() => Object.fromEntries(Object.entries(jacketChosen.value).filter((one): one is [string, JacketKind] => !!one[1])))
@@ -36,11 +36,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     return withFound(titleGroups, headings.listed.value.filter(({ index }) => isTitle(index)), infos)
   })
   /** Each group with the level it has now and how many of its titles the printed contents has. */
-  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection }) => {
+  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection, isSigned, isInferred }) => {
     const rows = own.flatMap(at => rowOf.value.get(at) ?? [])
     const titles = titlesToMove(rows, dropped.value.get(id))
     if (!titles.length) { return [] }
-    return [{ id, given, isSection, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
+    return [{ id, given, isSection, isSigned, isInferred, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
   }))
   function setGroupLevel(id: number, level: Level | 0) {
     const own = groups.value.find(group => group.id === id)?.titles.map(({ index }) => index) ?? []
@@ -71,10 +71,14 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
 
   /** How deep the printed list of contents goes, null where there is none to go by. */
   const printedLevel = computed(() => book.value?.contentsLevel ?? null)
+  /** How deep the contents of the EPUB go unless someone chooses. */
+  const usualNavLevel = computed(() => navLevelWithin(suggestNavLevel(printedLevel.value), headings.toldLevels.value))
   const navLevel = computed({
-    get: () => navLevelWithin(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value),
-    set: (level: NavLevel) => { navChoice.value = level },
+    get: () => (navChoice.value === null ? usualNavLevel.value : navLevelWithin(navChoice.value.level, headings.navLevels.value)),
+    set: (level: NavLevel) => { navChoice.value = { level, isDeeper: level > usualNavLevel.value } },
   })
+  /** Whether the contents have the titles of signed pieces, as they do where someone chose deeper ones; that stays so whatever is ticked later. */
+  const isSignedInNav = computed(() => !!navChoice.value?.isDeeper)
   const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))
 
   /** The texts that may have the title of the book. */
@@ -120,7 +124,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
+  const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || groups.value.some(({ isInferred }) => isInferred) || !!jacketTexts.value.length)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, usualNavLevel, isSignedInNav, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
 }

@@ -260,6 +260,7 @@
           <HeadingReview
             :headings="headings"
             :nav-level="questions.navLevel.value"
+            :is-signed-in-nav="questions.isSignedInNav.value"
             :publisher="questions.publisherFilled.value"
             :page-name-of="questions.pageNameOf"
             :disabled="isBusy"
