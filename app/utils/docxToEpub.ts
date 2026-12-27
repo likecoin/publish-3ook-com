@@ -589,6 +589,19 @@ export function createGeneration() {
   }
 }
 
+/** The analysis without the first heading that reads `text`, which the build is to drop. The others keep their numbers. */
+export function withoutHeading(analysis: AnalyzeResult, text: string): AnalyzeResult {
+  const dropped = analysis.paragraphs.find(p => p.headingLevel && p.text.trim() === text)
+  if (!dropped) { return analysis }
+  const paragraphs = analysis.paragraphs.map(p => (p === dropped ? { ...p, text: '', headingLevel: 0 as const } : p))
+  return {
+    ...analysis,
+    paragraphs,
+    outline: analysis.outline.filter(({ index }) => index !== dropped.index),
+    headingsConsistent: analysis.headingsConsistent && paragraphs.some(p => p.headingLevel),
+  }
+}
+
 /** The details of a book without the fields left empty. */
 export function cleanMeta(meta: BookMeta): BookMeta {
   const entries = Object.entries(meta)

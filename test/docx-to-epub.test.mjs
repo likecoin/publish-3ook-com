@@ -39,6 +39,7 @@ import {
   contentsPageLines,
   paragraphsForAi,
   suggestSplitLevel,
+  withoutHeading,
   toStructureRequest,
   withFourthLevel,
 } from '../app/utils/docxToEpub.ts'
@@ -762,4 +763,15 @@ test('a numbered title missed among those of the fourth level is one of them', (
   const texts = ['第一節 山', '晨霧籠罩山谷，牧人趕着羊群走過。', '第二節 水', '晨霧籠罩山谷，牧人趕着羊群走過。', '第三節 木', '晨霧籠罩山谷，牧人趕着羊群走過。', '第四節 石', '晨霧籠罩山谷，牧人趕着羊群走過。']
   const paragraphs = texts.map((text, index) => ({ index, text, headingLevel: index % 2 || index === 4 ? 0 : 4, styleId: '', styleName: '', fontSizePt: 10, bold: false, centered: false, pageBreakBefore: false, inTable: false, hasImage: false }))
   assert.deepEqual(labelChapterNumbers(paragraphs, [], false).labels, [{ index: 4, role: 'h4' }])
+})
+
+test('withoutHeading leaves out a tab name to be dropped, so that the chapters under it are the top level', () => {
+  const paragraphs = [para(0, '分頁 1', { headingLevel: 1 }), para(1, '第一章 山', { headingLevel: 2 }), para(2, '分頁 1')]
+  const analysis = { paragraphs, outline: [{ index: 0, level: 1, text: '分頁 1' }, { index: 1, level: 2, text: '第一章 山' }], headingsConsistent: true }
+  const left = withoutHeading(analysis, '分頁 1')
+  assert.deepEqual(left.paragraphs.map(p => [p.index, p.text, p.headingLevel]), [[0, '', 0], [1, '第一章 山', 2], [2, '分頁 1', 0]])
+  assert.deepEqual(left.outline.map(({ index }) => index), [1])
+  assert.equal(left.headingsConsistent, true)
+  assert.equal(withoutHeading({ ...analysis, paragraphs: paragraphs.slice(0, 1) }, '分頁 1').headingsConsistent, false)
+  assert.equal(withoutHeading(analysis, '分頁 2'), analysis)
 })

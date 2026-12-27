@@ -23,6 +23,7 @@ import {
   roleOfLevel,
   sleep,
   suggestSplitLevel,
+  withoutHeading,
 } from '~/utils/docxToEpub'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 
@@ -287,6 +288,7 @@ export function useDocxToEpub() {
     analysis.value = outcome.analysis
     if (only?.tabNames.length && !isMergedForTabNames) {
       choices.value = { ...choices.value, dropTabName: !only.keepTabNames }
+      if (!only.keepTabNames) { analysis.value = withoutHeading(outcome.analysis, only.tabNames[0]!) }
     }
     if (!analysis.value.headingsConsistent) {
       await runAi()
