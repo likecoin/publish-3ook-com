@@ -83,6 +83,10 @@ export function useDocxToEpub() {
   // A new docx or a hand edit outdates a running analysis or AI call; any build input outdates a running build.
   const structureGeneration = createGeneration()
   const buildGeneration = createGeneration()
+  // Going on in any other way outdates the wish to resume the AI after signing in.
+  const resumeGeneration = createGeneration()
+  watch([step, docx], () => resumeGeneration.bump(), { flush: 'sync' })
+  onScopeDispose(() => resumeGeneration.bump())
 
   watch(docx, () => {
     tablePdfs.value = []
@@ -252,6 +256,12 @@ export function useDocxToEpub() {
     edits.value = next
   }
 
+  /** Goes on with the AI once signed in, unless the author has meanwhile left or gone on without it. */
+  async function resumeAiAfter(signIn: () => Promise<boolean>) {
+    const isWanted = resumeGeneration.start()
+    if (await signIn() && isWanted() && !progress.value) { await runAi({ isResuming: true }) }
+  }
+
   async function runAnalyze() {
     const chosen = docx.value
     if (!chosen.length) { return }
@@ -338,6 +348,7 @@ export function useDocxToEpub() {
     const chosen = { ...choices.value }
     const tables = tableCapture.value ?? undefined
     const chosenTableChanges = tableChanges.value
+    resumeGeneration.bump()
     const isCurrent = buildGeneration.start()
     breakdown.value = null
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
@@ -479,6 +490,7 @@ export function useDocxToEpub() {
     aiResume,
     runAnalyze,
     runAi,
+    resumeAiAfter,
     runBuild,
     tablePdfs,
     tableCapture,
