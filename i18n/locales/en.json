@@ -684,6 +684,7 @@
   "indd_to_epub.group_level": "Level of the titles set like “{title}”",
   "indd_to_epub.group_missing": "This leaves no titles of level {level}.",
   "indd_to_epub.group_same": "This puts them on the same level as “{title}”.",
+  "indd_to_epub.group_unlisted": "The table of contents goes down to level {level}, so these {n} titles are not in it. To list them, change how deep it goes below.",
   "indd_to_epub.idml_hint": "If a newer INDD cannot be read here, ask your designer to export IDML from InDesign, and upload that here.",
   "indd_to_epub.indd_drop": "Drop the .indd file here, or click to choose",
   "indd_to_epub.indd_hint": "One InDesign file with the whole book, or one for each part",

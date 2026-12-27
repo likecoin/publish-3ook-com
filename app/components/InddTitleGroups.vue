@@ -87,7 +87,7 @@ import { LEVELS } from '~/utils/docxToEpub'
 const { t: $t } = useI18n()
 
 const { questions, disabled } = defineProps<{ questions: ReturnType<typeof useInddQuestions>, disabled?: boolean }>()
-const { groups, setGroupLevel, areLevelsUnsure, notesOf, pageNameOf } = questions
+const { groups, setGroupLevel, areLevelsUnsure, notesOf, pageNameOf, navLevel } = questions
 type Group = typeof groups.value[number]
 
 const LEVEL_ITEMS = computed(() => [
@@ -104,6 +104,7 @@ const detailOf = ({ titles }: Group) => [
 function warningsOf(group: Group): string[] {
   const { missing, same } = notesOf(group)
   return [
+    ...(group.listed && group.level > navLevel.value ? [$t('indd_to_epub.group_unlisted', { level: navLevel.value, n: group.titles.length })] : []),
     ...(group.listed && group.level !== group.given ? [$t('indd_to_epub.group_changed', { n: group.listed })] : []),
     ...missing.map(level => $t('indd_to_epub.group_missing', { level })),
     ...(same ? [$t('indd_to_epub.group_same', { title: same })] : []),

@@ -24,6 +24,8 @@ export interface TitleLines {
   /** The line after a title that may be more of it. */
   after: (first: number) => number | null
   isJoined: (first: number) => boolean
+  /** The other lines of a title that the book itself had as one. */
+  others: (first: number) => number[]
   /** Each gives the paragraphs anew. */
   join: (first: number, second: number) => ParaInfo[]
   part: (first: number) => ParaInfo[]
@@ -35,6 +37,11 @@ export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
   return {
     after: first => lineAfterTitle(book, first),
     isJoined: first => book.joined.has(first),
+    others: (first) => {
+      const own: number[] = []
+      for (let next = book.joined.get(first); next !== undefined && !own.includes(next); next = book.joined.get(next)) { own.push(next) }
+      return own.filter(index => !byHand.has(index))
+    },
     join: (first, second) => {
       joinTitles(book, first, second)
       byHand.add(second)
@@ -199,13 +206,17 @@ export function useHeadingReview(progress: Ref<string>) {
     if (second === undefined || !lines.value) { return }
     generation.bump()
     const [one, other] = [first, second].map(at => rows.value.find(({ index }) => index === at))
-    // The whole is a title where either line is.
-    if (other?.checked && !one?.checked) { setRole(first, roleOfLevel(other.level)) }
+    // The whole is a title where either line is, whatever its words together read as.
+    const ticked = [one, other].find(row => row?.checked)
+    if (ticked) { setRole(first, roleOfLevel(ticked.level)) }
     paragraphs.value = lines.value.join(first, second)
   }
   function part(first: number) {
     if (!lines.value) { return }
     generation.bump()
+    const row = rows.value.find(({ index }) => index === first)
+    // Those that were never on their own are what the whole was made.
+    if (row) { setRoles(lines.value.others(first), row.checked ? roleOfLevel(row.level) : 'body') }
     paragraphs.value = lines.value.part(first)
   }
 
