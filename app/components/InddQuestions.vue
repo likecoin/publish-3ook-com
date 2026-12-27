@@ -111,7 +111,7 @@
         v-text="$t('indd_to_epub.question_levels')"
       />
       <URadioGroup
-        v-if="levels.length"
+        v-if="navLevels.length"
         v-model="navValue"
         :legend="$t('indd_to_epub.nav_level')"
         :items="navItems"
@@ -144,7 +144,7 @@
 <script setup lang="ts">
 import type { BookMeta, ReportItem } from '@likecoin/docx-to-epub'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { isNeverListed } from '~/utils/inddToEpub'
+import { isNeverListed, isUnlisted } from '~/utils/inddToEpub'
 import type { SplitLevel } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
@@ -157,8 +157,8 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
-const { rows, main, levels, splitLevels, splitOffered } = headings
+const { named, namesAsked, versions, navLevel, usualNavLevel, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
+const { rows, main, navLevels, splitLevels, splitOffered } = headings
 const hasSections = computed(() => rows.value.some(row => row.checked && isNeverListed(row)))
 
 // Such a book cannot be downloaded.
@@ -176,14 +176,15 @@ const differences = computed(() => versions.value.flatMap((item) => {
 }).join('\n'))
 
 const ticked = computed(() => main.value.filter(({ checked }) => checked))
+const listable = computed(() => rows.value.filter(row => row.checked && !isNeverListed(row)))
 const describe = (level: number) => {
-  const example = ticked.value.find(row => row.level === level)?.text.trim()
+  const example = listable.value.find(row => row.level === level)?.text.trim()
   return example && $t('indd_to_epub.level_example', { title: example })
 }
 // Radio and checkbox groups take their values as text.
-const navItems = computed(() => levels.value.map(level => ({
+const navItems = computed(() => navLevels.value.map(level => ({
   value: String(level),
-  label: $t('indd_to_epub.nav_level_item', { level, n: ticked.value.filter(row => row.level <= level).length }),
+  label: $t('indd_to_epub.nav_level_item', { level, n: listable.value.filter(row => !isUnlisted(row, level, usualNavLevel.value)).length }),
   description: describe(level),
 })))
 const navValue = computed({
@@ -199,7 +200,7 @@ const splitItems = computed(() => splitOffered.value.map(level => ({
   value: String(level),
   label: $t('indd_to_epub.split_levels_item', { level, n: ticked.value.filter(row => row.level === level).length }),
   description: describe(level),
-  disabled: disabled || level === levels.value[0],
+  disabled: disabled || level === navLevels.value[0],
 })))
 const splitValues = computed({
   get: () => splitLevels.value.map(String),

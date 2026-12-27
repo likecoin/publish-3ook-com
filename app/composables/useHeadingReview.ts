@@ -15,7 +15,7 @@ import {
   withFourthLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel, TitleCandidate } from '~/utils/inddToEpub'
-import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, isNeverListed, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, isNeverListed, isWithinChapter, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = IdmlLabel['role']
 
@@ -51,6 +51,9 @@ export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
 // The API takes 10 requests a minute, which most manuscripts stay within.
 const AI_CONCURRENCY = 3
 
+/** What a book tells of how its titles were found. */
+type TitleKinds = Pick<IdmlBook, 'sections' | 'signedTitles' | 'repeated'>
+
 /** The titles of a book: suggested by the file, looked over by AI, and settled by whoever makes the book. */
 export function useHeadingReview(progress: Ref<string>) {
   const { t: $t } = useI18n()
@@ -72,8 +75,9 @@ export function useHeadingReview(progress: Ref<string>) {
   // The lines picked from the text by hand, with the levels they started with.
   const added = shallowRef(new Map<number, Level>())
   const lines = shallowRef<TitleLines | null>(null)
-  // The numbers alone over the sections of chapters.
-  const sections = shallowRef<ReadonlySet<number>>(new Set())
+  // The numbers alone over the sections of chapters, the titles of signed pieces, and those that only how they are set tells.
+  const kinds = shallowRef<TitleKinds | null>(null)
+  const inferred = computed(() => new Set(kinds.value?.repeated.flatMap(({ own }) => own)))
   const splitChoice = ref<SplitLevel[] | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
   // Where a failed run stopped, as the batches before it are kept for the next try.
@@ -84,7 +88,7 @@ export function useHeadingReview(progress: Ref<string>) {
   // Another book or a hand edit outdates a running AI call.
   const generation = createGeneration()
 
-  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set(), nextPossible: PossibleTitles[] = [], nextLines: TitleLines | null = null, nextSections: ReadonlySet<number> = new Set()) {
+  function reset(next: ParaInfo[] = [], isNextTrusted = false, nextImprint: ReadonlySet<number> = new Set(), nextPossible: PossibleTitles[] = [], nextLines: TitleLines | null = null, nextKinds: TitleKinds | null = null) {
     generation.bump()
     controller?.abort()
     paragraphs.value = next
@@ -97,7 +101,7 @@ export function useHeadingReview(progress: Ref<string>) {
     confirmed.value = []
     added.value = new Map()
     lines.value = nextLines
-    sections.value = nextSections
+    kinds.value = nextKinds
     splitChoice.value = null
     aiFailure.value = null
     aiResume.value = null
@@ -163,14 +167,22 @@ export function useHeadingReview(progress: Ref<string>) {
   })
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
   // One joined to the name of its section is a title as others are.
-  const isSection = (index: number) => sections.value.has(index) && !lines.value?.isJoined(index)
-  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value.map(row => (isSection(row.index) ? { ...row, isSection: true as const } : row)), edits.value))
+  const isSection = (index: number) => !!kinds.value?.sections.has(index) && !lines.value?.isJoined(index)
+  const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value.map(row => ({
+    ...row,
+    ...(isSection(row.index) && { isSection: true as const, ...(kinds.value?.signedTitles.has(row.index) && { isSigned: true as const }) }),
+    ...(inferred.value.has(row.index) && { isInferred: true as const }),
+  })), edits.value))
   /** Those that may be in the contents and start a page. */
-  const main = computed(() => rows.value.filter(row => !isNeverListed(row)))
+  const main = computed(() => rows.value.filter(row => !isWithinChapter(row)))
   const gaps = computed(() => chapterGaps(paragraphs.value, main.value))
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
   /** The levels that ticked titles have, from the highest. */
-  const levels = computed(() => [...new Set(main.value.filter(({ checked }) => checked).map(({ level }) => level))].sort())
+  const levelsOf = (own: typeof rows.value) => [...new Set(own.filter(({ checked }) => checked).map(({ level }) => level))].sort()
+  const levels = computed(() => levelsOf(main.value))
+  /** Those that contents may go down to, and those that they do by themselves. */
+  const navLevels = computed(() => levelsOf(rows.value.filter(row => !isNeverListed(row))))
+  const toldLevels = computed(() => levelsOf(main.value.filter(({ isInferred }) => !isInferred)))
   const suggestedSplit = computed(() => suggestSplitLevels(main.value, paragraphs.value))
   /** What there is to choose from, which a level unticked does not leave. */
   const splitOffered = computed(() => levels.value.filter((level, i) => !i || SPLIT_LEVELS_OFFERED.includes(level) || suggestedSplit.value.includes(level)))
@@ -247,6 +259,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, setRole, setRoles, setAll, search, addTitle, joinable, joined, joinNext, part,
-    isTrusted, imprint, listed, rows, main, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
+    isTrusted, imprint, listed, rows, main, gaps, aiHeadings, aiFailure, aiResume, levels, navLevels, toldLevels, splitLevels, splitOffered, structure,
   }
 }

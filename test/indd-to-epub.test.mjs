@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isUnlisted, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -371,5 +371,12 @@ test('suggestSplitLevels leaves out what is not ticked', () => {
 })
 
 test('isNeverListed keeps the numbers of sections out of the contents unless they are put at the top', () => {
-  assert.deepEqual([{ isSection: true, level: 2 }, { isSection: true, level: 1 }, { level: 2 }].map(isNeverListed), [true, false, false])
+  assert.deepEqual([{ isSection: true, level: 2 }, { isSection: true, level: 1 }, { isSection: true, isSigned: true, level: 2 }, { level: 2 }].map(isNeverListed), [true, false, false, false])
+})
+
+test('isUnlisted has the title of a signed piece only in contents deeper than usual', () => {
+  const signed = { isSection: true, isSigned: true, level: 2 }
+  assert.deepEqual([[2, 1], [2, 2], [3, 2], [1, 1]].map(([depth, usual]) => isUnlisted(signed, depth, usual)), [false, true, false, true])
+  assert.deepEqual([[2, 1], [1, 1]].map(([depth, usual]) => isUnlisted({ level: 2 }, depth, usual)), [false, true])
+  assert.equal(isUnlisted({ isSection: true, level: 2 }, 4, 1), true)
 })

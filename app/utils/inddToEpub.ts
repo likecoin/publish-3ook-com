@@ -122,11 +122,26 @@ export interface TitleCandidate extends HeadingCandidate<Level> {
   possible?: number
   /** Whether it was picked from the text by hand. */
   isAdded?: true
+  isSection?: TitleKind['isSection']
+  isSigned?: TitleKind['isSigned']
+  /** Whether only how it is set, all through the book, tells that it is a title. */
+  isInferred?: true
+}
+/** How a title was found, where that keeps it out of the contents. */
+export interface TitleKind {
   /** Whether it is a number alone, over a section of a chapter, or the title of a signed piece in one. */
   isSection?: true
+  /** Of these, whether it is the title of a signed piece. */
+  isSigned?: true
+  level: Level | 0
 }
-/** Whether a title is in no contents however deep that goes, as the number of a section is unless it is put at the top. */
-export const isNeverListed = ({ isSection, level }: { isSection?: true, level: Level | 0 }) => !!isSection && level > 1
+/** Whether a title is of a chapter that it neither parts nor starts a page in, unless it is put at the top. */
+export const isWithinChapter = ({ isSection, level }: TitleKind) => !!isSection && level > 1
+/** Whether a title is in no contents however deep that goes, as the number of a section is. */
+export const isNeverListed = (title: TitleKind) => isWithinChapter(title) && !title.isSigned
+/** Whether contents down to a level leave a title out. That of a signed piece is only in those deeper than `usual`, what the book would have by itself. */
+export const isUnlisted = (title: TitleKind, depth: number, usual: number) =>
+  title.level > depth || isNeverListed(title) || (isWithinChapter(title) && depth <= usual)
 
 /** The lines picked from the text by hand as titles, with the levels they were given, less those `known`; one joined to another since is not among them. */
 export function addedRows(added: ReadonlyMap<number, Level>, paragraphs: ParaInfo[], known: { index: number }[]): TitleCandidate[] {

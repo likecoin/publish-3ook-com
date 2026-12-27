@@ -36,11 +36,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     return withFound(titleGroups, headings.listed.value.filter(({ index }) => isTitle(index)), infos)
   })
   /** Each group with the level it has now and how many of its titles the printed contents has. */
-  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection }) => {
+  const groups = computed(() => alike.value.flatMap(({ id, level: given, own, isSection, isInferred }) => {
     const rows = own.flatMap(at => rowOf.value.get(at) ?? [])
     const titles = titlesToMove(rows, dropped.value.get(id))
     if (!titles.length) { return [] }
-    return [{ id, given, isSection, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
+    return [{ id, given, isSection, ...(rows.some(({ isSigned }) => isSigned) && { isSigned: true as const }), isInferred, level: levelOfMost(rows), titles, listed: titles.filter(({ index }) => book.value!.listed.has(index)).length }]
   }))
   function setGroupLevel(id: number, level: Level | 0) {
     const own = groups.value.find(group => group.id === id)?.titles.map(({ index }) => index) ?? []
@@ -71,8 +71,10 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
 
   /** How deep the printed list of contents goes, null where there is none to go by. */
   const printedLevel = computed(() => book.value?.contentsLevel ?? null)
+  /** How deep the contents of the EPUB go unless someone chooses. */
+  const usualNavLevel = computed(() => navLevelWithin(suggestNavLevel(printedLevel.value), headings.toldLevels.value))
   const navLevel = computed({
-    get: () => navLevelWithin(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value),
+    get: () => (navChoice.value === null ? usualNavLevel.value : navLevelWithin(navChoice.value, headings.navLevels.value)),
     set: (level: NavLevel) => { navChoice.value = level },
   })
   const isNavUnsure = computed(() => navChoice.value === null && isNavLevelUnsure(printedLevel.value, headings.levels.value))
@@ -122,5 +124,5 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** Whether any answer is in doubt, without which none is asked. */
   const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, usualNavLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
 }

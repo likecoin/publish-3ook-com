@@ -90,6 +90,8 @@ const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8', 4: 'pl-12
 
 const source = computed(() => {
   if (isNeverListed(row)) { return $t('indd_to_epub.source_section') }
+  if (row.isSigned) { return $t('indd_to_epub.source_signed') }
+  if (row.isInferred) { return $t('indd_to_epub.source_inferred') }
   if (row.isAdded) { return $t('indd_to_epub.source_added') }
   if (row.possible !== undefined) { return $t('indd_to_epub.source_possible') }
   return row.source === 'word' ? $t('indd_to_epub.source_file') : $t(`docx_to_epub.source_${row.source}`)

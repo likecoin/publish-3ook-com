@@ -97,8 +97,10 @@ const LEVEL_ITEMS = computed(() => [
 ])
 const INDENTS: Record<number, string> = { 0: '', 1: '', 2: 'pl-2 sm:pl-4', 3: 'pl-4 sm:pl-8', 4: 'pl-6 sm:pl-12' }
 
-const detailOf = ({ titles, isSection, level }: Group) => [
-  isNeverListed({ isSection, level }) && $t('indd_to_epub.group_sections'),
+const detailOf = ({ titles, isSection, isSigned, isInferred, level }: Group) => [
+  isNeverListed({ isSection, isSigned, level }) && $t('indd_to_epub.group_sections'),
+  isSigned && $t('indd_to_epub.source_signed'),
+  isInferred && $t('indd_to_epub.source_inferred'),
   $t('indd_to_epub.group_count', { n: titles.length }),
   pageNameOf(titles[0]!.index),
 ].filter(Boolean).join(' · ')
