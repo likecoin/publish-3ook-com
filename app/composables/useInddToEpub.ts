@@ -26,7 +26,7 @@ export class InddPdfError extends Error {
 export function useInddToEpub() {
   const { t: $t } = useI18n()
 
-  const step = ref<1 | 2 | 3 | 4>(1)
+  const step = ref<1 | 2 | 3 | 4 | 5>(1)
   const indds = shallowRef<File[]>([])
   const pdfs = shallowRef<File[]>([])
   const cover = shallowRef<File | null>(null)
@@ -46,6 +46,7 @@ export function useInddToEpub() {
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
   const pictures = usePictureJudging(progress, wholePdf)
+  const questions = useInddQuestions(book, meta, headings)
 
   const files = useInddFiles({
     readIndd,
@@ -87,12 +88,12 @@ export function useInddToEpub() {
     dropBook()
   }, { flush: 'sync' })
   watch(files.plan, dropBook, { flush: 'sync' })
-  // Anything the build reads makes the last EPUB stale; entering step ③ builds it again.
+  // Anything the build reads makes the last EPUB stale; entering step ④ builds it again.
   const dropResult = () => {
     buildGeneration.bump()
     result.value = null
   }
-  watch([book, cover, headings.structure, headings.splitLevels, pictures.judged], dropResult, { flush: 'sync' })
+  watch([book, cover, headings.structure, headings.splitLevels, questions.navLevel, pictures.judged], dropResult, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
   // Other titles leave other blank lines, so the author is asked again.
   watch(headings.structure, () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
@@ -276,7 +277,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        options: { splitLevels: headings.splitLevels.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
+        options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         onPicture: (current, total) => {
           if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
         },
@@ -338,7 +339,7 @@ export function useInddToEpub() {
   }
 
   return {
-    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures,
+    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
     runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }

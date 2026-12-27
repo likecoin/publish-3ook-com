@@ -293,7 +293,9 @@ export async function judgePages<Page, Item>(
 }
 
 export type SplitLevel = HeadingRow['level']
-export const SPLIT_LEVELS: SplitLevel[] = [1, 2, 3]
+const SPLIT_LEVELS: SplitLevel[] = [1, 2, 3]
+/** Titles below these never start a page. */
+export const SPLIT_LEVELS_OFFERED: SplitLevel[] = [1, 2]
 
 // A part that only names what is in it may still have a line or two under its name.
 const DIVIDER_CHARS = 100
@@ -340,5 +342,6 @@ export function suggestSplitLevels(rows: Pick<HeadingRow, 'index' | 'level' | 'c
     areChapters = isOnNewPage
     levels.push(level)
   }
-  return levels
+  const offered = levels.filter(level => SPLIT_LEVELS_OFFERED.includes(level))
+  return offered.length ? offered : [top]
 }
