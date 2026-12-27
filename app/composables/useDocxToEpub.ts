@@ -57,6 +57,9 @@ export function useDocxToEpub() {
   const result = shallowRef<BuildResult | null>(null)
   // What the last EPUB was made with; it stays on show until the author applies other choices.
   const builtChoices = shallowRef<BuildChoices>(choices.value)
+  // Counted, as keeping the tables themselves would hold the pictures of a PDF no longer used.
+  const tableChanges = ref(0)
+  const builtTableChanges = ref(0)
   const confirmed = shallowRef(new Set<string>())
   // PDFs of the manuscript, read in the browser only, and the tables cut out of them.
   const tablePdfs = shallowRef<File[]>([])
@@ -294,6 +297,7 @@ export function useDocxToEpub() {
     chosenPdfs = pdfs
     tablePdfError.value = ''
     tableCapture.value = null
+    tableChanges.value += 1
     // A table the PDF gives is better as a picture, so the author is asked again about the others.
     choices.value = { ...choices.value, tablesAsRows: undefined }
     // Built again even where this fails, or the report would go on showing the pictures of the PDF before.
@@ -326,6 +330,7 @@ export function useDocxToEpub() {
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
     const tables = tableCapture.value ?? undefined
+    const chosenTableChanges = tableChanges.value
     const isCurrent = buildGeneration.start()
     breakdown.value = null
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
@@ -368,12 +373,14 @@ export function useDocxToEpub() {
     if (!result.value) { confirmed.value = new Set() }
     result.value = built
     builtChoices.value = chosen
+    builtTableChanges.value = chosenTableChanges
   }
 
   const baseName = computed(() => meta.value.title.trim() || 'book')
   const fileName = computed(() => `${baseName.value}.epub`)
   const previewFileName = computed(() => `${baseName.value}-preview.epub`)
-  const hasUnappliedChoices = computed(() => !!result.value && !isSameChoices(choices.value, builtChoices.value))
+  const areTablesUnapplied = computed(() => !!result.value && tableChanges.value !== builtTableChanges.value)
+  const hasUnappliedChoices = computed(() => areTablesUnapplied.value || (!!result.value && !isSameChoices(choices.value, builtChoices.value)))
   const isDownloadable = computed(() => !!result.value && canDownload(result.value.report, confirmed.value))
   const isPreviewDownloadable = computed(() => !!result.value && canDownloadPreview(result.value.report))
 
@@ -410,6 +417,7 @@ export function useDocxToEpub() {
       altCaptions: altCaptions.value,
       choices: builtChoices.value,
       ...(hasUnappliedChoices.value && { unappliedChoices: choices.value }),
+      ...(areTablesUnapplied.value && { areTablesUnapplied: true }),
       aiFailure: aiFailure.value,
       tables: built?.tables,
       report: built?.report,
