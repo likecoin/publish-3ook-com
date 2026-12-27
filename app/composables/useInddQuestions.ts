@@ -1,5 +1,5 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
-import type { IdmlBook, Level } from '@likecoin/docx-to-epub/idml'
+import type { IdmlBook, JacketKind, Level } from '@likecoin/docx-to-epub/idml'
 import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
@@ -16,6 +16,9 @@ const FULL_DATE = '2026-12-31'.length
 export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>, headings: ReturnType<typeof useHeadingReview>, places: Ref<PagesOfFiles>) {
   const { t: $t } = useI18n()
   const navChoice = ref<NavLevel | null>(null)
+  /** The texts of the jacket that go in, by what each was said to be. */
+  const jacket = shallowRef<Record<string, JacketKind>>({})
+  const jacketTexts = computed(() => book.value?.jacket ?? [])
   /** The publisher that was filled in from an imprint, to go when that of another book is read. */
   const filled = ref('')
 
@@ -48,6 +51,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
       meta.value.publisher = filled.value
     }
     navChoice.value = null
+    jacket.value = {}
     dropped.value = new Map()
   }, { flush: 'sync' })
   const notesOf = (group: typeof groups.value[number]) => levelNotes(group, groups.value)
@@ -114,7 +118,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
   /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || !!jacketTexts.value.length)
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketTexts, versions, isAnyUnsure }
 }

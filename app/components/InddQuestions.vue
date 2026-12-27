@@ -96,6 +96,13 @@
       :disabled="disabled"
     />
 
+    <InddJacket
+      v-if="jacketTexts.length"
+      v-model="jacket"
+      :texts="jacketTexts"
+      :disabled="disabled"
+    />
+
     <section class="flex flex-col gap-4">
       <h4
         class="font-semibold"
@@ -147,7 +154,7 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure } = questions
+const { named, namesAsked, versions, navLevel, printedLevel, printedLevelGiven, isNavUnsure, jacket, jacketTexts } = questions
 const { rows, levels, splitLevels, splitOffered } = headings
 
 // Such a book cannot be downloaded.

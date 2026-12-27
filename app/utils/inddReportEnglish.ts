@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   'left-out-pasteboard': 'Left out of the EPUB: text outside the pages, $1 paragraphs, $2 characters. Please confirm',
   'left-out-no-frame': 'Left out of the EPUB: text that is on no page, $1 paragraphs, $2 characters. Please confirm',
   'left-out-not-in-pdf': 'Left out of the EPUB: pages that the PDF does not have (such as the jacket), $1 paragraphs, $2 characters. Please confirm',
+  'jacket-added': 'The texts of the jacket you chose are in the EPUB, as $1 chapters',
   'left-out-running-head': 'Left out of the EPUB: running heads and page numbers, $1 paragraphs, $2 characters',
   'left-out-endnote-story': 'Left out of the EPUB: text other than notes in the endnote frame, $1 paragraphs, $2 characters. Please confirm',
   'left-out-contents': 'Left out of the EPUB: the printed table of contents, $1 paragraphs, $2 characters',
@@ -190,6 +191,7 @@ const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' 
 // Each keeps the words of the book between its brackets.
 const DETAILS: Record<string, [RegExp, string][]> = {
   'contents-wording': [[/」，正文是「/, '」, in the text「']],
+  'jacket-added': [[/^(「.*」)：標題照書衣$/, '$1: the title of the jacket'], [/^(「.*」)：頁上沒有標題，名稱只在目錄$/, '$1: only in the table of contents, as the page has no title'], [/^(「.*」)：標題是加上的$/, '$1: a title that was added']],
   'picture-words-left': [[/圖內 (\d+) 段文字/, '$1 pieces of text in the picture'], [/，圖說(?=「)/, ', caption '], [/圖說(?=「)/, 'caption ']],
   'title-aligns': [[/」靠右$/, '」 to the right'], [/」靠左$/, '」 to the left'], [/」置中$/, '」 in the middle']],
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
