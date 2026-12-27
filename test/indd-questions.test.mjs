@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '../app/utils/inddQuestions.ts'
 
 test('isSameTitle passes over spaces, punctuation and a subtitle that one of them lacks', () => {
   assert.ok(isSameTitle('甲乙丙', '《甲乙丙》'))
@@ -27,6 +27,18 @@ test('isSameTitle tells other titles apart, one that begins alike among them', (
   assert.ok(!isSameTitle('甲乙', '甲乙丙'))
   assert.ok(!isSameTitle('丁的故事', '甲乙丙：丁的故事'))
   assert.ok(!isSameTitle('甲乙丙', '戊己庚'))
+})
+
+test('isPublisherOf takes a name of four Chinese letters or more without its kind of company, and no other part of it', () => {
+  const of = typed => isPublisherOf(typed, '甲乙丙丁戊有限公司')
+  assert.deepEqual(['甲乙丙丁戊有限公司', '甲乙丙丁戊', '甲乙 丙丁'].map(of), [true, true, false])
+  assert.ok(isPublisherOf('甲乙丙丁', '甲乙丙丁（香港）文化事業有限公司'))
+  assert.ok(isPublisherOf('甲乙丙丁出版', '甲乙丙丁出版社有限公司'))
+  assert.ok(isPublisherOf('甲乙書局', '甲乙書局（香港）有限公司'))
+  for (const body of ['甲乙丙大學', '甲乙研究院', '甲乙丙教會']) { assert.ok(!isPublisherOf(body, `${body}出版社`)) }
+  assert.ok(!isPublisherOf('甲乙丙丁', '甲乙丙丁社'))
+  assert.deepEqual(['', '甲乙丙', '乙丙丁戊', '甲乙丙丁戊文化', '甲乙AB'].map(of), [false, false, false, false, false])
+  assert.ok(!isPublisherOf('Penguin', 'PenguinBooks'))
 })
 
 test('hasAuthors asks for every author in print, in any order', () => {

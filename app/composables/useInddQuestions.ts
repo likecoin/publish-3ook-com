@@ -4,7 +4,7 @@ import { roleOfLevel } from '~/utils/docxToEpub'
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
+import { hasAuthors, isNavLevelUnsure, isOfVersions, isPublisherOf, isTitleOf, isTitlePrinted, levelNotes, levelOfMost, navLevelWithin, outlineOfParts, partLines, printedLevelNow, suggestNavLevel, titleTextsOf, titlesToMove, withFound } from '~/utils/inddQuestions'
 
 /** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
 const FULL_DATE = '2026-12-31'.length
@@ -107,7 +107,7 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
       // Words that are only found there may as well be the subtitle.
       { key: 'title' as const, printed: fullTitle, uses: [...new Set([title, fullTitle])].filter(text => !!text) as string[], isSame: title || !isSameAs ? isSameAs : null, isFound: !title && !!isSameAs },
       ...(author ? [{ key: 'author' as const, printed: author, uses: [author], isSame: hasAuthors(typed.author, author) }] : []),
-      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? (publishers ?? names).join('／'), uses: publisher ? [publisher] : [], company, isSame: names.some(name => isSameTitle(typed.publisher ?? '', name)) }] : []),
+      ...(names.length ? [{ key: 'publisher' as const, printed: publisher ?? (publishers ?? names).join('／'), uses: publisher ? [publisher] : [], company, isSame: names.some(name => isPublisherOf(typed.publisher ?? '', name)) }] : []),
       // Print mostly names the month alone, and the day is for the user to give, who need not.
       ...(date ? [{ key: 'date' as const, printed: date, uses: date.length === FULL_DATE ? [date] : [], isSame: typed.date ? typed.date.startsWith(date) : null }] : []),
     ]

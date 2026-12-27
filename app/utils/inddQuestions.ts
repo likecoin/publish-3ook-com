@@ -25,6 +25,22 @@ export function isSameTitle(one: string, other: string): boolean {
 /** Whether what was typed is the title in print, with its subtitle or without, and not the subtitle alone or with another. */
 export const isTitleOf = (typed: string, title: string, full: string): boolean => wordsOf(typed) === wordsOf(title) || isSameTitle(typed, full)
 
+/** So many Chinese letters that begin the name of a publisher are its name in short, as fewer may begin that of another. */
+const PUBLISHER_SHORT = 4
+/** What the name in short may lack: the kind of company, and where that is. */
+const COMPANY_REST = /^社?(?:香港|台灣|國際|文化|傳播|傳媒|媒體|出版社?|事業|企業|集團|股份|有限|責任|公司)*$/u
+/** Another body, whose press has a name that begins with its own. */
+const INSTITUTION = /(?:大學|中心|[院所局會館])$/u
+/** Whether what was typed is a name of the publisher in print, or that without the kind of company at its end. */
+export function isPublisherOf(typed: string, name: string): boolean {
+  const [own, whole] = [wordsOf(typed), wordsOf(name)]
+  if (isSameTitle(typed, name)) { return true }
+  if ((own.match(/\p{Script=Han}/gu)?.length ?? 0) < PUBLISHER_SHORT || !whole.startsWith(own)) { return false }
+  const rest = whole.slice(own.length)
+  if (rest.startsWith('社') && !own.endsWith('出版')) { return false }
+  return COMPANY_REST.test(rest) && !(rest.startsWith('出版') && INSTITUTION.test(own))
+}
+
 /** What parts a subtitle for certain, as a space or a hyphen may be within a title. */
 const SUBTITLE_SURE = /[：:｜|—–―（(《〈》〉]/u
 /** Fewer letters than these, Chinese or others, may be in any text. */
