@@ -1,13 +1,15 @@
 import type { AnalyzeResult, BookMeta, MergePart, PageBreakMode, ParaInfo, ReportItem, StructureLabel } from '@likecoin/docx-to-epub'
 import { chapterNumber, findUnnumberedHeadings, isEndMark, reviewChapterNumbers } from '@likecoin/docx-to-epub/rules'
 import type { HeadingLevel } from '@likecoin/docx-to-epub/rules'
+import type { IdmlLabel, Level } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { getApiErrorCode } from './apiError.ts'
 import { isRateLimitError } from './genreSuggestQueue.ts'
 
-type Role = StructureLabel['role']
+/** The fourth level is only for books made from InDesign. */
+type Role = IdmlLabel['role']
 
-const HEADING_LEVELS = { h1: 1, h2: 2, h3: 3, body: 0 } as const
+const HEADING_LEVELS = { h1: 1, h2: 2, h3: 3, h4: 4, body: 0 } as const
 
 // JSON keeps the parts apart whatever characters a detail or chapter title holds.
 export function itemKey(item: ReportItem): string {
@@ -63,14 +65,14 @@ export function confirmItems(confirmed: Set<string>, items: ReportItem[]): Set<s
   return new Set([...confirmed, ...items.map(itemKey)])
 }
 
-const byIndex = (labels: Map<number, StructureLabel>) =>
+const byIndex = <T extends IdmlLabel>(labels: Map<number, T>) =>
   [...labels.values()].sort((a, b) => a.index - b.index)
 
 export function mergeBatchLabels(batches: StructureLabel[][]): StructureLabel[] {
   return byIndex(new Map(batches.flat().map(label => [label.index, label])))
 }
 
-export function applyUserEdits(labels: StructureLabel[], edits: Map<number, Role>): StructureLabel[] {
+export function applyUserEdits<R extends Role>(labels: { index: number, role: R }[], edits: Map<number, R>): { index: number, role: R }[] {
   const merged = new Map(labels.map(label => [label.index, label]))
   for (const [index, role] of edits) {
     merged.set(index, { index, role })
@@ -296,7 +298,7 @@ export async function detectStructure(
 export interface HeadingCandidate {
   index: number
   text: string
-  level: 1 | 2 | 3
+  level: Level
   source: 'ai' | 'word' | 'number'
   /** Whether the row starts ticked; an unticked one stays listed for the author to decide. */
   isHeading: boolean
@@ -308,9 +310,9 @@ export interface HeadingRow extends HeadingCandidate {
   checked: boolean
 }
 
-const ROLE_OF_LEVEL = { 1: 'h1', 2: 'h2', 3: 'h3' } as const
+const ROLE_OF_LEVEL = { 1: 'h1', 2: 'h2', 3: 'h3', 4: 'h4' } as const
 
-export function roleOfLevel(level: 1 | 2 | 3) {
+export function roleOfLevel<T extends Level>(level: T) {
   return ROLE_OF_LEVEL[level]
 }
 
@@ -337,7 +339,7 @@ export function headingCandidates(
       return [{
         index,
         text,
-        level: (aiLevel || headingLevel) as 1 | 2 | 3,
+        level: (aiLevel || headingLevel) as Level,
         source: isAi ? 'ai' : 'word',
         isHeading: !isWordTrusted && !!aiLevel,
       }]
@@ -377,15 +379,19 @@ export function labelChapterNumbers(
   }
 }
 
+/** As the rules for chapter numbers take them, which know three levels. */
+const forNumbering = (headings: { index: number, level: Level }[]) =>
+  headings.map(({ index, level }) => ({ index, level: Math.min(level, 3) as HeadingLevel['level'] }))
+
 const headingsOf = (paragraphs: ParaInfo[], labels: StructureLabel[]) =>
-  outlineFromLabels(paragraphs, labels).map(({ index, level }) => ({ index, level: level as 1 | 2 | 3 }))
+  forNumbering(outlineFromLabels(paragraphs, labels))
 
 // Texts either side of each hole in the numbering that no paragraph in the manuscript fills.
 export function chapterGaps(paragraphs: ParaInfo[], rows: HeadingRow[]): { after: string, before: string }[] {
   const texts = new Map(rows.map(row => [row.index, row.text.trim()]))
   const checked = rows.filter(row => row.checked)
   const indexes = new Set(checked.map(row => row.index))
-  return reviewChapterNumbers(paragraphs, checked).gaps
+  return reviewChapterNumbers(paragraphs, forNumbering(checked)).gaps
     .filter(({ after, before }) => indexes.has(after) && indexes.has(before))
     .map(({ after, before }) => ({ after: texts.get(after) ?? '', before: texts.get(before) ?? '' }))
 }

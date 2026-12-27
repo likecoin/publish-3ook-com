@@ -1,7 +1,8 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
-import type { IdmlBook } from '@likecoin/docx-to-epub/idml'
+import type { IdmlBook, Level } from '@likecoin/docx-to-epub/idml'
+import { roleOfLevel } from '~/utils/docxToEpub'
 import type { NavLevel } from '~/utils/inddQuestions'
-import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, navLevelWithin, suggestNavLevel } from '~/utils/inddQuestions'
+import { contentsTeller, hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, levelOfMost, navLevelWithin, outlineOfParts, printedLevelNow, suggestNavLevel, titlesToMove } from '~/utils/inddQuestions'
 
 /**
  * What is asked of a book as a whole before its titles are looked over, each with an answer from its files.
@@ -11,8 +12,34 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   const navChoice = ref<NavLevel | null>(null)
   watch(book, () => { navChoice.value = null }, { flush: 'sync' })
 
+  const rowOf = computed(() => new Map(headings.rows.value.map(row => [row.index, row])))
+  const isListed = computed(() => {
+    const { infos = [], contents = [] } = book.value ?? {}
+    return contentsTeller([...contents].map(at => infos[at]?.text ?? ''))
+  })
+  /** The titles set alike, with the level they have now and how many of them the printed contents has. */
+  const groups = computed(() => (book.value?.titleGroups ?? []).flatMap(({ id, level: given, own }) => {
+    const rows = own.flatMap(at => rowOf.value.get(at) ?? [])
+    const titles = titlesToMove(rows)
+    if (!titles.length) { return [] }
+    return [{ id, given, level: levelOfMost(rows), titles, count: titles.length, listed: titles.filter(({ text }) => isListed.value(text)).length }]
+  }))
+  function setGroupLevel(id: number, level: Level | 0) {
+    const titles = groups.value.find(group => group.id === id)?.titles ?? []
+    headings.setRoles(titles.map(({ index }) => index), level ? roleOfLevel(level) : 'body')
+  }
+
+  /** The parts of the book with their chapters, none for one that has only chapters. */
+  const parts = computed(() => book.value?.parts.length ? outlineOfParts(headings.rows.value) : [])
+  const partsGiven = computed(() => new Set(book.value?.parts.map(({ own }) => own)))
+  /** The page of the PDF a title is on, null where it was not found. */
+  const pageOf = (index: number) => {
+    const page = book.value?.paragraphs[index]?.place?.page
+    return page === undefined ? null : page + 1
+  }
+
   /** How deep the printed list of contents goes, null where there is none to go by. */
-  const printedLevel = computed(() => book.value?.contentsLevel ?? null)
+  const printedLevel = computed(() => printedLevelNow(book.value?.contentsLevel ?? null, groups.value))
   const navLevel = computed({
     get: () => navLevelWithin(navChoice.value ?? suggestNavLevel(printedLevel.value), headings.levels.value),
     set: (level: NavLevel) => { navChoice.value = level },
@@ -29,8 +56,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   })
   const versions = computed(() => book.value?.report.filter(isOfVersions) ?? [])
 
-  /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => !isSame) || !!versions.value.length || isNavUnsure.value)
+  /** Whether the levels are told only by how the titles are set. */
+  const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
-  return { printedLevel, navLevel, isNavUnsure, named, versions, isAnyUnsure }
+  /** Whether any answer is in doubt, without which none is asked. */
+  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => !isSame) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+
+  return { groups, setGroupLevel, areLevelsUnsure, parts, partsGiven, pageOf, printedLevel, navLevel, isNavUnsure, named, versions, isAnyUnsure }
 }

@@ -243,6 +243,7 @@
             v-model:meta="meta"
             :questions="questions"
             :headings="headings"
+            :places="places"
             :wording="wording"
             :disabled="isBusy"
             @files="goToStep(0)"

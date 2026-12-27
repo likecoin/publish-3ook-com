@@ -1,4 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import type { IdmlLabel } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
@@ -14,7 +15,7 @@ export const isBookFileName = (name: string) => isInddFileName(name) || isIdmlFi
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
-type Role = StructureLabel['role']
+type Role = IdmlLabel['role']
 
 const MB = 1024 * 1024
 /** Files above these may take more memory than a browser gives one page. */

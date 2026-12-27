@@ -1,10 +1,9 @@
 import '@likecoin/docx-to-epub/idml'
 
-// Until the package that tells these is taken in.
+// Of the package's next version.
 declare module '@likecoin/docx-to-epub/idml' {
   interface IdmlBook {
-    contentsLevel?: 1 | 2 | 3 | 4 | null
+    /** The title and the author in the imprint. */
     named?: { title?: string, author?: string }
   }
-  interface IdmlOptions { navLevel?: 1 | 2 | 3 | 4 }
 }

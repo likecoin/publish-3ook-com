@@ -243,7 +243,7 @@ export function useDocxToEpub() {
     for (const row of rows.value) {
       // Ticking all leaves out what is only suggested, which the author picks one by one.
       if (isChecked && !row.isHeading) { continue }
-      next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
+      next.set(row.index, isChecked ? roleOfLevel(row.level as 1 | 2 | 3) : 'body')
     }
     structureGeneration.bump()
     edits.value = next

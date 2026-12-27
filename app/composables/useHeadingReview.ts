@@ -1,4 +1,5 @@
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub'
+import type { IdmlLabel } from '@likecoin/docx-to-epub/idml'
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import type { AiFailure, HeadingCandidate } from '~/utils/docxToEpub'
 import {
@@ -15,7 +16,7 @@ import {
 import type { SplitLevel } from '~/utils/inddToEpub'
 import { SPLIT_LEVELS_OFFERED, confirmedTitles, keptEdits, possibleTitles, reviewTitles, suggestSplitLevels } from '~/utils/inddToEpub'
 
-type Role = StructureLabel['role']
+type Role = IdmlLabel['role']
 
 // The API takes 10 requests a minute, which most manuscripts stay within.
 const AI_CONCURRENCY = 3
@@ -86,7 +87,8 @@ export function useHeadingReview(progress: Ref<string>) {
         (body, signal) => apiFetch<{ labels: StructureLabel[] }>('/likernft/book/docx/structure', { method: 'POST', body, signal }),
         {
           signal: controller.signal,
-          outline: outlineFromLabels(paragraphs.value, []) as { index: number, level: 1 | 2 | 3, text: string }[],
+          // The API knows three levels.
+          outline: outlineFromLabels(paragraphs.value, []).flatMap(({ level, ...one }) => level > 3 ? [] : [{ ...one, level: level as 1 | 2 | 3 }]),
           completed: own,
           concurrency: AI_CONCURRENCY,
           onRetry: (current) => { progress.value = $t('docx_to_epub.progress_retry', { current, total }) },
@@ -130,11 +132,16 @@ export function useHeadingReview(progress: Ref<string>) {
   // Suggestions reach the book only through the author's own ticks.
   const structure = computed(() => applyUserEdits(reviewed.value.labels, edits.value))
 
-  function setRole(index: number, role: Role) {
+  function setRoles(indexes: number[], role: Role) {
     generation.bump()
-    settled.add(index)
-    edits.value = new Map(edits.value).set(index, role)
+    const next = new Map(edits.value)
+    for (const index of indexes) {
+      settled.add(index)
+      next.set(index, role)
+    }
+    edits.value = next
   }
+  const setRole = (index: number, role: Role) => setRoles([index], role)
 
   function setAll(isChecked: boolean) {
     generation.bump()
@@ -149,7 +156,7 @@ export function useHeadingReview(progress: Ref<string>) {
   }
 
   return {
-    reset, runAi, setRole, setAll,
+    reset, runAi, setRole, setRoles, setAll,
     isTrusted, rows, gaps, aiHeadings, aiFailure, aiResume, levels, splitLevels, splitOffered, structure,
   }
 }

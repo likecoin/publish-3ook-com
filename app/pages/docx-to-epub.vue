@@ -362,7 +362,7 @@
                 :model-value="row.checked"
                 :disabled="isBusy"
                 :aria-label="row.text"
-                @update:model-value="setRole(row.index, $event ? roleOfLevel(row.level) : 'body')"
+                @update:model-value="setRole(row.index, $event ? roleOfLevel(row.level as 1 | 2 | 3) : 'body')"
               />
               <span
                 class="flex-1 min-w-0 truncate"

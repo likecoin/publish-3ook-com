@@ -133,7 +133,7 @@
           data-sentry-element="heading-level"
           size="sm"
           class="w-24"
-          @update:model-value="setRole(row.index, roleOfLevel($event as 1 | 2 | 3))"
+          @update:model-value="setRole(row.index, roleOfLevel($event as Level))"
         />
         <UBadge
           :color="row.source === 'word' ? 'neutral' : 'primary'"
@@ -166,6 +166,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Level } from '@likecoin/docx-to-epub/idml'
 import { roleOfLevel } from '~/utils/docxToEpub'
 import type { NavLevel } from '~/utils/inddQuestions'
 
@@ -176,8 +177,8 @@ const { headings, navLevel, disabled } = defineProps<{ headings: ReturnType<type
 const emit = defineEmits<{ ai: [options: { isResuming?: boolean, isFull?: boolean }], levels: [] }>()
 const { rows, gaps, aiHeadings, aiFailure, aiResume, isTrusted, splitLevels, setRole, setAll } = headings
 
-const LEVEL_ITEMS = computed(() => [1, 2, 3].map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })))
-const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8' }
+const LEVEL_ITEMS = computed(() => ([1, 2, 3, 4] as const).map(level => ({ label: $t('indd_to_epub.level', { level }), value: level })))
+const INDENTS: Record<number, string> = { 1: '', 2: 'pl-4', 3: 'pl-8', 4: 'pl-12' }
 
 // Titles ticked or moved here may be deeper than the contents go.
 const unlisted = computed(() => rows.value.filter(({ checked, level }) => checked && level > navLevel).length)
