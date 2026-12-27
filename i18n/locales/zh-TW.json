@@ -743,7 +743,7 @@
   "indd_to_epub.question_groups_help": "每行是一組樣式相同的標題，改級別時整組一起改。級別看從屬關係，不是看字的大小：下一級的標題屬於上一級。個別標題可在下一步修改。",
   "indd_to_epub.question_groups_untold": "沒有讀到印刷目次，級別只是按標題的樣式推斷，請核對。",
   "indd_to_epub.question_levels": "目錄和分頁對嗎？",
-  "indd_to_epub.question_names": "書名和作者對嗎？",
+  "indd_to_epub.question_names": "書籍資料對嗎？",
   "indd_to_epub.question_names_differ": "版權頁寫作「{printed}」",
   "indd_to_epub.question_names_same": "跟版權頁相同",
   "indd_to_epub.question_names_use": "改用版權頁的寫法",

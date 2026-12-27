@@ -743,7 +743,7 @@
   "indd_to_epub.question_groups_help": "Each line is a group of titles that are set alike, and they change level together. Levels tell what belongs under what, not how large the print is: a title belongs to the one above it of a higher level. Single titles can be changed in the next step.",
   "indd_to_epub.question_groups_untold": "No printed table of contents was found, so the levels are only a guess from how the titles are set. Please check them.",
   "indd_to_epub.question_levels": "Are the table of contents and the page breaks right?",
-  "indd_to_epub.question_names": "Are the title and the author right?",
+  "indd_to_epub.question_names": "Are the details of the book right?",
   "indd_to_epub.question_names_differ": "The imprint has “{printed}”",
   "indd_to_epub.question_names_same": "Same as in the imprint",
   "indd_to_epub.question_names_use": "Use what the imprint has",

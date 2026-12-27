@@ -16,10 +16,11 @@
       <UFormField
         v-for="{ key, printed, isSame } in named"
         :key="key"
-        :label="$t(`docx_to_epub.${key}_label`)"
+        :label="$t(key === 'date' ? 'indd_to_epub.date_label' : `docx_to_epub.${key}_label`)"
       >
         <UInput
           v-model="meta[key]"
+          :type="key === 'date' ? 'date' : 'text'"
           :disabled="disabled"
           class="w-full max-w-lg"
         />
@@ -44,7 +45,7 @@
             />
             {{ printed ? $t('indd_to_epub.question_names_differ', { printed }) : $t('indd_to_epub.question_title_unseen', { title: meta.title }) }}
             <UButton
-              v-if="printed"
+              v-if="printed && !(key === 'date' && printed.length < FULL_DATE)"
               color="neutral"
               variant="outline"
               size="xs"
@@ -149,6 +150,8 @@ const { rows, levels, splitLevels, splitOffered } = headings
 // Such a book cannot be downloaded.
 const isWrongFile = computed(() => versions.value.some(({ level }) => level === 'red'))
 const DIFFERENCES_SHOWN = 3
+/** A date that lacks the day, as 2026-12, cannot be put in the field as it is. */
+const FULL_DATE = '2026-12-31'.length
 /** What differs and where; the report has what to do about it. */
 const differences = computed(() => versions.value.flatMap((item) => {
   const [indd, pdf] = item.message.match(/\d+/g) ?? []

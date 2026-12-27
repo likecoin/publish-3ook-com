@@ -13,6 +13,8 @@ import { hasAuthors, isNavLevelUnsure, isOfVersions, isSameTitle, isTitlePrinted
 export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>, headings: ReturnType<typeof useHeadingReview>, places: Ref<PagesOfFiles>) {
   const { t: $t } = useI18n()
   const navChoice = ref<NavLevel | null>(null)
+  /** The publisher that was filled in from an imprint, to go when that of another book is read. */
+  const filled = ref('')
 
   const rowOf = computed(() => new Map(headings.rows.value.map(row => [row.index, row])))
   /** The titles of each group that was made text, for them to come back together. */
@@ -37,7 +39,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
     if (!level) { dropped.value = new Map(dropped.value).set(id, new Set(own)) }
     headings.setRoles(own, level ? roleOfLevel(level) : 'body')
   }
-  watch(book, () => {
+  watch(book, (own) => {
+    if (own && (!meta.value.publisher?.trim() || meta.value.publisher === filled.value)) {
+      filled.value = own.named.publisher ?? ''
+      meta.value.publisher = filled.value
+    }
     navChoice.value = null
     dropped.value = new Map()
   }, { flush: 'sync' })
@@ -84,11 +90,14 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** What the imprint has, and whether what was typed goes by it, null where there is no telling; a title it does not label is only looked for. */
   const named = computed(() => {
     if (!titleTexts.value) { return [] }
-    const { title = null, author } = book.value?.named ?? {}
+    const { title = null, author, publisher, date } = book.value?.named ?? {}
     const typed = meta.value.title
     return [
       { key: 'title' as const, printed: title, isSame: title ? isSameTitle(typed, title) : isTitlePrinted(typed, titleTexts.value) },
       ...(author ? [{ key: 'author' as const, printed: author, isSame: hasAuthors(meta.value.author, author) }] : []),
+      ...(publisher ? [{ key: 'publisher' as const, printed: publisher, isSame: isSameTitle(meta.value.publisher ?? '', publisher) }] : []),
+      // Print mostly names the month alone, and the day is for the user to give.
+      ...(date ? [{ key: 'date' as const, printed: date, isSame: !!meta.value.date?.startsWith(date) }] : []),
     ]
   })
   /** What to ask of, by what the imprint has. */
@@ -98,8 +107,8 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** Whether the levels are told only by how the titles are set. */
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
-  /** Whether any answer is in doubt, without which none is asked. */
-  const isAnyUnsure = computed(() => named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
+  /** Whether any answer is in doubt or was filled in for the user, without which none is asked. */
+  const isAnyUnsure = computed(() => !!filled.value || named.value.some(({ isSame }) => isSame === false) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value)
 
   return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, printedLevelGiven, navLevel, isNavUnsure, named, namesAsked, versions, isAnyUnsure }
 }
