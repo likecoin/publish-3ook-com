@@ -124,10 +124,12 @@ export interface TitleCandidate extends HeadingCandidate<Level> {
 /** The lines the converter says may be titles, less those `known`, listed unticked so that whoever makes the book can tell. */
 export function possibleRows(groups: PossibleTitles[], paragraphs: ParaInfo[], known: { index: number }[]): TitleCandidate[] {
   const listed = new Set(known.map(({ index }) => index))
+  // Those of the printed contents are left out, so their places are not their indexes.
+  const textOf = new Map(paragraphs.map(({ index, text }) => [index, text]))
   // A look used again and again is likely one of small titles.
   return groups.flatMap(({ id, own }) => own
-    .filter(index => paragraphs[index] && !listed.has(index))
-    .map((index): TitleCandidate => ({ index, text: paragraphs[index]!.text, level: own.length > 1 ? 2 : 1, source: 'number', isHeading: false, possible: id })))
+    .filter(index => textOf.has(index) && !listed.has(index))
+    .map((index): TitleCandidate => ({ index, text: textOf.get(index)!, level: own.length > 1 ? 2 : 1, source: 'number', isHeading: false, possible: id })))
 }
 
 // More lines than this are ticked by group.

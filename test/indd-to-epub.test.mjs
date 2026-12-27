@@ -18,6 +18,11 @@ test('possibleRows lists what may be titles unticked, less what is listed alread
   assert.deepEqual(rows.map(({ index, level, isHeading, possible }) => [index, level, isHeading, possible]), [[1, 2, false, 1], [2, 1, false, 2]])
 })
 
+test('possibleRows goes by the indexes of lines, some of which are left out', () => {
+  const rows = possibleRows([{ id: 3, own: [3, 4] }], lines(5).filter(({ index }) => index !== 1 && index !== 4).map(one => ({ ...one, text: `第${one.index}行` })), [])
+  assert.deepEqual(rows.map(({ index, text }) => [index, text]), [[3, '第3行']])
+})
+
 test('possibleGroups parts them by group only where there are too many to go through', () => {
   const rowsOf = n => possibleRows([{ id: 0, own: lines(n).map(({ index }) => index).slice(0, -1) }, { id: n - 1, own: [n - 1] }], lines(n), [])
   assert.deepEqual(possibleGroups(rowsOf(30)), [])
