@@ -93,6 +93,8 @@ const MESSAGES: Record<string, string> = {
   'title-pages': 'The title page is kept whole as a picture, as its title and art are one design. Please check any letters of the title that are drawn as shapes',
   'title-page-lacks': 'The text of the title page lacks the book title, which may be drawn as a shape. Please add it',
   'pdf-only-picture': 'Pictures on $1 pages of the PDF are not in the EPUB. Please check the pages, and add the pictures if needed',
+  'captions-in-text': '$1 captions set among the text were put under their pictures, by how they are set and where they stand',
+  'captions-unsure': '$1 paragraphs are set like captions, but which picture they belong to is not certain. They stay in the text. Please check',
   'pictures-skipped': '$1 picture objects are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-judged': '$1 pictures are in the EPUB by the judgement of AI. Please check the pictures, their captions and their places',
   'pictures-overruled': 'AI took $1 pictures for decoration or was not sure of them, but they look like photographs or have captions, so they are in the EPUB. Please check, and delete them if they are not needed',
