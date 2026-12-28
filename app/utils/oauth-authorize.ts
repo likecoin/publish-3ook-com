@@ -76,3 +76,37 @@ export function getAuthorizeErrorState(status?: number, code?: string): Authoriz
   if (code && REJECTED_REQUEST_CODES.includes(code)) { return 'invalid_request' }
   return 'failed'
 }
+
+export const SCOPE_I18N_KEYS: Record<string, string> = {
+  'books:read': 'oauth_authorize.scope_books_read',
+  'sales:read': 'oauth_authorize.scope_sales_read',
+}
+
+// Consent is refused otherwise, so the read-only assurance never sits beside an unknown permission.
+export function hasOnlyKnownScopes(scopes: unknown): boolean {
+  return (
+    Array.isArray(scopes)
+    && scopes.length > 0
+    && scopes.every(scope => Object.hasOwn(SCOPE_I18N_KEYS, scope))
+  )
+}
+
+// Static hosting cannot send frame-ancestors, so the consent page has to check for itself.
+export function isFramed(win: { self: unknown, top: unknown }): boolean {
+  try {
+    return win.self !== win.top
+  }
+  catch {
+    return true
+  }
+}
+
+export function isSafeRedirectUrl(value: unknown): value is string {
+  if (typeof value !== 'string') { return false }
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol)
+  }
+  catch {
+    return false
+  }
+}

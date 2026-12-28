@@ -3,7 +3,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import './helpers/app-loader.mjs'
 
-const { parseAuthorizeQuery, getAuthorizeErrorState } = await import('../app/utils/oauth-authorize.ts')
+const {
+  parseAuthorizeQuery,
+  getAuthorizeErrorState,
+  isFramed,
+  isSafeRedirectUrl,
+  hasOnlyKnownScopes,
+} = await import('../app/utils/oauth-authorize.ts')
 
 const ok = {
   response_type: 'code',
@@ -84,4 +90,43 @@ test('getAuthorizeErrorState falls back to a retryable failure', () => {
   assert.equal(getAuthorizeErrorState(undefined, undefined), 'failed')
   assert.equal(getAuthorizeErrorState(500, 'INTERNAL'), 'failed')
   assert.equal(getAuthorizeErrorState(403, 'WALLET_NOT_SET'), 'failed')
+})
+
+test('isFramed is false for a top-level window', () => {
+  const win = {}
+  assert.equal(isFramed(Object.assign(win, { self: win, top: win })), false)
+})
+
+test('isFramed is true when the top window differs', () => {
+  assert.equal(isFramed({ self: {}, top: {} }), true)
+})
+
+test('isFramed is true when reading the top window throws', () => {
+  const win = {
+    self: {},
+    get top() { throw new Error('SecurityError') },
+  }
+  assert.equal(isFramed(win), true)
+})
+
+test('isSafeRedirectUrl accepts absolute http and https URLs', () => {
+  assert.equal(isSafeRedirectUrl('https://client.example/cb?code=a'), true)
+  assert.equal(isSafeRedirectUrl('http://localhost:1234/cb'), true)
+})
+
+test('isSafeRedirectUrl rejects other schemes, relative paths and non-strings', () => {
+  for (const value of ['javascript:alert(1)', 'data:text/html,x', '', '/cb', '//client.example/cb', undefined, null, {}]) {
+    assert.equal(isSafeRedirectUrl(value), false, String(value))
+  }
+})
+
+test('hasOnlyKnownScopes accepts the described scopes', () => {
+  assert.equal(hasOnlyKnownScopes(['books:read', 'sales:read']), true)
+  assert.equal(hasOnlyKnownScopes(['sales:read']), true)
+})
+
+test('hasOnlyKnownScopes refuses anything it cannot describe', () => {
+  for (const scopes of [['books:read', 'books:write'], ['toString'], [], undefined, 'books:read']) {
+    assert.equal(hasOnlyKnownScopes(scopes), false, String(scopes))
+  }
 })

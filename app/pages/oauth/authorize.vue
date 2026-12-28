@@ -8,6 +8,14 @@
       />
 
       <UAlert
+        v-else-if="view === 'framed' || view === 'unknown_scope'"
+        icon="i-heroicons-shield-exclamation"
+        color="error"
+        variant="soft"
+        :title="$t(`oauth_authorize.${view}`)"
+      />
+
+      <UAlert
         v-else-if="view === 'invalid_request'"
         icon="i-heroicons-exclamation-triangle"
         color="error"
@@ -78,7 +86,7 @@
                   name="i-heroicons-check-circle"
                   class="shrink-0 size-5 text-primary"
                 />
-                <span v-text="getScopeLabel(scope)" />
+                <span v-text="$t(SCOPE_I18N_KEYS[scope]!)" />
               </li>
             </ul>
           </div>
@@ -146,11 +154,6 @@ interface AuthorizePreview {
 
 type Decision = 'approve' | 'deny'
 
-const SCOPE_I18N_KEYS: Record<string, string> = {
-  'books:read': 'oauth_authorize.scope_books_read',
-  'sales:read': 'oauth_authorize.scope_sales_read',
-}
-
 // Signing in happens on this page, so the authorization query is never lost.
 definePageMeta({ requiresAuth: false })
 
@@ -170,6 +173,7 @@ useSeoMeta({
 const preview = ref<AuthorizePreview | null>(null)
 const errorState = ref<AuthorizeErrorState | null>(null)
 const pendingDecision = ref<Decision | null>(null)
+const isPageFramed = ref(false)
 
 const parsedQuery = computed(() => parseAuthorizeQuery(route.query))
 const authorizeRequest = computed(() => 'request' in parsedQuery.value ? parsedQuery.value.request : null)
@@ -181,23 +185,19 @@ const previewKey = computed(() => {
 })
 
 const view = computed(() => {
+  if (isPageFramed.value) { return 'framed' }
   // The session check comes first, since the prerendered page has no query to parse.
   if (!isAuthenticated.value && isRestoringSession.value) { return 'loading' }
   if (!authorizeRequest.value || errorState.value === 'invalid_request') { return 'invalid_request' }
   if (!isAuthenticated.value) { return 'sign_in' }
   if (errorState.value === 'not_enabled') { return 'not_enabled' }
-  if (preview.value) { return 'consent' }
+  if (preview.value) { return hasOnlyKnownScopes(preview.value.scopes) ? 'consent' : 'unknown_scope' }
   return errorState.value ? 'error' : 'loading'
 })
 
 const errorMessage = computed(() => errorState.value === 'rate_limited'
   ? $t('oauth_authorize.rate_limited')
   : $t('oauth_authorize.failed'))
-
-function getScopeLabel(scope: string) {
-  const key = SCOPE_I18N_KEYS[scope]
-  return key ? $t(key) : scope
-}
 
 async function handleError(error: unknown) {
   const status = error instanceof FetchError ? error.statusCode : undefined
@@ -252,7 +252,7 @@ async function decide(decision: Decision) {
     state: request.state,
   }
   try {
-    const { redirectTo } = await apiFetch<{ redirectTo: string }>(
+    const response = await apiFetch<{ redirectTo?: unknown }>(
       decision === 'approve'
         ? endpoints.API_POST_OAUTH_AUTHORIZE_APPROVE
         : endpoints.API_POST_OAUTH_AUTHORIZE_DENY,
@@ -269,22 +269,32 @@ async function decide(decision: Decision) {
           : body,
       },
     )
-    // The buttons stay disabled while the browser leaves the page.
-    window.location.assign(redirectTo)
+    // The account may have changed while the request was in flight.
+    if (key === previewKey.value) {
+      if (isSafeRedirectUrl(response?.redirectTo)) {
+        // The buttons stay disabled while the browser leaves the page.
+        window.location.assign(response.redirectTo)
+        return
+      }
+      preview.value = null
+      errorState.value = 'failed'
+    }
   }
   catch (error) {
-    pendingDecision.value = null
     if (key === previewKey.value) {
       await handleError(error)
     }
   }
+  // Released only once this request settles, so two decisions are never outstanding.
+  pendingDecision.value = null
 }
 
 onMounted(() => {
+  isPageFramed.value = isFramed(window)
+  if (isPageFramed.value) { return }
   watch(previewKey, () => {
     preview.value = null
     errorState.value = null
-    pendingDecision.value = null
     loadPreview()
   }, { immediate: true })
 })
