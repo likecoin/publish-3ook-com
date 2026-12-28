@@ -23,6 +23,11 @@ const MESSAGES: Record<string, string> = {
   'left-out-note-number': 'Left out of the EPUB: typed note numbers, $1 paragraphs, $2 characters',
   'left-out-in-picture': 'Left out of the text: words inside pictures, now in the picture descriptions, $1 paragraphs, $2 characters',
   'left-out-title-ornament': 'Left out of the EPUB: ornaments between the parts of a title, $1 paragraphs, $2 characters',
+  'page-grounds': 'Pages of $1 parts have a full-page background colour, and are now in boxes with a light background',
+  'page-grounds-unsure': 'Some pages have a full-page background colour, but where it begins or ends in the text is not certain, so no box was added. Please check',
+  'banners-unsure': 'Some pages have large lettering at the top, but the order of its words, or whether it is a running head, is not certain. It is not in the EPUB. If it is a title, please add it',
+  'pictures-with-text': 'The pictures and text on $1 pages could not be told apart, so they are in the EPUB as printed, with their text. The words in the pictures may repeat the text. Please check, and crop or delete them if they are not needed',
+  'turned-without-caption': 'Sideways pictures on $1 pages were turned upright, but the INDD has no caption text to use for them (it may be drawn in the picture). Their alternative text has only the title and the picture number. Please add the captions',
   'picture-lying': '$1 pages may have pictures lying on their side, but which way is up is not certain. They are in the EPUB as printed. Please check, and turn them if needed',
   'picture-order': '$1 pages have more than one picture. Their order and the places of their captions were worked out from the layout. Please check',
   'tables-as-text': '$1 tables are given as lines of text without rules. Please check the order',
@@ -291,11 +296,13 @@ export function inEnglish(item: ReportItem): ReportItem {
     : item.message.match(/\d+/g) ?? []
   const variant = VARIANTS[item.code]
   const message = variant && item.message.includes(variant[0]) ? variant[1] : MESSAGES[item.code]
+  // Where a page of the PDF has two of the book, its own number of pages follows.
+  const [, files] = /（PDF 檔有 (\d+) 頁，跨頁當作兩頁計算）/.exec(item.message) ?? []
   // A message with fewer numbers than its English one has changed, and is better as it is.
   const isKnown = !!message && [...message.matchAll(/\$(\d)/g)].every(([, n]) => numbers[Number(n) - 1] !== undefined)
   return {
     ...item,
-    message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!) : item.message,
+    message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!).replace(/(?<=the PDF has \d+)(?=,)/, files ? ` (${files} in the file, with each spread counted as two)` : '') : item.message,
     ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => [...DETAILS[item.code] ?? [], ...ANYWHERE].reduce((said, [pattern, english]) => said.replace(pattern, english as string), line)).join('\n') }),
   }
 }
