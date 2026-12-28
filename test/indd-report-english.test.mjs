@@ -40,6 +40,16 @@ test('inEnglish tells when two versions could not be matched', () => {
   const said = rest => inEnglish(item('versions-differ', `INDD 有 387 頁，PDF 有 400 頁。${rest}`)).message
   assert.match(said('未能重新對位，圖片和獨立文字的位置可能不準'), /387 pages and the PDF has 400.*wrong places/)
   assert.match(said('已按各章的文字重新對位'), /matched again by the text/)
+  const spreads = rest => inEnglish(item('versions-differ', `INDD 有 287 頁，PDF 有 285 頁（PDF 檔有 144 頁，跨頁當作兩頁計算），兩份檔案可能不是同一版。${rest}`)).message
+  for (const rest of ['已按各章的文字重新對位', '未能重新對位']) {
+    assert.match(spreads(rest), /^The INDD has 287 pages and the PDF has 285 \(144 in the file, with each spread counted as two\), so/)
+  }
+})
+
+test('inEnglish says that AI may still judge the pictures left out, where the message does', () => {
+  const said = rest => inEnglish(item('pictures-skipped', `有 9 個圖片物件沒有放入 EPUB，請按頁碼核對；${rest}`)).message
+  assert.match(said('可返回「確認章名」一步按「讓 AI 判斷」補回，或自行補圖'), /^9 picture objects.*go back to “Headings” and press “Let AI judge”/)
+  assert.doesNotMatch(said('如需要，請自行補圖'), /go back/)
 })
 
 test('inEnglish says what is told of a book in several files', () => {

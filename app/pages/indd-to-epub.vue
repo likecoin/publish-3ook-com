@@ -5,6 +5,11 @@
          so phones get the same buttons in each card's footer. -->
       <template #right>
         <div class="hidden sm:flex items-center gap-2">
+          <p
+            v-if="nextHint"
+            class="hidden lg:block text-sm text-muted text-right"
+            v-text="nextHint"
+          />
           <UButton
             v-if="step > 1"
             v-bind="backButton"
@@ -401,6 +406,11 @@
               class="text-sm text-muted text-right"
               v-text="$t('docx_to_epub.create_book_hint')"
             />
+            <p
+              v-else-if="nextHint"
+              class="text-sm text-muted text-right"
+              v-text="nextHint"
+            />
             <UButton
               v-if="step > 1"
               v-bind="backButton"
@@ -544,11 +554,12 @@ const areFilesReady = computed(() => {
   return !isInFiles.value || !files.plan.value || (files.isReady.value && !files.unusedOf(pdfs.value).length)
 })
 
+const isPictureChoiceDue = computed(() => step.value === 3 && pictures.isUndecided.value)
 const canGoNext = computed(() => {
   switch (step.value) {
     case 1: return !!(areFilesReady.value && cover.value && meta.value.title.trim() && meta.value.author.trim())
     case 2: return !!(book.value && !questions.jacketUnsaid.value.length && meta.value.title.trim() && meta.value.author.trim())
-    case 3: return !!book.value
+    case 3: return !!book.value && !isPictureChoiceDue.value
     default: return !!result.value && !hasUnappliedChoices.value
   }
 })
@@ -648,6 +659,7 @@ const backButton = computed(() => ({
   label: $t('publish_wizard.back'),
   onClick: () => goToStep(step.value - 2),
 }))
+const nextHint = computed(() => (isPictureChoiceDue.value && !isBusy.value ? $t('indd_to_epub.judge_first') : ''))
 const nextButton = computed(() => ({
   label: step.value !== 1 || !isInFiles.value ? $t('publish_wizard.next') : $t(isToCheck.value ? 'indd_to_epub.files_check' : 'indd_to_epub.files_confirm'),
   loading: isBusy.value,
