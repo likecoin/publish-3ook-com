@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 import { inEnglish } from '../app/utils/inddReportEnglish.ts'
+import { nameItemPages } from '../app/utils/inddFiles.ts'
 
 const item = (code, message, detail) => ({ level: 'yellow', code, message, ...(detail && { detail }) })
 
@@ -128,4 +129,18 @@ test('inEnglish leaves no Chinese of the converter in a detail, nor any stuck to
   const versions = said('versions-differ', 'PDF 第 9 頁之前：INDD 少 2 頁\nINDD 有 3 頁正文在 PDF 沒有對應的頁，EPUB 已保留這些文字\nINDD 第 1#3、1#4 頁在 PDF 沒有，EPUB 已保留這些頁的文字；如是書衣，請自行刪去\n約 12% 的段落在 PDF 的次序不同，EPUB 按 INDD 排列\n各章在兩份檔案相差的頁數不一')
   assert.doesNotMatch(versions, /\p{Script=Han}/u)
   assert.match(versions, /^INDD page 1#3, 1#4: not in the PDF/m)
+})
+
+test('inEnglish says which pages the PDF lacks, and what was made of sentences, notes and pictures', () => {
+  const lacks = pages => inEnglish(item('versions-differ', 'INDD 有 9 頁，PDF 有 7 頁', `PDF 少了 INDD 第 ${pages} 頁`))
+  assert.equal(lacks('3、12').detail, 'The PDF lacks INDD page 3, 12')
+  const named = nameItemPages(lacks('1#3、2#iv'), { files: ['a.indd', 'b.indd'], pages: new Map() }).detail
+  assert.ok(named.includes('a.indd') && named.includes('b.indd') && !named.includes('#'), named)
+  const said = (code, message, detail) => inEnglish(item(code, message, detail))
+  assert.match(said('sentences-parted', '有 2 處句子可能在中間分成了兩段').message, /in 2 places\. This is not certain/)
+  assert.match(said('sentences-joined', '有 4 處句子因換頁或排滿一行而分成兩段').message, /in 4 places are joined again$/)
+  assert.match(said('picture-lying', '有 1 頁的圖可能是側放的').message, /^1 pages may have pictures lying on their side/)
+  const notes = said('typed-notes-drawn', '有 3 個註號在 INDD 是小圖形', 'PDF 第 8 頁：12')
+  assert.match(notes.message, /^3 note numbers are small drawings/)
+  assert.equal(notes.detail, 'PDF page 8: 12')
 })
