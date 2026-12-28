@@ -11,6 +11,7 @@ const {
   hasOnlyKnownScopes,
   toConnectedApps,
   getClientDisplayName,
+  isLoopbackRedirectUri,
 } = await import('../app/utils/oauth-authorize.ts')
 
 const ok = {
@@ -73,6 +74,19 @@ test('parseAuthorizeQuery accepts only S256 and response_type code', () => {
 test('getAuthorizeErrorState asks for a new login on a non first-party session', () => {
   assert.equal(getAuthorizeErrorState(401, undefined), 'login_required')
   assert.equal(getAuthorizeErrorState(403, 'OAUTH_FIRST_PARTY_ONLY'), 'login_required')
+})
+
+test('getAuthorizeErrorState asks for a new login when the session lacks the permission', () => {
+  assert.equal(getAuthorizeErrorState(403, 'INSUFFICIENT_PERMISSION'), 'login_required')
+})
+
+test('isLoopbackRedirectUri recognises only loopback hosts', () => {
+  for (const uri of ['http://localhost:1234/cb', 'http://127.0.0.1/cb', 'http://[::1]:8080/cb']) {
+    assert.equal(isLoopbackRedirectUri(uri), true, uri)
+  }
+  for (const uri of ['https://client.example/cb', 'http://localhost.example/cb', 'http://127.0.0.1.example/cb', 'not a url']) {
+    assert.equal(isLoopbackRedirectUri(uri), false, uri)
+  }
 })
 
 test('getAuthorizeErrorState separates not enabled and rate limited', () => {

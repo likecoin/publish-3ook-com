@@ -62,7 +62,14 @@ const REJECTED_REQUEST_CODES = [
 ]
 
 export function getAuthorizeErrorState(status?: number, code?: string): AuthorizeErrorState {
-  if (status === 401 || code === 'OAUTH_FIRST_PARTY_ONLY') { return 'login_required' }
+  // A session without the needed permission only recovers by signing in again.
+  if (
+    status === 401
+    || code === 'OAUTH_FIRST_PARTY_ONLY'
+    || (status === 403 && code === 'INSUFFICIENT_PERMISSION')
+  ) {
+    return 'login_required'
+  }
   if (status === 429) { return 'rate_limited' }
   if (code === 'MCP_NOT_ENABLED') { return 'not_enabled' }
   if (code && REJECTED_REQUEST_CODES.includes(code)) { return 'invalid_request' }
@@ -132,6 +139,17 @@ export function hasOnlyKnownScopes(scopes: unknown): boolean {
     && scopes.length > 0
     && scopes.every(scope => Object.hasOwn(SCOPE_I18N_KEYS, scope))
   )
+}
+
+const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]']
+
+export function isLoopbackRedirectUri(value: string): boolean {
+  try {
+    return LOOPBACK_HOSTNAMES.includes(new URL(value).hostname)
+  }
+  catch {
+    return false
+  }
 }
 
 // Static hosting cannot send frame-ancestors, so the consent page has to check for itself.

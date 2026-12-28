@@ -60,14 +60,26 @@
 
       <UCard v-else-if="preview">
         <div class="space-y-6">
-          <div>
+          <div class="space-y-2">
             <h2
-              class="text-lg font-bold break-words"
-              v-text="$t('oauth_authorize.request_heading', { client: getClientDisplayName(preview.clientName, preview.clientHost) })"
+              class="text-sm text-muted"
+              v-text="$t('oauth_authorize.request_heading')"
             />
+            <div>
+              <!-- The client picks its own name, so it is clamped to keep the verified host in view. -->
+              <p
+                class="text-lg font-bold break-words line-clamp-2"
+                v-text="getClientDisplayName(preview.clientName, preview.clientHost)"
+              />
+              <p
+                class="text-sm font-medium text-default break-all"
+                v-text="$t('oauth_authorize.verified_domain', { host: preview.clientHost })"
+              />
+            </div>
             <p
-              class="text-sm text-muted break-all"
-              v-text="$t('oauth_authorize.client_host', { host: preview.clientHost })"
+              v-if="authorizeRequest && isLoopbackRedirectUri(authorizeRequest.redirectUri)"
+              class="text-sm"
+              v-text="$t('oauth_authorize.loopback_notice')"
             />
           </div>
 
