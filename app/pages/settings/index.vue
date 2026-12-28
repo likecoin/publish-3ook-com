@@ -26,6 +26,8 @@
         <AccountPreferencesCard />
 
         <AccountStripeConnectCard />
+
+        <AuthorizedAppsCard />
       </template>
     </PageBody>
   </PageContainer>

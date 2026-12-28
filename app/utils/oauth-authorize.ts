@@ -82,6 +82,53 @@ export const SCOPE_I18N_KEYS: Record<string, string> = {
   'sales:read': 'oauth_authorize.scope_sales_read',
 }
 
+export interface OAuthGrant {
+  id: string
+  clientId: string
+  clientName: string
+  scopes: string[]
+  createdAt: number
+  lastUsedAt: number | null
+}
+
+export interface ConnectedApp {
+  id: string
+  name: string
+  host: string
+  scopes: { scope: string, labelKey?: string }[]
+  createdAt: number
+  lastUsedAt: number | null
+}
+
+// The client chooses its own name, so the host of its id is what tells who it really is.
+function getClientHost(clientId: string): string {
+  try {
+    return new URL(clientId).host || clientId
+  }
+  catch {
+    return clientId
+  }
+}
+
+export function toConnectedApps(grants: OAuthGrant[]): ConnectedApp[] {
+  return grants
+    .map(({ id, clientId, clientName, scopes, createdAt, lastUsedAt }) => {
+      const host = getClientHost(clientId)
+      return {
+        id,
+        name: clientName || host,
+        host,
+        scopes: scopes.map(scope => ({
+          scope,
+          labelKey: Object.hasOwn(SCOPE_I18N_KEYS, scope) ? SCOPE_I18N_KEYS[scope] : undefined,
+        })),
+        createdAt,
+        lastUsedAt,
+      }
+    })
+    .sort((a, b) => b.createdAt - a.createdAt)
+}
+
 // Consent is refused otherwise, so the read-only assurance never sits beside an unknown permission.
 export function hasOnlyKnownScopes(scopes: unknown): boolean {
   return (

@@ -9,6 +9,7 @@ const {
   isFramed,
   isSafeRedirectUrl,
   hasOnlyKnownScopes,
+  toConnectedApps,
 } = await import('../app/utils/oauth-authorize.ts')
 
 const ok = {
@@ -129,4 +130,54 @@ test('hasOnlyKnownScopes refuses anything it cannot describe', () => {
   for (const scopes of [['books:read', 'books:write'], ['toString'], [], undefined, 'books:read']) {
     assert.equal(hasOnlyKnownScopes(scopes), false, String(scopes))
   }
+})
+
+const grant = {
+  id: 'grant-1',
+  clientId: 'https://claude.ai/oauth/client.json',
+  clientName: 'Claude',
+  scopes: ['books:read', 'sales:read'],
+  createdAt: 1000,
+  lastUsedAt: 2000,
+}
+
+test('toConnectedApps describes a grant by name, client host and scope labels', () => {
+  assert.deepEqual(toConnectedApps([grant]), [{
+    id: 'grant-1',
+    name: 'Claude',
+    host: 'claude.ai',
+    scopes: [
+      { scope: 'books:read', labelKey: 'oauth_authorize.scope_books_read' },
+      { scope: 'sales:read', labelKey: 'oauth_authorize.scope_sales_read' },
+    ],
+    createdAt: 1000,
+    lastUsedAt: 2000,
+  }])
+})
+
+test('toConnectedApps keeps a scope it cannot describe, without a label', () => {
+  const [app] = toConnectedApps([{ ...grant, scopes: ['books:write', 'toString'] }])
+  assert.deepEqual(app.scopes, [
+    { scope: 'books:write', labelKey: undefined },
+    { scope: 'toString', labelKey: undefined },
+  ])
+})
+
+test('toConnectedApps shows the whole client id when it has no host', () => {
+  for (const clientId of ['not a url', 'urn:client:abc']) {
+    assert.equal(toConnectedApps([{ ...grant, clientId }])[0].host, clientId)
+  }
+})
+
+test('toConnectedApps reports a grant that was never used', () => {
+  assert.equal(toConnectedApps([{ ...grant, lastUsedAt: null }])[0].lastUsedAt, null)
+})
+
+test('toConnectedApps falls back to the host for a nameless client', () => {
+  assert.equal(toConnectedApps([{ ...grant, clientName: '' }])[0].name, 'claude.ai')
+})
+
+test('toConnectedApps lists the newest connection first', () => {
+  const apps = toConnectedApps([grant, { ...grant, id: 'grant-2', createdAt: 3000 }])
+  assert.deepEqual(apps.map(app => app.id), ['grant-2', 'grant-1'])
 })
