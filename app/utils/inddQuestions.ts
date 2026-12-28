@@ -12,10 +12,13 @@ const VARIANTS = new Map(['貓猫', '裡裏', '台臺', '為爲', '群羣', '麵
 export const wordsOf = (text: string) => lettersOf(text).toLowerCase().replace(/\p{Script=Han}/gu, letter => VARIANTS.get(letter) ?? letter)
 
 const SUBTITLE_MARK = /[\s：:｜|—–―\-（(《〈]/gu
+/** In other languages a space or a hyphen is within any title, so only one between spaces parts it. */
+const SUBTITLE_MARK_LATIN = /\s[-–]\s|[：:｜|—–―（(《〈]/gu
 /** A title, and what it is without its subtitle, wherever that may begin. */
 const titlesOf = (title: string) => {
   const trimmed = title.trim()
-  return [trimmed, ...[...trimmed.matchAll(SUBTITLE_MARK)].map(({ index }) => trimmed.slice(0, index))].map(wordsOf).filter(Boolean)
+  const mark = /\p{Script=Han}/u.test(trimmed) ? SUBTITLE_MARK : SUBTITLE_MARK_LATIN
+  return [trimmed, ...[...trimmed.matchAll(mark)].map(({ index }) => trimmed.slice(0, index))].map(wordsOf).filter(Boolean)
 }
 
 /** One that only lacks the subtitle of the other is the same. */
@@ -101,12 +104,21 @@ export function isTitlePrinted(title: string, { own, near, isSure }: TitleTexts)
 
 /** What is said of an author after the name: where they are from, or a name in another language. */
 const ASIDE = /[（(《〈「【[][^）)》〉」】\]]*[）)》〉」】\]]|[@＠][^、，,；;／/&\n]*/gu
-const authorsOf = (text: string) => text.replace(ASIDE, '').split(/[、，,；;／/&\n]/).map(wordsOf).filter(Boolean)
+const authorsOf = (text: string) => text.replace(ASIDE, '').split(/[、，,；;／/&\n]|\s+and\s+/i).map(wordsOf).filter(Boolean)
+
+/** Names joined by 與 or 和 are parted only where the other text has each, as these may be within a name. */
+function partedBy(names: string[], others: string[]): string[] {
+  return names.flatMap((name) => {
+    const parts = name.split(/[與和及]/)
+    return !others.includes(name) && parts.every(part => others.includes(part)) ? parts : [name]
+  })
+}
 
 /** Whether every author in print was typed too. */
 export function hasAuthors(typed: string, printed: string): boolean {
-  const names = authorsOf(typed)
-  return authorsOf(printed).every(name => names.includes(name))
+  const [own, inPrint] = [authorsOf(typed), authorsOf(printed)]
+  const names = partedBy(own, inPrint)
+  return partedBy(inPrint, own).every(name => names.includes(name))
 }
 
 /** The reports of a reading that the INDD and the PDF are not of one version. */

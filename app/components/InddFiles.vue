@@ -59,6 +59,7 @@
           />
           <InddPageRange
             v-if="isWhole"
+            :key="files.refusals.value.get(row.file) ?? 0"
             :range="row.pageRange ?? null"
             :name="row.name"
             :count="files.whole.value?.count ?? 0"

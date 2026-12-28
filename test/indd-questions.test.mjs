@@ -176,3 +176,19 @@ test('titleTextsOf takes the short pages before the first title and the imprint,
   assert.equal(isSure([title, page('長'.repeat(400)), chapter, imprint], 2), false)
   assert.equal(isSure([title, page('版'.repeat(400), { isImprint: true }), chapter], 2), true)
 })
+
+test('a name in English that is typed in part is not the same', () => {
+  assert.equal(isSameTitle('The', 'The Great Valley'), false)
+  assert.equal(isPublisherOf('Valley', 'Valley Books'), false)
+  assert.equal(isSameTitle('The Great Valley', 'The Great Valley: A Story'), true)
+  assert.equal(isSameTitle('The Great Valley', 'The Great Valley - A Story'), true)
+})
+
+test('hasAuthors takes authors joined by a word as those joined by a sign', () => {
+  assert.equal(hasAuthors('Jane Doe and John Roe', 'Jane Doe, John Roe'), true)
+  assert.equal(hasAuthors('Jane Doe, John Roe', 'Jane Doe and John Roe'), true)
+  assert.equal(hasAuthors('山田與林木', '山田、林木'), true)
+  assert.equal(hasAuthors('山田、林木', '山田和林木'), true)
+  assert.equal(hasAuthors('和田', '和田'), true)
+  assert.equal(hasAuthors('山田', '山田與林木'), false)
+})

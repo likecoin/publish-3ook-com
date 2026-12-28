@@ -2,7 +2,7 @@ import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel, Ta
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import { version } from '@likecoin/docx-to-epub/package.json'
 import type { ReviewFile } from '~/utils/docxReview'
-import type { AiFailure, BuildChoices, DocxPart } from '~/utils/docxToEpub'
+import type { AiFailure, BuildChoices, DocxPart, HeadingCandidate } from '~/utils/docxToEpub'
 import {
   articleSections,
   applyEditsToRows,
@@ -12,15 +12,21 @@ import {
   chapterGaps,
   cleanMeta,
   countAiHeadings,
+  confirmedTitles,
   coverMediaType,
   createGeneration,
   detectStructure,
+  editsForAll,
   headingCandidates,
+  isPdfRefused,
   isSameChoices,
+  isTableItem,
+  itemKey,
+  keptEdits,
   labelChapterNumbers,
+  lineNamed,
   paragraphsForAi,
   pdfFailure,
-  roleOfLevel,
   sleep,
   suggestSplitLevel,
   withoutHeading,
@@ -51,6 +57,13 @@ export function useDocxToEpub() {
   const analysis = shallowRef<AnalyzeResult | null>(null)
   const labels = shallowRef<StructureLabel[]>([])
   const edits = shallowRef(new Map<number, Role>())
+  // The rows settled one by one, which outlast another look by AI; ticking all does not.
+  let settled = new Set<number>()
+  // The titles ticked by hand that AI names no longer.
+  const confirmedByHand = shallowRef<HeadingCandidate[]>([])
+  // The line with the tab name over the text, null for none, and the line that the last build left out.
+  let tabLine: number | null | undefined
+  const droppedLine = ref<number | null>(null)
   const splitChoice = ref<1 | 2 | null>(null)
   // Unset until the author chooses, so the report still raises it.
   const altCaptions = ref<boolean>()
@@ -97,11 +110,16 @@ export function useDocxToEpub() {
     splitChoice.value = null
     altCaptions.value = undefined
     choices.value = { hasSpacing: true }
+    builtChoices.value = choices.value
+    tabLine = undefined
+    droppedLine.value = null
     structureGeneration.bump()
     docxBytes = null
     analysis.value = null
     labels.value = []
     edits.value = new Map()
+    settled = new Set()
+    confirmedByHand.value = []
     aiFailure.value = null
     aiResume.value = null
     completedBatches = []
@@ -209,11 +227,16 @@ export function useDocxToEpub() {
       ),
     )
     if (!outcome || !isCurrent()) { return }
-    labels.value = outcome.labels
-    // Cleared on failure too: an edit on an AI-only row would otherwise outlive it as a stray heading.
-    edits.value = new Map()
     aiFailure.value = outcome.failure
-    if (outcome.failure) { aiResume.value = { current: doneCount() + 1, total: batches.length } }
+    // What was settled before stands when AI fails.
+    if (outcome.failure) {
+      aiResume.value = { current: doneCount() + 1, total: batches.length }
+      return
+    }
+    const before = rows.value
+    labels.value = outcome.labels
+    confirmedByHand.value = confirmedTitles(before, settled, candidates.value)
+    edits.value = keptEdits(edits.value, settled, listed.value)
   }
 
   const isWordTrusted = computed(() => !!analysis.value?.headingsConsistent)
@@ -225,36 +248,38 @@ export function useDocxToEpub() {
         .map(row => ({
           ...row,
           ...(row.source === 'ai' && reviewed.value.numbered.has(row.index) && { source: 'number' as const }),
-          isHeading: row.isHeading && !reviewed.value.doubtful.has(row.index),
+          // One of a trusted Word file stays as Word has it, in the book too.
+          isHeading: row.isHeading && ((isWordTrusted.value && row.source === 'word') || !reviewed.value.doubtful.has(row.index)),
         }))
     : []))
   // Edits map over the candidates, so a tick does not re-walk every paragraph.
-  const rows = computed(() => applyEditsToRows(candidates.value, edits.value))
+  const listed = computed(() => [...candidates.value, ...confirmedByHand.value].sort((a, b) => a.index - b.index))
+  const rows = computed(() => applyEditsToRows(listed.value, edits.value))
   const gaps = computed(() => chapterGaps(analysis.value?.paragraphs ?? [], rows.value))
   const articleCount = computed(() => articleSections(analysis.value?.paragraphs ?? [], rows.value))
-  const suggestedSplitLevel = computed(() => suggestSplitLevel(rows.value))
+  const suggestedWithout = (line: number | null) => suggestSplitLevel(rows.value.filter(({ index }) => index !== line))
+  const suggestedSplitLevel = computed(() => suggestedWithout(droppedLine.value))
   // Follows the ticked headings until the author picks a level.
   const splitLevel = computed({
     get: () => splitChoice.value ?? suggestedSplitLevel.value,
     set: (level: 1 | 2) => { splitChoice.value = level },
   })
   watch([splitLevel, altCaptions], dropResult, { flush: 'sync' })
+  // Which blank lines stand out is told chapter by chapter, so the author is asked again.
+  watch(splitLevel, () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
   const aiHeadings = computed(() => countAiHeadings(candidates.value))
 
   function setRole(index: number, role: Role) {
     structureGeneration.bump()
+    settled.add(index)
     edits.value = new Map(edits.value).set(index, role)
   }
 
   function setAll(isChecked: boolean) {
-    const next = new Map(edits.value)
-    for (const row of rows.value) {
-      // Ticking all leaves out what is only suggested, which the author picks one by one.
-      if (isChecked && !row.isHeading) { continue }
-      next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
-    }
+    const next = editsForAll(rows.value, edits.value, isChecked)
+    for (const index of next.changed) { settled.delete(index) }
     structureGeneration.bump()
-    edits.value = next
+    edits.value = next.edits
   }
 
   /** Goes on with the AI once signed in, unless the author has meanwhile left or gone on without it. */
@@ -288,7 +313,10 @@ export function useDocxToEpub() {
     analysis.value = outcome.analysis
     if (only?.tabNames.length && !isMergedForTabNames) {
       choices.value = { ...choices.value, dropTabName: !only.keepTabNames }
-      if (!only.keepTabNames) { analysis.value = withoutHeading(outcome.analysis, only.tabNames[0]!) }
+      if (!only.keepTabNames) {
+        analysis.value = withoutHeading(outcome.analysis, only.tabNames[0]!)
+        tabLine = null
+      }
     }
     if (!analysis.value.headingsConsistent) {
       await runAi()
@@ -299,8 +327,15 @@ export function useDocxToEpub() {
   async function openPdfs(pdfs: File[]) {
     const opened = await Promise.all(pdfs.map(async (file) => {
       try { return { file, document: await getPdfDocument(await file.arrayBuffer()) } }
-      catch (error) { return { file, failure: pdfFailure(error) } }
+      catch (error) { return isPdfRefused(error) ? { file, failure: pdfFailure(error) } : { file, error } }
     }))
+    // pdf.js or its files failed to load, which tells nothing of the PDF.
+    const unloaded = opened.find(one => 'error' in one)
+    if (unloaded) {
+      tablePdfs.value = []
+      await Promise.all(opened.map(({ document }) => document?.destroy()))
+      throw unloaded.error
+    }
     tablePdfError.value = opened
       .flatMap(({ file, failure }) => failure ? [$t(`docx_to_epub.tables_pdf_${failure}`, { file: file.name })] : [])
       .join('\n')
@@ -348,6 +383,10 @@ export function useDocxToEpub() {
     const coverFile = cover.value
     const mediaType = coverFile && coverMediaType(coverFile)
     const chosen = { ...choices.value }
+    // Without the tab name chapters may be split at another level, where the blank lines are asked of again.
+    const dropped = chosen.dropTabName ? tabLine ?? null : null
+    const level = splitChoice.value ?? suggestedWithout(dropped)
+    if (level !== splitLevel.value) { chosen.sceneBreaks = undefined }
     const tables = tableCapture.value ?? undefined
     const chosenTableChanges = tableChanges.value
     resumeGeneration.bump()
@@ -370,7 +409,7 @@ export function useDocxToEpub() {
           edits.value,
         ),
         options: {
-          splitLevel: splitLevel.value,
+          splitLevel: level,
           altCaptions: altCaptions.value,
           sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks],
           stripTitleMarks: chosen.stripTitleMarks,
@@ -389,8 +428,16 @@ export function useDocxToEpub() {
       throw error
     })
     if (!isCurrent()) { return }
+    // Only now, as another level takes the last EPUB off the page.
+    droppedLine.value = dropped
     // Only other choices rebuild over a result, and an item they leave as it was needs no second look.
     if (!result.value) { confirmed.value = new Set() }
+    // Those of tables were of the pictures of another PDF.
+    else if (chosenTableChanges !== builtTableChanges.value) {
+      const stale = new Set(result.value.report.filter(isTableItem).map(itemKey))
+      confirmed.value = new Set([...confirmed.value].filter(key => !stale.has(key)))
+    }
+    if (tabLine === undefined) { tabLine = (built.tabName ? lineNamed(analysis.value?.paragraphs ?? [], built.tabName)?.index : null) ?? null }
     result.value = built
     builtChoices.value = chosen
     builtTableChanges.value = chosenTableChanges

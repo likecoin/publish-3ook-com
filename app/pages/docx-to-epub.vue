@@ -68,10 +68,17 @@
                 icon="i-heroicons-document-arrow-up"
                 layout="list"
                 multiple
+                reset
                 :preview="files.length < 2"
                 :label="$t('docx_to_epub.docx_drop')"
                 :description="$t('docx_to_epub.docx_hint')"
                 class="w-full min-h-40"
+              />
+              <p
+                v-if="replacedNotice"
+                class="mt-2 text-sm text-warning break-words"
+                role="status"
+                v-text="replacedNotice"
               />
               <UButton
                 v-if="files.length && rejected.length"
@@ -577,6 +584,7 @@ import type { RejectedFile } from '~/utils/docxToEpub'
 import {
   COVER_ACCEPT,
   DOCX_ACCEPT,
+  acceptedManuscripts,
   coverMediaType,
   blockingItems,
   groupReport,
@@ -670,7 +678,9 @@ const STEP_TITLE_KEYS: Record<Step, string> = {
   4: 'docx_to_epub.download_title',
 }
 
-const isBusy = computed(() => !!progress.value)
+/** Whether the files just chosen are still being looked at, before which there is nothing to go on with. */
+const isSorting = ref(false)
+const isBusy = computed(() => !!progress.value || isSorting.value)
 const cardTitle = computed(() => $t(STEP_TITLE_KEYS[step.value]))
 // UStepper reads a numeric model value as a 0-based index, not as an item value.
 const steps = computed(() => (['upload', 'headings', 'preview', 'download'] as const).map((key, index) => ({
@@ -693,6 +703,8 @@ const docxError = computed(() => (['doc', 'locked', 'damaged', 'other'] as const
     : []
 }).join('\n'))
 const coverError = ref('')
+/** Which files took the place of others of the same name. */
+const replacedNotice = ref('')
 
 const docxGeneration = createGeneration()
 
@@ -702,17 +714,22 @@ const docxModel = computed({
   set: async (chosen: File[] | null | undefined) => {
     docxGeneration.bump()
     const isCurrent = docxGeneration.start()
+    isSorting.value = true
     try {
       const sorted = await Promise.all((chosen ?? []).map(async file => ({ file, kind: await manuscriptKind(file) })))
       if (!isCurrent()) { return }
+      // A manuscript chosen again takes the place of the one before.
+      const { files: accepted, replaced } = acceptedManuscripts(sorted)
+      replacedNotice.value = replaced.length ? $t('docx_to_epub.docx_replaced', { files: replaced.join($t('docx_to_epub.list_separator')) }) : ''
       // With nothing accepted yet, or all taken away, a new choice starts afresh.
       const earlier = files.value.length && sorted.length ? rejected.value : []
       rejected.value = stillRejected(earlier, sorted.map(({ file, kind }) => ({ name: file.name, kind })))
-      await setFiles(sorted.filter(({ kind }) => kind === 'docx').map(({ file }) => file))
+      await setFiles(accepted)
     }
     catch (error) {
       showErrorToast($t('docx_to_epub.analyze_failed'), { description: (error as Error)?.message })
     }
+    finally { if (isCurrent()) { isSorting.value = false } }
   },
 })
 const coverModel = computed({

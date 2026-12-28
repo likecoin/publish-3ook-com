@@ -6,16 +6,19 @@ import {
   applyEditsToRows,
   applyUserEdits,
   chapterGaps,
+  confirmedTitles,
   countAiHeadings,
   createGeneration,
   detectStructure,
+  editsForAll,
+  keptEdits,
   outlineFromLabels,
   paragraphsForAi,
   roleOfLevel,
   withFourthLevel,
 } from '~/utils/docxToEpub'
 import type { SplitLevel, TitleCandidate } from '~/utils/inddToEpub'
-import { SPLIT_LEVELS_OFFERED, addedRows, confirmedTitles, isNeverListed, isWithinChapter, keptEdits, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
+import { SPLIT_LEVELS_OFFERED, addedRows, isNeverListed, isWithinChapter, levelToStart, linesWith, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '~/utils/inddToEpub'
 
 type Role = IdmlLabel['role']
 
@@ -26,8 +29,8 @@ export interface TitleLines {
   isJoined: (first: number) => boolean
   /** Gives the paragraphs anew. */
   join: (first: number, second: number) => ParaInfo[]
-  /** Gives them too, with the lines now apart that were not joined by hand, which were never on their own. */
-  part: (first: number) => { paragraphs: ParaInfo[], others: number[] }
+  /** Gives them too, with the lines now apart, and which of these were not joined by hand and so never on their own. */
+  part: (first: number) => { paragraphs: ParaInfo[], apart: number[], others: number[] }
 }
 /** Those of a book, which keeps what is joined. */
 export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
@@ -42,8 +45,8 @@ export async function titleLinesOf(book: IdmlBook): Promise<TitleLines> {
       return titleInfos(book)
     },
     part: (first) => {
-      const others = partTitle(book, first, byHand).filter(index => !byHand.delete(index))
-      return { paragraphs: titleInfos(book), others }
+      const apart = partTitle(book, first, byHand)
+      return { paragraphs: titleInfos(book), apart, others: apart.filter(index => !byHand.delete(index)) }
     },
   }
 }
@@ -75,6 +78,8 @@ export function useHeadingReview(progress: Ref<string>) {
   // The lines picked from the text by hand, with the levels they started with.
   const added = shallowRef(new Map<number, Level>())
   const lines = shallowRef<TitleLines | null>(null)
+  // What the first of the lines joined by hand was before, for when they are parted.
+  let beforeJoin = new Map<number, { role?: Role, isSettled: boolean, given?: Role }>()
   // The numbers alone over the sections of chapters, the titles of signed pieces, and those that only how they are set tells.
   const kinds = shallowRef<TitleKinds | null>(null)
   const inferred = computed(() => new Set(kinds.value?.repeated.flatMap(({ own }) => own)))
@@ -101,6 +106,7 @@ export function useHeadingReview(progress: Ref<string>) {
     confirmed.value = []
     added.value = new Map()
     lines.value = nextLines
+    beforeJoin = new Map()
     kinds.value = nextKinds
     splitChoice.value = null
     aiFailure.value = null
@@ -219,21 +225,37 @@ export function useHeadingReview(progress: Ref<string>) {
     if (second === undefined || !lines.value) { return }
     generation.bump()
     const [one, other] = [first, second].map(at => rows.value.find(({ index }) => index === at))
+    const earlier = beforeJoin.get(first)
+    // What was decided since the last join is what to go back to.
+    const before = earlier && earlier.given === edits.value.get(first) ? earlier : { role: edits.value.get(first), isSettled: settled.has(first) }
     // The whole is a title where either line is, whatever its words together read as.
     const ticked = [one, other].find(row => row?.checked)
     if (ticked) { setRole(first, roleOfLevel(ticked.level)) }
+    beforeJoin.set(first, { ...before, given: edits.value.get(first) })
     paragraphs.value = lines.value.join(first, second)
   }
   function part(first: number) {
     if (!lines.value) { return }
     generation.bump()
     const row = rows.value.find(({ index }) => index === first)
-    const { paragraphs: next, others } = lines.value.part(first)
+    const { paragraphs: next, apart, others } = lines.value.part(first)
     if (row) {
       // Each has to be in the list for it to be unticked.
       if (row.checked) { added.value = new Map([...added.value, ...others.map(index => [index, row.level] as const)]) }
       setRoles(others, row.checked ? roleOfLevel(row.level) : 'body')
     }
+    // A line that others were joined to may itself have been joined to the one before.
+    const roles = new Map(edits.value)
+    for (const index of [first, ...apart]) {
+      const before = beforeJoin.get(index)
+      beforeJoin.delete(index)
+      // What was decided since goes before what was there, and one that AI names no longer is in the book by its edit alone.
+      if (!before || before.given !== roles.get(index) || (!before.role && confirmed.value.some(row => row.index === index))) { continue }
+      if (before.role) { roles.set(index, before.role) }
+      else { roles.delete(index) }
+      if (!before.isSettled) { settled.delete(index) }
+    }
+    edits.value = roles
     paragraphs.value = next
   }
 
@@ -247,14 +269,9 @@ export function useHeadingReview(progress: Ref<string>) {
 
   function setAll(isChecked: boolean) {
     generation.bump()
-    const next = new Map(edits.value)
-    for (const row of rows.value) {
-      // Ticking all leaves out what is only suggested, which the author picks one by one.
-      if (isChecked && !row.isHeading) { continue }
-      settled.delete(row.index)
-      next.set(row.index, isChecked ? roleOfLevel(row.level) : 'body')
-    }
-    edits.value = next
+    const next = editsForAll(rows.value, edits.value, isChecked)
+    for (const index of next.changed) { settled.delete(index) }
+    edits.value = next.edits
   }
 
   return {

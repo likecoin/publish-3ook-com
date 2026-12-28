@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
-import { applyUserEdits, cleanMeta, detectStructure, isPdfRefused, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { addedRows, confirmedTitles, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isUnlisted, keptEdits, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { applyUserEdits, cleanMeta, confirmedTitles, detectStructure, isPdfRefused, keptEdits, outlineFromLabels } from '../app/utils/docxToEpub.ts'
+import { addedRows, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isUnlisted, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -221,7 +221,8 @@ test('judgePages gives up on a reply that never comes, asks three times more, th
   const timeout = AbortSignal.timeout.bind(AbortSignal)
   t.mock.method(AbortSignal, 'timeout', (ms) => {
     limits.push(ms)
-    return timeout(200)
+    // Long enough for the page that is answered, on a busy computer too.
+    return timeout(1000)
   })
   const asked = []
   const server = createServer((request, response) => {

@@ -99,3 +99,30 @@ test('one file taken with some pages of a PDF has its pages told by where they a
   assert.equal(nameFilePages('PDF 第 1、4 頁：晨霧', places), 'PDF 第 3、6 頁：晨霧')
   assert.equal(nameFilePages('PDF 第 1 頁：晨霧', { files: [], pages: new Map() }), 'PDF 第 1 頁：晨霧')
 })
+
+test('files go by their volumes, and those before and after the chapters stand there', () => {
+  const sorted = names => inOrder(names.map(name => ({ name, pages: ['1', '2'] }))).map(({ name }) => name)
+  assert.deepEqual(sorted(['山谷下冊', '山谷上冊', '山谷中冊']), ['山谷上冊', '山谷中冊', '山谷下冊'])
+  assert.deepEqual(sorted(['山谷（下）', '山谷（上）']), ['山谷（上）', '山谷（下）'])
+  assert.deepEqual(sorted(['後記', '附錄五', '附錄四', '第十一章', '第二章', '自序', '山谷_前言']), ['山谷_前言', '自序', '第二章', '第十一章', '附錄四', '附錄五', '後記'])
+  // Numbers at the head go before all that a name says.
+  assert.deepEqual(sorted(['03 附錄', '04 山谷', '01 後記', '02 序']), ['01 後記', '02 序', '03 附錄', '04 山谷'])
+})
+
+test('a name that only has cover within a word is of no cover', () => {
+  const isCover = name => isCoverFile({ name: `${name}.indd`, count: 3, width: 420 }, 420)
+  for (const name of ['03 Discovery', '03Recovery', 'undercover', 'Coverage']) { assert.equal(isCover(name), false, name) }
+  for (const name of ['cover_v2', 'BookCover', 'ValleyCover', 'back-cover', '01Jacket', 'CoverFinal', 'CoverTW', 'BookCoverTitle', 'CoverEdit', 'coverv2', 'dustjacket', 'paperbackcover', 'COVER', '封面']) { assert.equal(isCover(name), true, name) }
+})
+
+test('pages missing after a file with a preface are told of', () => {
+  const row = (name, pages) => ({ name, pages, pdf: `${name}.pdf`, pdfPages: pages.length, likeness: 1 })
+  const numbers = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i))
+  assert.deepEqual(problems([row('a', ['i', 'ii', 'iii', ...numbers(1, 10)]), row('b', numbers(15, 20))]).map(([problem]) => problem), ['pages-missing'])
+  assert.deepEqual(problems([row('a', ['i', 'ii', 'iii']), row('b', numbers(5, 20))]), [])
+})
+
+test('a PDF that lacks pages is told of where it is known to have one page on each', () => {
+  const told = isInSpreads => problems([{ name: 'a', pages: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], pdf: 'a.pdf', pdfPages: 6, likeness: 1, isInSpreads }]).map(([problem]) => problem)
+  assert.deepEqual([told(false), told(true), told(undefined)], [['fewer-pdf-pages'], [], []])
+})

@@ -1,7 +1,7 @@
 import type { PdfPage, PdfSource } from '@likecoin/docx-to-epub'
 import type { PairPages } from '~/utils/inddPairPages'
 import type { AlignedPages, PageRange, PageText } from '~/utils/inddRanges'
-import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, spreadCount, usualWidth, withBlanks } from '~/utils/inddRanges'
+import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, pageGaps, pageLines, pagesIn, pagesWithText, rangeSpan, sparePages, spreadCount, usualWidth, widthOf, withBlanks } from '~/utils/inddRanges'
 
 interface Whole {
   count: number
@@ -58,9 +58,8 @@ export function useWholePdf() {
       onPage(number, source.numPages)
       const page = await source.page(number)
       if (!isCurrent()) { return }
-      const [left, , right] = page.trim ?? page.view
       lines.push(pageLines(page))
-      widths.push(right! - left!)
+      widths.push(widthOf(page))
       boxes.push({ view: page.view, trim: page.trim, rotate: page.rotate })
     }
     texts = own
@@ -169,7 +168,7 @@ export function useWholePdf() {
       if (!gaps.length) { return [] }
       const own = gaps.flatMap(gap => gap.pages)
       const pictured = [...texts.get(file)!.pictured].map(at => pages[at]!).filter(page => own.includes(page))
-      return [{ key: `missing:${file.name}:${own}`, kind: 'missing', pages: [], blanks: 0, missing: { name: file.name, pages: own, count: gaps.reduce((sum, { count }) => sum + count, 0), pictured } }]
+      return [{ key: `missing:${file.name}:${gaps.map(({ pages, count }) => `${pages}=${count}`)}`, kind: 'missing', pages: [], blanks: 0, missing: { name: file.name, pages: own, count: gaps.reduce((sum, { count }) => sum + count, 0), pictured } }]
     })
     return [...groups, ...missing]
   }

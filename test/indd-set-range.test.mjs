@@ -57,6 +57,7 @@ test('pages that fail to be read as they are changed leave the files as they wer
   look = async () => { throw new Error('page 5 is damaged') }
   await assert.rejects(files.setRange(1, { from: 5, to: 5 }), /page 5 is damaged/)
   assert.equal(files.plan.value, before)
+  assert.equal(files.refusals.value.get(indds[1]), 1, 'the fields are to show it again')
 
   look = async () => {}
   await files.setRange(1, { from: 5, to: 5 })

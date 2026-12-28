@@ -2,10 +2,10 @@ import type { PdfSource } from '@likecoin/docx-to-epub'
 import type { FilePair } from '@likecoin/docx-to-epub/idml'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRow } from '~/utils/inddFiles'
-import { BLOCKING_PROBLEMS, WRONG, byName, fileNotes, inOrder, isCounted, isCoverFile, suggestPairs } from '~/utils/inddFiles'
+import { BLOCKING_PROBLEMS, WRONG, byName, fileNotes, inOrder, isAboutHalf, isCounted, isCoverFile, suggestPairs } from '~/utils/inddFiles'
 import type { PairPages } from '~/utils/inddPairPages'
 import type { PageRange } from '~/utils/inddRanges'
-import { overlapping, pagesIn, rangeSpan } from '~/utils/inddRanges'
+import { idmlPageWidth, isInSpreads, overlapping, pagesIn, rangeSpan, sizeOf, widthOf } from '~/utils/inddRanges'
 import type { LeftOut } from '~/utils/inddLeftOut'
 import { moveItem } from '~/utils/docxToEpub'
 import { isPdfIncomplete, pdfSource } from '~/utils/pdf'
@@ -25,6 +25,8 @@ export interface FileEntry {
   /** Where its text was found, for one with no range. */
   foundAt?: PageRange[]
 }
+/** With whether a PDF of about half the pages has two on each. */
+type KnownPair = FilePair & { isInSpreads?: boolean }
 type CheckKind = 'convert' | 'pdf' | 'compare' | 'find'
 
 const NO_PAGES: PdfSource = { numPages: 0, page: () => Promise.reject(new Error('No page')), render: () => Promise.reject(new Error('No page')) }
@@ -36,13 +38,17 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   // Kept by file, so that adding one more does not read the rest again.
   const indds = new Map<File, ReadIndd>()
   const pdfs = new Map<File, OpenedPdf>()
-  const pairs = new WeakMap<File, Map<File | null, Map<string, FilePair>>>()
+  const pairs = new WeakMap<File, Map<File | null, Map<string, KnownPair>>>()
+  /** The PDFs being opened, so that two that ask for one at once get the same. */
+  const opening = new Map<File, Promise<OpenedPdf>>()
   const inWhole = useWholePdf()
   let chosen = new Set<File>()
   /** Whether the files stand as in the PDF, and not in an order given by hand. */
   let isAsInPdf = true
   /** Those whose pages were changed to some that cannot be. */
   const mistyped = shallowRef(new Set<File>())
+  /** How often other pages of a file could not be taken, at which its fields show again what it has. */
+  const refusals = shallowRef(new Map<File, number>())
   /** Whether it was removed while it was being read. */
   const isGone = (file: File) => !chosen.has(file)
   const plan = shallowRef<FileEntry[] | null>(null)
@@ -58,12 +64,17 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   async function pdf(file: File) {
     const known = pdfs.get(file)
     if (known && !isPdfIncomplete(known.document)) { return known }
+    const own = opening.get(file) ?? open(file).finally(() => opening.delete(file))
+    opening.set(file, own)
+    return own
+  }
+  async function open(file: File) {
     const own = await openPdf(file)
     if (isGone(file)) {
       own.document.destroy()
       throw new Error('The file was removed')
     }
-    known?.document.destroy()
+    pdfs.get(file)?.document.destroy()
     pdfs.set(file, own)
     return own
   }
@@ -78,9 +89,15 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     const source = range ? inWhole.textOf(range) : pdfFile ? sourceOf(await pdf(pdfFile)) : NO_PAGES
     // Both are open, so what fails from here on is the reading of the INDD.
     onCompare(inddFile)
-    const found = await comparePair({ idml, pdf: source })
-    const own = pairs.get(inddFile) ?? new Map<File | null, Map<string, FilePair>>()
-    pairs.set(inddFile, own.set(pdfFile, (own.get(pdfFile) ?? new Map<string, FilePair>()).set(range ? rangeSpan(range) : '', found)))
+    const found: KnownPair = await comparePair({ idml, pdf: source })
+    if (pdfFile && !range && isAboutHalf(found.pages.length, source.numPages)) {
+      const pageWidth = await idmlPageWidth(idml)
+      // The first and the last may be alone where the others are in twos.
+      const widths = await Promise.all([1, 2].filter(number => number <= source.numPages).map(async number => widthOf(await source.page(number))))
+      found.isInSpreads = !pageWidth || widths.some(width => isInSpreads([width], pageWidth))
+    }
+    const own = pairs.get(inddFile) ?? new Map<File | null, Map<string, KnownPair>>()
+    pairs.set(inddFile, own.set(pdfFile, (own.get(pdfFile) ?? new Map<string, KnownPair>()).set(range ? rangeSpan(range) : '', found)))
     // The fonts and pages of every PDF would be kept until the book is made.
     if (pdfFile && !range) { await pdfs.get(pdfFile)?.document.cleanup() }
     return found
@@ -135,11 +152,10 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
       onStep('pdf', file, i + 1, pdfFiles.length)
       const source = sourceOf(await pdf(file))
       if (!isCurrent()) { return }
-      const { view } = await source.page(1)
-      widths.set(file, view[2]! - view[0]!)
+      widths.set(file, widthOf(await source.page(1)))
     }
     const usual = middleOf([...widths.values()])
-    const isCoverPdf = (file: File) => isCoverFile({ name: file.name, count: pdfs.get(file)!.document.numPages, width: widths.get(file)! }, usual)
+    const isCoverPdf = (file: File, width = widths.get(file)!) => isCoverFile({ name: file.name, count: pdfs.get(file)!.document.numPages, width }, usual)
     const counts: { name: string, count: number }[] = []
     for (const file of inddFiles) { counts.push({ name: file.name, count: (await compare(file, null)).pages.length }) }
     const byFileName = new Map(pdfFiles.map(file => [file.name, file]))
@@ -161,7 +177,11 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     }
     const entries = inddFiles.map((file, at): FileEntry => {
       const own = proposed[at]!
-      const isCover = own ? isCoverPdf(own) : isCoverFile({ name: file.name, count: counts[at]!.count, width: 0 }, usual)
+      const { count } = counts[at]!
+      const pdfPages = own ? pdfs.get(own)!.document.numPages : 0
+      // A short chapter in spreads is as wide as a jacket.
+      const isChapter = !!own && pdfPages > 1 && !!knownPair(file, own)?.isInSpreads
+      const isCover = isCoverFile({ name: file.name, count, width: 0 }, usual) || (!!own && isCoverPdf(own, isChapter ? 0 : undefined))
       return { indd: file, pdf: own, isCover, isLeftOut: isCover }
     })
     const own = (entry: FileEntry) => ({ entry, name: entry.indd.name, pages: knownPair(entry.indd, null)!.pages })
@@ -206,7 +226,7 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     if (range !== undefined) {
       return { ...own, pdfPages: range ? inWhole.takenBy({ file, pages: own.pages, range }).own.length : 0, range: range && rangeSpan(range), places: foundAt?.map(rangeSpan), isOverlapping }
     }
-    return { ...own, sizes: other ? `${file.size}/${other.size}` : undefined, pdfPages: other ? pdfs.get(other)?.document.numPages ?? 0 : 0 }
+    return { ...own, sizes: other ? `${file.size}/${other.size}` : undefined, pdfPages: other ? pdfs.get(other)?.document.numPages ?? 0 : 0, isInSpreads: knownPair(file, other)?.isInSpreads }
   }
   const rangeOf = ({ file, pages, pageRange, isLeftOut }: { file: File, pages: string[], pageRange?: PageRange | null, isLeftOut?: boolean }) => ({ file, pages, range: pageRange ?? null, isLeftOut })
   const rows = computed(() => {
@@ -281,13 +301,18 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
     const entries = plan.value
     const before = entries?.[at]
     const { count = 0 } = inWhole.whole.value ?? {}
-    if (!before?.pdf || range.from < 1 || range.to > count || range.from > range.to) { return }
-    await compare(before.indd, before.pdf, range)
-    const changed = entries!.map((entry, i) => i === at ? { ...entry, range } : entry)
-    const own = changed.map(({ indd: file, range, isLeftOut }) => ({ file, pages: knownPair(file, null)!.pages, range: range ?? null, isLeftOut }))
-    await inWhole.look(sourceOf(await pdf(before.pdf)), own)
-    // One that had no pages takes its place among the others.
-    if (plan.value === entries) { plan.value = before.range || !isAsInPdf ? changed : inOrderOf('pdf', changed) }
+    if (!entries || !before?.pdf || range.from < 1 || range.to > count || range.from > range.to) { return }
+    const changed = entries.map((entry, i) => i === at ? { ...entry, range } : entry)
+    try {
+      await compare(before.indd, before.pdf, range)
+      const own = changed.map(({ indd: file, range, isLeftOut }) => ({ file, pages: knownPair(file, null)!.pages, range: range ?? null, isLeftOut }))
+      await inWhole.look(sourceOf(await pdf(before.pdf)), own)
+    }
+    catch (error) {
+      if (before.range) { refusals.value = new Map(refusals.value).set(before.indd, (refusals.value.get(before.indd) ?? 0) + 1) }
+      throw error
+    }
+    if (plan.value === entries) { plan.value = isAsInPdf ? inOrderOf('pdf', changed) : changed }
   }
   function setMistyped(file: File, isWrong: boolean) {
     const all = new Set(mistyped.value)
@@ -299,12 +324,13 @@ export function useInddFiles({ readIndd, openPdf, onCompare }: { readIndd: (file
   async function drawPage(number: number, height: number): Promise<ImageData | null> {
     const file = plan.value?.[0]?.pdf
     if (!file) { return null }
-    const { view } = inWhole.whole.value!.boxes[number - 1]!
-    return await sourceOf(await pdf(file)).render(number, height / (view[3]! - view[1]!)) as ImageData
+    // The whole page is drawn, not what is kept once cut.
+    const { view, rotate } = inWhole.whole.value!.boxes[number - 1]!
+    return await sourceOf(await pdf(file)).render(number, height / sizeOf({ view, rotate })[1]) as ImageData
   }
 
   return {
-    plan, rows, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOutOf, pagesTaken, isDoubtful, printedPages, align,
+    plan, rows, refusals, notes, isReady, isWhole, whole: inWhole.whole, questions, answered: inWhole.answered, orders, leftOutOf, pagesTaken, isDoubtful, printedPages, align,
     indd, pdf, keep, check, change, move, pair, unusedOf, answer: inWhole.answer, putInOrder, setRange, setMistyped, drawPage,
   }
 }
