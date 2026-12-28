@@ -33,6 +33,8 @@ export const UNLIKE = 0.8
 
 // Also within a word, as BookCover or CoverFinal, but for those of another meaning, as Discovery and Coverage.
 const COVER_NAME = /(?<!dis|(?<![a-z])(?:re|un|under))cover(?!(?:age|ed|ing|t|dale)(?![a-z]))|jacket|封面|封底|書衣|书衣/i
+/** Another word begins with a capital, as in CoverEd2 and CoverT1. */
+const CAPITAL_AFTER_COVER = /[Cc]over(?=[A-Z])/g
 const COVER_PAGES_MAX = 4
 /** A jacket laid flat is so many times as wide as a page of the book. */
 export const COVER_WIDER = 1.5
@@ -109,7 +111,7 @@ export function inOrder<T extends Pick<FileRow, 'name' | 'pages'>>(rows: T[]): T
 
 /** Whether a file is of the cover, which the EPUB has as an image. */
 export function isCoverFile({ name, count, width }: { name: string, count: number, width: number }, usual: number): boolean {
-  return count <= COVER_PAGES_MAX && (COVER_NAME.test(stemOf(name)) || width >= usual * COVER_WIDER)
+  return count <= COVER_PAGES_MAX && (COVER_NAME.test(stemOf(name).replace(CAPITAL_AFTER_COVER, '$& ')) || width >= usual * COVER_WIDER)
 }
 
 /** Whether a PDF has about half as many pages as its INDD, as one of spreads does. */

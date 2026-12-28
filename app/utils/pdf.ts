@@ -243,7 +243,7 @@ export function pdfSource(documents: PDFDocumentProxy[], trims?: Map<number, num
     async page(number) {
       const page = await open(number)
       const { items } = await page.getTextContent()
-      return checked(number, { view: page.view, trim: pages[number - 1]!.trims?.get(page.ref?.num ?? -1), rotate: page.rotate, items: items.filter(item => 'str' in item) })
+      return checked(number, { view: page.view, trim: pages[number - 1]!.trims?.get(page.ref?.num ?? -1), rotate: page.rotate, items: items.filter(item => 'str' in item), ...(pages[number - 1]!.isEmpty && { isMissing: true }) })
     },
     async pictures(number) {
       const [page, { OPS }, { pdfPictures, throughLetters }] = await Promise.all([open(number), loadPdfJs(), import('@likecoin/docx-to-epub')])

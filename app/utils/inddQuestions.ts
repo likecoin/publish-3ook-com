@@ -33,12 +33,15 @@ export const isTitleOf = (typed: string, title: string, full: string): boolean =
 const PUBLISHER_SHORT = 4
 /** What the name in short may lack: the kind of company, and where that is. */
 const COMPANY_REST = /^社?(?:香港|台灣|國際|文化|傳播|傳媒|媒體|出版社?|事業|企業|集團|股份|有限|責任|公司)*$/u
+/** The kind of company at the end of a name in other languages. */
+const COMPANY_LATIN = /(?:[\s,]+(?:Co|Company|Ltd|Limited|Inc|Incorporated|LLC|PLC|Corp|Corporation)\.?)+$/i
 /** Another body, whose press has a name that begins with its own. */
 const INSTITUTION = /(?:大學|中心|[院所局會館])$/u
 /** Whether what was typed is a name of the publisher in print, or that without the kind of company at its end. */
 export function isPublisherOf(typed: string, name: string): boolean {
   const [own, whole] = [wordsOf(typed), wordsOf(name)]
   if (isSameTitle(typed, name)) { return true }
+  if (own && (own === wordsOf(name.trim().replace(COMPANY_LATIN, '')) || whole === wordsOf(typed.trim().replace(COMPANY_LATIN, '')))) { return true }
   if ((own.match(/\p{Script=Han}/gu)?.length ?? 0) < PUBLISHER_SHORT || !whole.startsWith(own)) { return false }
   const rest = whole.slice(own.length)
   if (rest.startsWith('社') && !own.endsWith('出版')) { return false }

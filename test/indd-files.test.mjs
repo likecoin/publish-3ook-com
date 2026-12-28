@@ -111,8 +111,8 @@ test('files go by their volumes, and those before and after the chapters stand t
 
 test('a name that only has cover within a word is of no cover', () => {
   const isCover = name => isCoverFile({ name: `${name}.indd`, count: 3, width: 420 }, 420)
-  for (const name of ['03 Discovery', '03Recovery', 'undercover', 'Coverage']) { assert.equal(isCover(name), false, name) }
-  for (const name of ['cover_v2', 'BookCover', 'ValleyCover', 'back-cover', '01Jacket', 'CoverFinal', 'CoverTW', 'BookCoverTitle', 'CoverEdit', 'coverv2', 'dustjacket', 'paperbackcover', 'COVER', '封面']) { assert.equal(isCover(name), true, name) }
+  for (const name of ['03 Discovery', '03Recovery', 'undercover', 'Coverage', 'COVERED', 'Covert', 'Uncovered']) { assert.equal(isCover(name), false, name) }
+  for (const name of ['cover_v2', 'BookCover', 'ValleyCover', 'back-cover', '01Jacket', 'CoverFinal', 'CoverTW', 'BookCoverTitle', 'CoverEdit', 'BookCoverEd2', 'CoverT1', 'coverv2', 'dustjacket', 'paperbackcover', 'COVER', '封面']) { assert.equal(isCover(name), true, name) }
 })
 
 test('pages missing after a file with a preface are told of', () => {

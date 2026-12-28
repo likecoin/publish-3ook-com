@@ -180,6 +180,9 @@ test('titleTextsOf takes the short pages before the first title and the imprint,
 test('a name in English that is typed in part is not the same', () => {
   assert.equal(isSameTitle('The', 'The Great Valley'), false)
   assert.equal(isPublisherOf('Valley', 'Valley Books'), false)
+  for (const name of ['Valley Books Ltd', 'Valley Books Co., Ltd.', 'Valley Books, Inc.']) { assert.ok(isPublisherOf('Valley Books', name) && isPublisherOf(name, 'Valley Books'), name) }
+  assert.equal(isPublisherOf('Valley Books Ltd', 'Valley Books Inc'), false)
+  assert.equal(isPublisherOf('Val', 'Valco'), false)
   assert.equal(isSameTitle('The Great Valley', 'The Great Valley: A Story'), true)
   assert.equal(isSameTitle('The Great Valley', 'The Great Valley - A Story'), true)
 })
