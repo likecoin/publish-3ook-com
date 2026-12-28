@@ -15,6 +15,9 @@ export function itemKey(item: ReportItem): string {
   return JSON.stringify([item.code, item.paragraph ?? null, item.chapter ?? null, item.detail ?? null])
 }
 
+/** Whether an item is on the tables or on what a PDF of them tells. */
+export const isTableItem = ({ code }: ReportItem) => /^(?:tables?|pdf)-/.test(code)
+
 // What stands between the author and the download: every red item, and every yellow one not yet confirmed.
 export function blockingItems(report: ReportItem[], confirmed: Set<string>): ReportItem[] {
   return report.filter(item => (
@@ -246,42 +249,50 @@ export async function fetchStructureLabels(
   }: FetchStructureOptions = {},
 ): Promise<StructureLabel[]> {
   const doneCount = () => completed.filter(Boolean).length
+  const failures: unknown[] = []
+  // Once a batch has failed for good, the others have nothing to wait for. Not AbortSignal.any, which older Safari lacks.
+  const stopping = new AbortController()
+  const stop = stopping.signal
+  if (signal?.aborted) { stopping.abort(signal.reason) }
+  signal?.addEventListener('abort', () => stopping.abort(signal.reason), { once: true })
   const fetchBatch = async (index: number) => {
     const body = toStructureRequest(batches[index]!, outline)
     let rateLimitRetries = 0
     let transientRetries = 0
     for (;;) {
-      signal?.throwIfAborted()
+      stop.throwIfAborted()
       await onBatch?.(Math.min(doneCount() + 1, batches.length), batches.length)
       try {
         completed[index] = (await post(body, signal)).labels
         return
       }
       catch (error) {
-        if (signal?.aborted) { throw error }
+        if (stop.aborted) { throw error }
         if (isRateLimitError(error) && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
           rateLimitRetries += 1
           const delay = rateLimitDelayMs(error)
           onRateLimit?.(Math.ceil(delay / 1000))
-          await wait(delay, signal)
+          await wait(delay, stop)
           continue
         }
         const delay = isTransientError(error) ? TRANSIENT_RETRY_DELAYS_MS[transientRetries] : undefined
         if (delay === undefined) { throw error }
         transientRetries += 1
         onRetry?.(index + 1, batches.length)
-        await wait(delay, signal)
+        await wait(delay, stop)
       }
     }
   }
 
   const queue = batches.map((_, index) => index).filter(index => !completed[index])
-  const failures: unknown[] = []
   // A failure stops new batches, while those already sent still finish, so a later run need not repeat them.
   const work = async () => {
     while (queue.length && !failures.length) {
       try { await fetchBatch(queue.shift()!) }
-      catch (error) { failures.push(error) }
+      catch (error) {
+        failures.push(error)
+        stopping.abort()
+      }
     }
   }
   await Promise.all(Array.from({ length: concurrency }, work))
@@ -417,6 +428,33 @@ export function applyEditsToRows<L extends Level, C extends HeadingCandidate<L> 
   })
 }
 
+/** The titles someone ticked one by one that another look by AI no longer lists. */
+export function confirmedTitles<L extends Level>(rows: HeadingRow<L>[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate<L>[] {
+  const shown = new Set(listed.map(({ index }) => index))
+  return rows
+    .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
+    .map(({ checked: _checked, ...row }) => row)
+}
+
+/**
+ * The edits that outlast another look by AI: those made one by one. A title goes with its row, or it would
+ * stay in the book unseen, while what was turned down stays so for when AI names it again.
+ */
+export function keptEdits<R extends Role>(edits: Map<number, R>, settled: Set<number>, listed: { index: number }[]): Map<number, R> {
+  const shown = new Set(listed.map(({ index }) => index))
+  return new Map([...edits].filter(([index, role]) => settled.has(index) && (role === 'body' || shown.has(index))))
+}
+
+/** The edits with every row ticked or none, and the rows this changes. One that stays as it is is left alone. */
+export function editsForAll<R extends Role>(rows: HeadingRow<Level>[], edits: Map<number, R>, isChecked: boolean): { edits: Map<number, R>, changed: number[] } {
+  // Ticking all leaves out what is only suggested, which the author picks one by one.
+  const changed = rows.filter(row => row.checked !== isChecked && (!isChecked || row.isHeading))
+  return {
+    edits: new Map([...edits, ...changed.map(row => [row.index, isChecked ? roleOfLevel(row.level) : 'body'] as [number, R])]),
+    changed: changed.map(({ index }) => index),
+  }
+}
+
 // Chapters styled one level down would otherwise all land in one file.
 export function suggestSplitLevel(rows: Pick<HeadingRow, 'level' | 'checked'>[]): 1 | 2 {
   const levels = new Set(rows.filter(row => row.checked).map(row => row.level))
@@ -431,6 +469,15 @@ export function stillRejected(earlier: RejectedFile[], chosen: { name: string, k
   const accepted = new Set(chosen.filter(({ kind }) => kind === 'docx').map(({ name }) => stem(name)))
   const refused = [...earlier, ...chosen].filter((file): file is RejectedFile => file.kind !== 'docx' && !accepted.has(stem(file.name)))
   return [...new Map(refused.map(({ name, kind }) => [name, { name, kind }])).values()]
+}
+
+/** The manuscripts to go on with, the last of each name, and the names of which another was there before. A file refused takes the place of none. */
+export function acceptedManuscripts(chosen: { file: File, kind: ManuscriptKind }[]): { files: File[], replaced: string[] } {
+  const accepted = chosen.filter(({ kind }) => kind === 'docx').map(({ file }) => file)
+  const files = latestByName(accepted)
+  // The same file given twice is not told of.
+  const replaced = accepted.filter(file => files.some(({ name, size, lastModified }) => name === file.name && (size !== file.size || lastModified !== file.lastModified)))
+  return { files, replaced: [...new Set(replaced.map(({ name }) => name))] }
 }
 
 const ARTICLE_MIN_CHARS = 1500
@@ -589,9 +636,12 @@ export function createGeneration() {
   }
 }
 
+/** The first line that reads `text`, a tab name as the converter gives it. */
+export const lineNamed = (paragraphs: ParaInfo[], text: string) => paragraphs.find(p => p.text.replace(/\s+/g, ' ').trim() === text)
+
 /** The analysis without the first line that reads `text`, a tab name of planMerge's, which the build is to drop. The others keep their numbers. */
 export function withoutHeading(analysis: AnalyzeResult, text: string): AnalyzeResult {
-  const dropped = analysis.paragraphs.find(p => p.text.replace(/\s+/g, ' ').trim() === text)
+  const dropped = lineNamed(analysis.paragraphs, text)
   if (!dropped) { return analysis }
   const paragraphs = analysis.paragraphs.map(p => (p === dropped ? { ...p, text: '', headingLevel: 0 as const } : p))
   const outline = analysis.outline.filter(({ index }) => index !== dropped.index)

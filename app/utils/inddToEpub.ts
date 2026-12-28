@@ -16,8 +16,6 @@ export const isBookFileName = (name: string) => isInddFileName(name) || isIdmlFi
 
 export const PDF_ACCEPT = '.pdf,application/pdf'
 
-type Role = IdmlLabel['role']
-
 const MB = 1024 * 1024
 /** Files above these may take more memory than a browser gives one page. */
 export const INDD_SIZE_ADVISED = 200 * MB
@@ -98,23 +96,6 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: IdmlLabel[], isTrus
     // What starts unticked must stay out of the book too, even where the file's own titles stand.
     labels: applyUserEdits(isTrusted ? [] : reviewed, new Map(candidates.filter(row => !row.isHeading).map(({ index }) => [index, 'body']))),
   }
-}
-
-/** The titles someone ticked one by one that another look by AI no longer lists. */
-export function confirmedTitles(rows: HeadingRow<Level>[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate<Level>[] {
-  const shown = new Set(listed.map(({ index }) => index))
-  return rows
-    .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
-    .map(({ checked: _checked, ...row }) => row)
-}
-
-/**
- * The edits that outlast another look by AI: those made one by one. A title goes with its row, or it would
- * stay in the book unseen, while what was turned down stays so for when AI names it again.
- */
-export function keptEdits(edits: Map<number, Role>, settled: Set<number>, listed: { index: number }[]): Map<number, Role> {
-  const shown = new Set(listed.map(({ index }) => index))
-  return new Map([...edits].filter(([index, role]) => settled.has(index) && (role === 'body' || shown.has(index))))
 }
 
 /** A row of the titles to look over; `possible` is the group of a line that may be one, which nothing sure tells. */

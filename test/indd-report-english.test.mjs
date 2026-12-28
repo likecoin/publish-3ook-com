@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 
 import { inEnglish } from '../app/utils/inddReportEnglish.ts'
 
@@ -102,4 +103,29 @@ test('inEnglish says which letters print lacks, and what may be a running head',
   const heads = inEnglish(item('heads-kept', '有 1 組文字在連續幾頁的同一位置重複，可能是書眉，也可能是欄目名，已保留在正文，請核對', '「山谷」：PDF 第 5、6 頁'))
   assert.match(heads.message, /^1 pieces of text/)
   assert.equal(heads.detail, '「山谷」: PDF page 5, 6')
+})
+
+test('inEnglish knows every code of the converter', async () => {
+  const source = await readFile(new URL('../node_modules/@likecoin/docx-to-epub/dist/idml.js', import.meta.url), 'utf8')
+  const table = await readFile(new URL('../app/utils/inddReportEnglish.ts', import.meta.url), 'utf8')
+  const codes = [/code: ?"([a-z-]+)"/g, /"(?:green|yellow|red)", "([a-z-]+)"/g].flatMap(pattern => Array.from(source.matchAll(pattern), ([, code]) => code))
+  assert.ok(codes.length > 80, 'the converter is written in another way')
+  assert.deepEqual([...new Set(codes)].filter(code => !table.includes(`'${code}'`)), [])
+})
+
+test('inEnglish leaves no Chinese of the converter in a detail, nor any stuck to a number', () => {
+  const said = (code, detail) => inEnglish(item(code, '', detail)).detail
+  assert.equal(said('overset-kept', 'PDF 第 5 頁之後：「山谷⋯⋯」（9 字）'), 'PDF page 5 (after it): 「山谷⋯⋯」 (9 characters)')
+  assert.equal(said('overset-repeated', 'PDF 第 5 頁之後：「山谷⋯⋯」（9 字），正文在 PDF 第 7、9 頁；正文沒有的字句：「晨」'), 'PDF page 5 (after it): 「山谷⋯⋯」 (9 characters); in the text on PDF page 7, 9; words that the text lacks: 「晨」')
+  assert.equal(said('picture-in-text', 'PDF 第 5 頁標題「山〔圖〕谷」'), 'PDF page 5 (title): 「山〔圖〕谷」')
+  assert.equal(said('pictures-unsure', 'PDF 第 5 頁：AI 沒有把握'), 'PDF page 5: AI was not sure')
+  assert.equal(said('pictures-unsure', 'PDF 第 5、6 頁：同一幅圖，和已放入的圖重疊'), 'PDF page 5, 6: the same picture; over a picture that is in the EPUB')
+  assert.equal(said('pdf-only-picture', 'PDF 第 5 頁：圖形或標誌'), 'PDF page 5: a drawing or a logo')
+  assert.equal(said('pages-unsure', '相差 -2 頁；3／8'), '-2 pages apart; 3 of 8 texts agree')
+  assert.equal(said('conservation-failed', '刪 3 字，增 0 字\n「山谷」'), '3 characters lost, 0 added\n「山谷」')
+  assert.equal(said('blank-lines-kept', '「山谷」之前空 2 行'), '「山谷」: 2 blank lines before it')
+  assert.equal(said('imprint-differs', '⋯⋯另有 4 處'), '⋯⋯and 4 more places')
+  const versions = said('versions-differ', 'PDF 第 9 頁之前：INDD 少 2 頁\nINDD 有 3 頁正文在 PDF 沒有對應的頁，EPUB 已保留這些文字\nINDD 第 1#3、1#4 頁在 PDF 沒有，EPUB 已保留這些頁的文字；如是書衣，請自行刪去\n約 12% 的段落在 PDF 的次序不同，EPUB 按 INDD 排列\n各章在兩份檔案相差的頁數不一')
+  assert.doesNotMatch(versions, /\p{Script=Han}/u)
+  assert.match(versions, /^INDD page 1#3, 1#4: not in the PDF/m)
 })

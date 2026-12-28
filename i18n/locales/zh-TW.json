@@ -345,6 +345,7 @@
   "docx_to_epub.docx_rejected_doc": "{files}：這是舊式 Word 檔（.doc），請用 Word 或 Google Docs 開啟，另存為 .docx 後再上載。",
   "docx_to_epub.docx_rejected_locked": "{files}：這個檔案設有密碼，請在 Word 移除密碼，儲存後再上載。",
   "docx_to_epub.docx_rejected_other": "{files}：不是 Word 檔，只接受 .docx。",
+  "docx_to_epub.docx_replaced": "{files}：已換成最後加入的同名檔案。如果是兩份不同的檔案，請先將其中一份改名，再重新加入。",
   "docx_to_epub.download": "下載 EPUB",
   "docx_to_epub.download_blocked_hint": "暫時不能下載：仍有未處理的項目",
   "docx_to_epub.download_title": "下載 EPUB",

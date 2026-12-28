@@ -108,6 +108,7 @@ const MESSAGES: Record<string, string> = {
   'pictures-overruled': 'AI took $1 pictures for decoration or was not sure of them, but they look like photographs or have captions, so they are in the EPUB. Please check, and delete them if they are not needed',
   'pictures-alike': '$1 pictures recur on several pages where AI judged them differently. They are now treated alike. Please check',
   'pictures-outside': '$1 pages before the text or after the imprint are nearly one colour without words, probably endpapers, and are not in the EPUB. Add them if needed',
+  'pictures-pale': '$1 pale pictures are on pages without running text, probably as backgrounds, and are not in the EPUB. Add them if needed',
   'pictures-unsure': '$1 pictures are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-decoration': 'AI took $1 larger designs for decoration. They are not in the EPUB. Please check the pages',
   'decoration-words': 'AI took designs on $1 pages for decoration. They are not in the EPUB but have words in them. Please check, and add them if needed',
@@ -174,6 +175,20 @@ const PHRASES: [RegExp, string][] = [
   [/幾幅圖重疊/, 'pictures over one another'],
   [/多頁重複的圖案/, 'a design repeated on many pages'],
   [/細小圖案/, 'a small design'],
+  [/AI 沒有把握/, 'AI was not sure'],
+  [/同頁的字是圖形，EPUB 沒有收入，所以這個也沒有放入/, 'the words of this page are drawn as shapes and are not in the EPUB, so this is not either'],
+  [/表格，未能從 PDF 擷取，文字保留在正文/, 'a table that could not be taken from the PDF; its words stay in the text'],
+  [/和已放入的圖重疊/, 'over a picture that is in the EPUB'],
+  [/跨頁圖，PDF 分在兩頁/, 'a picture over two pages, which the PDF has apart'],
+  [/INDD 沒有這一頁/, 'the INDD does not have this page'],
+  [/圖和文字未能分開/, 'the picture and the text could not be told apart'],
+  [/在 PDF 的位置是空白/, 'blank at its place in the PDF'],
+  [/整頁單色/, 'the whole page is of one colour'],
+  [/圖片/, 'a picture'],
+  [/圖形或標誌/, 'a drawing or a logo'],
+  [/細小圖形/, 'a small drawing'],
+  [/章名頁/, 'a chapter title page'],
+  [/標題旁邊有每頁相同的大字，沒有放入/, 'large words beside the title are the same on every page, and are left out'],
   [/約佔版面 (\d+)%/, 'about $1% of the page'],
   [/全部當作圖片/, 'all taken as pictures'],
   [/全部當作裝飾/, 'all taken as decoration'],
@@ -182,21 +197,49 @@ const PHRASES: [RegExp, string][] = [
   [/印刷的註號在一章之內重新開始或不順序/, 'the printed note numbers start again within a chapter, or are out of order'],
   [/正文提到註釋的號碼，要按新號碼修改/, 'the text names a note by its number, which has to be changed to the new one'],
   [/可能是版權頁/, 'may be the imprint'],
-  [/同一幅圖，AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the same picture; the AI service did not answer, so it may be missing; please convert the book again later'],
   [/AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次/, 'the AI service did not answer, so pictures here may be missing; please convert the book again later'],
-  [/同一幅圖，這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對/, 'the same picture; AI cannot judge this page, and converting again will not help, so it may be missing; please check it against the PDF'],
   [/這一頁不能交給 AI 判斷，再轉一次也一樣，圖片可能沒有放入，請對照 PDF 核對/, 'AI cannot judge this page, and converting again will not help, so pictures here may be missing; please check it against the PDF'],
 ].map(([pattern, english]) => [new RegExp(`^${(pattern as RegExp).source}$`), english as string])
 
-const phrase = (text: string) => {
+const SAME_PICTURE = '同一幅圖，'
+const phrase = (text: string): string | undefined => {
+  if (text.startsWith(SAME_PICTURE)) {
+    const rest = phrase(text.slice(SAME_PICTURE.length))
+    return rest && `the same picture; ${rest}`
+  }
   const found = PHRASES.find(([pattern]) => pattern.test(text))
   return found && text.replace(...found)
 }
+/** What the converter says of the place on a page, before the words that are there. */
+const PLACES: Record<string, string> = { 之後: ' (after it)', 標題: ' (title)' }
 const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.replaceAll('、', ', ')}`
 
-const UNPAINTED: [RegExp, string][] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
+type Wording = [RegExp, string | ((all: string, found: string) => string)]
+const UNPAINTED: Wording[] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
 // Each keeps the words of the book between its brackets.
-const DETAILS: Record<string, [RegExp, string][]> = {
+const BLANK_LINES: Wording[] = [[/之前空 (\d+) 行$/, ': $1 blank lines before it']]
+const OVERSET: Wording[] = [
+  [/⋯⋯」（(\d+) 字）/, '⋯⋯」 ($1 characters)'],
+  [/，正文在 PDF 第 ([\d、]+) 頁/, (_, numbers) => `; in the text on ${pagesIn('PDF', numbers)}`],
+  [/；正文沒有的字句：(?=「)/, '; words that the text lacks: '],
+]
+const LOST: Wording[] = [[/^刪 (\d+) 字，增 (\d+) 字$/, '$1 characters lost, $2 added']]
+/** What may be in the details of any item. */
+const ANYWHERE: Wording[] = [[/^註釋(?:：|(?=「))/, 'Note: '], [/^⋯⋯另有 (\d+) 處$/, '⋯⋯and $1 more places']]
+const DETAILS: Record<string, Wording[]> = {
+  'blank-lines-dropped': BLANK_LINES,
+  'blank-lines-kept': BLANK_LINES,
+  'links-on-words': [[/」連到 (?=\S+$)/, '」 links to ']],
+  'overset-kept': OVERSET,
+  'overset-repeated': OVERSET,
+  'conservation-failed': LOST,
+  'pages-unsure': [[/^相差 (-?\d+) 頁；(\d+)／(\d+)$/, '$1 pages apart; $2 of $3 texts agree']],
+  'versions-differ': [
+    [/^INDD 有 (\d+) 頁正文在 PDF 沒有對應的頁，EPUB 已保留這些文字$/, '$1 pages of text in the INDD have no page in the PDF. The EPUB keeps this text'],
+    [/^(INDD page .*?):? ?在 PDF 沒有，EPUB 已保留這些頁的文字；如是書衣，請自行刪去$/, '$1: not in the PDF. The EPUB keeps the text of these pages; please delete it if it is the jacket'],
+    [/^約 (\d+)% 的段落在 PDF 的次序不同，EPUB 按 INDD 排列$/, 'About $1% of the paragraphs are in another order in the PDF. The EPUB follows the INDD'],
+    [/^各章在兩份檔案相差的頁數不一$/, 'The two files differ by another number of pages from chapter to chapter'],
+  ],
   'contents-wording': [[/」，正文是「/, '」, in the text「']],
   'jacket-added': [[/^(「.*」)：標題照書衣$/, '$1: the title of the jacket'], [/^(「.*」)：頁上沒有標題，名稱只在目錄$/, '$1: only in the table of contents, as the page has no title'], [/^(「.*」)：標題是加上的$/, '$1: a title that was added']],
   'picture-words-left': [[/圖內 (\d+) 段文字/, '$1 pieces of text in the picture'], [/，圖說(?=「)/, ', caption '], [/圖說(?=「)/, 'caption ']],
@@ -216,12 +259,14 @@ const DETAILS: Record<string, [RegExp, string][]> = {
 
 // Words of the book, which follow a page, stay as they are.
 function lineInEnglish(line: string): string {
-  const after = /^(PDF|INDD) 第 ([^ ]+) 頁(的目次)?(：?)(.*)$/.exec(line)
+  const after = /^(PDF|INDD) 第 ([^ ]+) 頁(的目次|之後(?=：)|標題(?=「))?(：?)(.*)$/.exec(line)
   if (after) {
-    const [, file, numbers, , colon, rest] = after
+    const [, file, numbers, place = '', colon, rest] = after
     // The name of a picture's file may follow.
     const [, said, name] = /^(.*?)(（[^（）]*\.\w+）)?$/.exec(rest!)!
-    return `${pagesIn(file!, numbers!)}${colon || phrase(said!) ? ': ' : ''}${phrase(said!) ?? said}${name ?? ''}`.replace(/: $/, '')
+    // A word right after a number would be taken for part of it.
+    const gap = colon || PLACES[place] || phrase(said!) || /^\p{L}/u.test(said!) ? ': ' : ''
+    return `${pagesIn(file!, numbers!)}${PLACES[place] ?? ''}${gap}${phrase(said!) ?? said}${name ?? ''}`.replace(/: $/, '')
   }
   const before = /^(.+)：(PDF|INDD) 第 ([^ ]+) 頁$/.exec(line)
   const said = before && phrase(before[1]!)
@@ -240,6 +285,6 @@ export function inEnglish(item: ReportItem): ReportItem {
   return {
     ...item,
     message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!) : item.message,
-    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => (DETAILS[item.code] ?? []).reduce((said, [pattern, english]) => said.replace(pattern, english), line)).join('\n') }),
+    ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => [...DETAILS[item.code] ?? [], ...ANYWHERE].reduce((said, [pattern, english]) => said.replace(pattern, english as string), line)).join('\n') }),
   }
 }

@@ -17,6 +17,8 @@ export interface FileRow {
   /** Where its text was found, for one with no range. */
   places?: string[]
   isOverlapping?: boolean
+  /** Whether the pages of its own PDF are two of the book each, left out where that is not known. */
+  isInSpreads?: boolean
 }
 
 export type FileProblem = 'no-pdf' | 'wrong-pdf' | 'unlike-pdf' | 'unproved-pdf' | 'fewer-pdf-pages' | 'more-pdf-pages' | 'pages-overlap' | 'pages-missing' | 'same-pages' | 'no-range' | 'repeated-range' | 'unsure-range' | 'overlapping-range' | 'wrong-range'
@@ -29,17 +31,29 @@ export const BLOCKING_PROBLEMS: ReadonlySet<FileProblem> = new Set(['no-pdf', 'w
 export const WRONG = 0.5
 export const UNLIKE = 0.8
 
-const COVER_NAME = /cover|jacket|封面|封底|書衣|书衣/i
+// Also within a word, as BookCover or CoverFinal, but for those of another meaning, as Discovery and Coverage.
+const COVER_NAME = /(?<!dis|(?<![a-z])(?:re|un|under))cover(?!(?:age|ed|ing|t|dale)(?![a-z]))|jacket|封面|封底|書衣|书衣/i
 const COVER_PAGES_MAX = 4
 /** A jacket laid flat is so many times as wide as a page of the book. */
 export const COVER_WIDER = 1.5
 
 export const stemOf = (name: string) => name.replace(/\.[^.]*$/, '').trim()
 const CHINESE = '[〇零一二兩两三四五六七八九十百千廿卅]+'
-const COUNTED = new RegExp(`(?<=第\\s*)${CHINESE}|^${CHINESE}(?=$|[\\s\\p{P}章部卷篇回冊册輯辑節节集])|(?<=[卷篇冊册輯辑])${CHINESE}(?=$|[\\s\\p{P}])`, 'gu')
+const COUNTED = new RegExp(`(?<=第\\s*|附[錄录]\\s*)${CHINESE}|^${CHINESE}(?=$|[\\s\\p{P}章部卷篇回冊册輯辑節节集])|(?<=[卷篇冊册輯辑])${CHINESE}(?=$|[\\s\\p{P}])`, 'gu')
+/** The volumes of a book in two or three, as 上冊 and （下）. */
+const VOLUME = /[上中下](?=[冊册卷篇集輯辑])|(?<=[\s\p{P}])[上中下](?=$|[\s\p{P}])/gu
 /** A name with the numbers it is counted by in digits, as 第十一章 comes after 第二章. */
-const inDigits = (name: string) => name.replace(COUNTED, one => String(parseChineseNumber(one) ?? one))
-export const byName = (a: string, b: string) => inDigits(stemOf(a)).localeCompare(inDigits(stemOf(b)), 'zh-Hant', { numeric: true })
+const inDigits = (name: string) => name.replace(COUNTED, one => String(parseChineseNumber(one) ?? one)).replace(VOLUME, one => String('上中下'.indexOf(one) + 1))
+const partNamed = (words: string) => new RegExp(`(?<=^|[\\s\\p{P}])(?:${words})(?=$|[\\s\\p{P}\\d]|${CHINESE})`, 'u')
+const FRONT = partNamed('(?:[自代總总原]|推薦|推荐|再版|新版|作者|譯者|译者|編者|编者)?序[言文]?|前言|引言|導言|导言|導論|导论|緒論|绪论|目[錄录次]|扉頁|扉页|書名頁|书名页|凡例|獻詞|献词|題詞|题词')
+const BACK = partNamed('(?:譯|译|編|编)?[後后][記记]|跋|附[錄录]|結語|结语|尾聲|尾声|索引|參考書目|参考书目|參考文獻|参考文献|鳴謝|鸣谢|作者簡介|作者简介|版權頁?|版权页?')
+/** Whether a file is before the chapters, among them or after, by its name; one that begins with a number goes by that. */
+function placeByName(name: string): number {
+  const said = inDigits(name)
+  const isAt = (at: number) => at >= 0 && !/\d/.test(said.slice(0, at))
+  return isAt(said.search(FRONT)) ? 0 : isAt(said.search(BACK)) ? 2 : 1
+}
+export const byName = (a: string, b: string) => placeByName(stemOf(a)) - placeByName(stemOf(b)) || inDigits(stemOf(a)).localeCompare(inDigits(stemOf(b)), 'zh-Hant', { numeric: true })
 
 export const isCounted = (name: string) => /\d/.test(inDigits(stemOf(name)))
 
@@ -98,17 +112,19 @@ export function isCoverFile({ name, count, width }: { name: string, count: numbe
   return count <= COVER_PAGES_MAX && (COVER_NAME.test(stemOf(name)) || width >= usual * COVER_WIDER)
 }
 
+/** Whether a PDF has about half as many pages as its INDD, as one of spreads does. */
+export const isAboutHalf = (pages: number, pdfPages: number) => pdfPages < pages && pdfPages >= pages / 2 && pdfPages <= pages / 2 + 1
+
 /** What to look at before the files are read as one, those in the way first. */
 export function fileNotes(rows: FileRow[]): FileNote[] {
-  const pairs = rows.flatMap(({ name, pages, pdf, pdfPages, likeness, range, places = [], isOverlapping }): FileNote[] => {
+  const pairs = rows.flatMap(({ name, pages, pdf, pdfPages, likeness, range, places = [], isOverlapping, isInSpreads = true }): FileNote[] => {
     if (range === null) { return [places.length ? { problem: places.length > 1 ? 'repeated-range' : 'unsure-range', name, other: places.join('、') } : { problem: 'no-range', name }] }
     if (isOverlapping) { return [{ problem: 'overlapping-range', name }] }
     if (range && likeness !== null && likeness < WRONG) { return [{ problem: 'wrong-range', name, other: range }] }
     if (!pdf) { return [{ problem: 'no-pdf', name }] }
     if (likeness !== null && likeness < WRONG) { return [{ problem: 'wrong-pdf', name, other: pdf }] }
     const counts = `${pages.length}／${pdfPages}`
-    // A PDF of spreads has about half as many.
-    const isSpreads = pdfPages < pages.length && pdfPages >= pages.length / 2 && pdfPages <= pages.length / 2 + 1
+    const isSpreads = isInSpreads && isAboutHalf(pages.length, pdfPages)
     return [
       ...(likeness === null ? [{ problem: 'unproved-pdf' as const, name, other: pdf }] : []),
       ...(likeness !== null && likeness < UNLIKE ? [{ problem: 'unlike-pdf' as const, name, other: pdf }] : []),
@@ -120,7 +136,8 @@ export function fileNotes(rows: FileRow[]): FileNote[] {
   const between = rows.flatMap((row, i): FileNote[] => {
     const next = rows[i + 1]
     const [own, after] = [spanOf(row), next && spanOf(next)]
-    if (!next || !own || !after || (own[0] < 0) !== (after[0] < 0)) { return [] }
+    // A preface in Roman numerals and what follows it are not counted as one, though a file may have both.
+    if (!next || !own || !after || (own[1] < 0) !== (after[0] < 0)) { return [] }
     const note = (problem: FileProblem): FileNote[] => [{ problem, name: row.name, other: next.name }]
     // Each chapter may begin at 1, so that only a copy of both files tells.
     if (own[0] === 1 && after[0] === 1) {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 
-import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, spreadCount, usualWidth, withBlanks } from '../app/utils/inddRanges.ts'
+import { alignPages, findRanges, idmlText, isBlankImage, isInRow, isInSpreads, isScan, overlapping, pageGaps, pageLines, sparePages, spreadCount, usualWidth, widthOf, withBlanks } from '../app/utils/inddRanges.ts'
 
 // Made-up text: each page is a run of characters of its own.
 const words = (seed, length = 120) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4E00 + (seed * 7919 + i * i * 31 + i * 17 * seed) % 20000)).join('')
@@ -249,4 +249,17 @@ test('pages numbered anew after some were taken out are told by the text left ov
 test('pages side by side are counted from the width at which they are taken apart, but for those as wide in the file', () => {
   assert.equal(spreadCount([300, 600, 510], 300, [300, 300, 300]), 1)
   assert.equal(spreadCount([700, 300, 300], 300, [700, 300, 300]), 0)
+})
+
+test('idmlText keeps the words beside a mark of InDesign', async () => {
+  const zip = new JSZip()
+  zip.file('designmap.xml', '<Document/>')
+  zip.file('Stories/Story_a.xml', '<Content><?ACE 4?>\t註文很長</Content><Content>正文&amp;山谷</Content>')
+  const { texts } = await idmlText(await zip.generateAsync({ type: 'uint8array' }))
+  assert.deepEqual(texts, ['\t註文很長正文山谷'])
+})
+
+test('widthOf goes by how a page is seen', () => {
+  const view = [0, 0, 595, 842]
+  assert.deepEqual([widthOf({ view }), widthOf({ view, rotate: 90 }), widthOf({ view, rotate: 180 }), widthOf({ view, trim: [10, 10, 400, 600] })], [595, 842, 595, 390])
 })

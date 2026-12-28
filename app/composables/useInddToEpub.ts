@@ -85,6 +85,9 @@ export function useInddToEpub() {
   }
   watch([indds, pdfs], () => {
     files.keep([...indds.value, ...pdfs.value])
+    // What was chosen for one book is not for the next.
+    choices.value = { hasSpacing: true }
+    builtChoices.value = choices.value
     dropBook()
   }, { flush: 'sync' })
   watch(files.plan, dropBook, { flush: 'sync' })
@@ -95,8 +98,8 @@ export function useInddToEpub() {
   }
   watch([book, cover, headings.structure, headings.splitLevels, questions.navLevel, questions.isSignedInNav, questions.jacket, pictures.judged], dropResult, { flush: 'sync' })
   watch(meta, dropResult, { deep: true, flush: 'sync' })
-  // Other titles leave other blank lines, so the author is asked again.
-  watch(headings.structure, () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
+  // Other titles and chapters leave other blank lines, so the author is asked again.
+  watch([headings.structure, headings.splitLevels], () => { choices.value = { ...choices.value, sceneBreaks: undefined } }, { flush: 'sync' })
 
   async function withProgress<T>(message: string, task: () => Promise<T>) {
     // Set before the first await so the buttons never look idle, then about a frame's wait so the text is painted.

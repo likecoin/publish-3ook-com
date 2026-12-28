@@ -571,7 +571,10 @@ watch([indds, pdfs], clearFailure)
 function showFailure(error: unknown) {
   if (error instanceof InddPdfError) {
     const said = $t(`indd_to_epub.pdf_${error.reason}`)
-    errors.pdf = isInFiles.value && fileInHand.value ? `${fileInHand.value.name}\n${said}` : said
+    const told = isInFiles.value && fileInHand.value ? `${fileInHand.value.name}\n${said}` : said
+    // The place beside the upload is only on the first step.
+    if (step.value === 1) { errors.pdf = told }
+    else { showErrorToast(told) }
     return
   }
   failedFile.value = isInFiles.value ? fileInHand.value?.name ?? '' : ''
@@ -627,7 +630,7 @@ async function judgePictures() {
   clearFailure()
   try { await pictures.run() }
   catch (error) {
-    if ((error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
+    if (error instanceof InddPdfError || (error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
     else { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
   }
 }

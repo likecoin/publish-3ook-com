@@ -20,6 +20,7 @@ import {
   cutToUtf16Length,
   groupByCode,
   detectStructure,
+  acceptedManuscripts,
   fetchStructureLabels,
   articleSections,
   groupReport,
@@ -783,4 +784,33 @@ test('withoutHeading leaves out a tab name to be dropped, so that the chapters u
   }
   const analysis = analysisOf(chapters)
   assert.equal(withoutHeading(analysis, '分頁 2'), analysis)
+})
+
+test('fetchStructureLabels does not wait out a rate limit once another batch has failed for good', async () => {
+  let calls = 0
+  await assert.rejects(
+    fetchStructureLabels([[fullPara(0, 'a')], [fullPara(1, 'b')]], async ({ paragraphs }) => {
+      calls += 1
+      if (!paragraphs[0].index) { throw rateLimited() }
+      await new Promise(resolve => setTimeout(resolve, 5))
+      throw httpError(403, 'DAILY_QUOTA_EXCEEDED')
+    }, { concurrency: 2 }),
+    error => error.statusCode === 403 || error.status === 403,
+  )
+  assert.equal(calls, 2)
+})
+
+test('acceptedManuscripts takes the last of a name, and none that was refused', () => {
+  const file = (name, text) => new File([text], name, { lastModified: 1 })
+  const [old, next, other] = [file('01.docx', 'a'), file('01.docx', 'bb'), file('02.docx', 'c')]
+  const docx = one => ({ file: one, kind: 'docx' })
+  assert.deepEqual(acceptedManuscripts([docx(old), docx(other), docx(next)]), { files: [next, other], replaced: ['01.docx'] })
+  assert.deepEqual(acceptedManuscripts([docx(old), { file: next, kind: 'locked' }]), { files: [old], replaced: [] })
+  assert.deepEqual(acceptedManuscripts([docx(old), docx(file('01.docx', 'a'))]).replaced, [])
+})
+
+test('fetchStructureLabels needs no AbortSignal.any, which older browsers lack', async (t) => {
+  t.mock.method(AbortSignal, 'any', () => { throw new TypeError('AbortSignal.any is not a function') })
+  const labels = await fetchStructureLabels([[fullPara(0, 'a')]], async () => ({ labels: [{ index: 0, role: 'h1' }] }), { signal: new AbortController().signal })
+  assert.deepEqual(labels, [{ index: 0, role: 'h1' }])
 })

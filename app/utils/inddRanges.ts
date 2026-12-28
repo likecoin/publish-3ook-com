@@ -1,3 +1,4 @@
+import type JSZip from 'jszip'
 import type { PdfPage } from '@likecoin/docx-to-epub/idml'
 import { COVER_WIDER } from './inddFiles.ts'
 
@@ -8,14 +9,23 @@ export interface FileText {
   /** Its text, one string for each story. */
   texts: string[]
 }
+const widthIn = async (zip: JSZip) => {
+  const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
+  return width ? Number(width) : null
+}
+/** How wide the pages of an IDML are, without reading the rest of it. */
+export async function idmlPageWidth(idml: Uint8Array): Promise<number | null> {
+  const { default: JSZip } = await import('jszip')
+  return widthIn(await JSZip.loadAsync(idml))
+}
+
 /** The text of an IDML, how many pages it has and how wide each is, in points, and which of them, counted from 0, have pictures placed on them, or anything at all. The numbers of its pages come from `comparePair`. */
 export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, widths: number[], count: number, pictured: Set<number>, filled: Set<number> }> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(idml)
   const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
-  // What stands for a sign in XML breaks the piece it is in, and no more.
-  const texts = stories.map(xml => Array.from(xml.matchAll(/<Content>([^<]*)<\/Content>/g), ([, text]) => text!.replace(/&[^;]*;/g, '')).join(''))
-  const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
+  // What stands for a sign in XML, or for a mark of InDesign as <?ACE 8?>, breaks the piece it is in, and no more.
+  const texts = stories.map(xml => Array.from(xml.matchAll(/<Content>(.*?)<\/Content>/gs), ([, text]) => text!.replace(/<\?.*?\?>|&[^;]*;/gs, '')).join(''))
   const designmap = await zip.file('designmap.xml')?.async('string') ?? ''
   const spreads = await Promise.all(Array.from(designmap.matchAll(/<idPkg:Spread src="([^"]+)"/g), ([, src]) => zip.file(src!)?.async('string') ?? ''))
   const widths: number[] = []
@@ -28,7 +38,7 @@ export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pag
     for (const page of own.pictured) { pictured.add(before + page) }
     for (const page of own.filled) { filled.add(before + page) }
   }
-  return { texts, pageWidth: width ? Number(width) : null, widths, count: widths.length, pictured, filled }
+  return { texts, pageWidth: await widthIn(zip), widths, count: widths.length, pictured, filled }
 }
 
 type Matrix = [number, number, number, number, number, number]
@@ -373,6 +383,15 @@ export function isInRow(own: (number | null)[], widths: number[]): boolean {
 export function overlapping(ranges: (PageRange | null)[]): number[] {
   return ranges.flatMap((own, i) => own && ranges.some((other, j) => j !== i && other && other.from <= own.to && own.from <= other.to) ? [i] : [])
 }
+
+type PageBox = Pick<PdfPage, 'view' | 'trim' | 'rotate'>
+/** The width and height of a page of a PDF as it is seen, which one stored on its side has the other way round. */
+export function sizeOf({ view, trim, rotate = 0 }: PageBox): [width: number, height: number] {
+  const [left, bottom, right, top] = trim ?? view
+  const [across, up] = [right! - left!, top! - bottom!]
+  return rotate % 180 ? [up, across] : [across, up]
+}
+export const widthOf = (page: PageBox) => sizeOf(page)[0]
 
 /** Whether most pages are as wide as two of the book. */
 export function isInSpreads(widths: number[], pageWidth: number): boolean {

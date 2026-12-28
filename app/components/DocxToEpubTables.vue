@@ -29,6 +29,7 @@
         :disabled="disabled"
         icon="i-heroicons-document-arrow-up"
         layout="list"
+        reset
         :multiple="isMultiple"
         :label="$t('docx_to_epub.tables_pdf_drop')"
         :description="isMultiple ? $t('docx_to_epub.tables_pdf_hint_multiple', { privacy }) : privacy"

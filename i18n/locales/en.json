@@ -345,6 +345,7 @@
   "docx_to_epub.docx_rejected_doc": "{files}: this is an old Word file (.doc). Open it in Word or Google Docs, save it as .docx, then upload it again.",
   "docx_to_epub.docx_rejected_locked": "{files}: this file has a password. Remove the password in Word, save it, then upload it again.",
   "docx_to_epub.docx_rejected_other": "{files}: not a Word file. Only .docx is accepted.",
+  "docx_to_epub.docx_replaced": "{files}: the file added last took the place of the one with the same name. If they are different files, please rename one and add it again.",
   "docx_to_epub.download": "Download EPUB",
   "docx_to_epub.download_blocked_hint": "Download is unavailable until every item is resolved",
   "docx_to_epub.download_title": "Download EPUB",
