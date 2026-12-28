@@ -135,7 +135,6 @@
 </template>
 
 <script setup lang="ts">
-import { FetchError } from 'ofetch'
 import { getApiEndpoints } from '~/constant/api'
 
 const { t: $t, locale } = useI18n()
@@ -144,7 +143,7 @@ const apiFetch = useLikeCoApiFetch()
 const endpoints = getApiEndpoints()
 const bookstoreApiStore = useBookstoreApiStore()
 const { wallet } = storeToRefs(bookstoreApiStore)
-const { disconnect } = useWalletStore()
+const { resolveOAuthErrorState } = useOAuthErrorState()
 const { showSuccessToast, showErrorToast } = useToastComposable()
 
 const apps = ref<ConnectedApp[]>([])
@@ -168,13 +167,8 @@ function formatDate(timestamp: number) {
 
 // Returns the message to show, or nothing once the dead session has been dropped.
 async function handleError(error: unknown, fallbackKey: string) {
-  const status = error instanceof FetchError ? error.statusCode : undefined
-  const state = getAuthorizeErrorState(status, getApiErrorCode(error))
-  if (state === 'login_required') {
-    bookstoreApiStore.clearSession()
-    await disconnect()
-    return ''
-  }
+  const state = await resolveOAuthErrorState(error)
+  if (state === 'login_required') { return '' }
   return $t(state === 'rate_limited' ? 'oauth_authorize.rate_limited' : fallbackKey)
 }
 
@@ -208,25 +202,23 @@ async function revoke() {
   if (!app || isRevoking.value) { return }
   isRevoking.value = true
   revokeError.value = ''
+  let isListStale = false
   try {
     await apiFetch(`${endpoints.API_OAUTH_GRANTS}/${encodeURIComponent(app.id)}`, { method: 'DELETE' })
-    if (account === wallet.value) {
-      removeApp(app.id)
-      // A list still loading may predate the revocation.
-      if (isLoading.value) { loadApps() }
-    }
   }
   catch (error) {
-    // Already revoked elsewhere, so the rest of the list may be stale too.
-    if (getApiErrorCode(error) === 'GRANT_NOT_FOUND') {
-      if (account === wallet.value) {
-        removeApp(app.id)
-        loadApps()
-      }
-    }
-    else {
+    if (getApiErrorCode(error) !== 'GRANT_NOT_FOUND') {
       await reportRevokeFailure(error, app, account)
+      isRevoking.value = false
+      return
     }
+    // Already revoked elsewhere, so the rest of the list may be stale too.
+    isListStale = true
+  }
+  if (account === wallet.value) {
+    removeApp(app.id)
+    // A list still loading may predate the revocation.
+    if (isListStale || isLoading.value) { loadApps() }
   }
   isRevoking.value = false
 }

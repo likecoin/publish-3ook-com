@@ -8,8 +8,6 @@ export interface AuthorizeRequest {
   resource: string
 }
 
-export type AuthorizeQueryError = 'invalid_request' | 'unsupported_response_type'
-
 export type AuthorizeErrorState
   = | 'login_required'
     | 'not_enabled'
@@ -25,11 +23,7 @@ function getParam(query: Record<string, unknown>, key: string): string | undefin
 
 export function parseAuthorizeQuery(
   query: Record<string, unknown>,
-): { request: AuthorizeRequest } | { error: AuthorizeQueryError } {
-  const responseType = getParam(query, 'response_type')
-  if (responseType && responseType !== 'code') {
-    return { error: 'unsupported_response_type' }
-  }
+): AuthorizeRequest | null {
   const clientId = getParam(query, 'client_id')
   const redirectUri = getParam(query, 'redirect_uri')
   const scope = getParam(query, 'scope')
@@ -37,7 +31,7 @@ export function parseAuthorizeQuery(
   const resource = getParam(query, 'resource')
   const { state } = query
   if (
-    !responseType
+    getParam(query, 'response_type') !== 'code'
     || !clientId
     || !redirectUri
     || !scope
@@ -46,18 +40,16 @@ export function parseAuthorizeQuery(
     || getParam(query, 'code_challenge_method') !== 'S256'
     || (state !== undefined && typeof state !== 'string')
   ) {
-    return { error: 'invalid_request' }
+    return null
   }
   return {
-    request: {
-      clientId,
-      redirectUri,
-      scope,
-      state,
-      codeChallenge,
-      codeChallengeMethod: 'S256',
-      resource,
-    },
+    clientId,
+    redirectUri,
+    scope,
+    state,
+    codeChallenge,
+    codeChallengeMethod: 'S256',
+    resource,
   }
 }
 

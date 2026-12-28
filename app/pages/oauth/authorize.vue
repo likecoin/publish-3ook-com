@@ -143,7 +143,6 @@
 </template>
 
 <script setup lang="ts">
-import { FetchError } from 'ofetch'
 import { getApiEndpoints } from '~/constant/api'
 
 interface AuthorizePreview {
@@ -164,7 +163,7 @@ const endpoints = getApiEndpoints()
 const bookstoreApiStore = useBookstoreApiStore()
 const { isAuthenticated, isRestoringSession, wallet } = storeToRefs(bookstoreApiStore)
 const { userLikerInfo } = storeToRefs(useUserStore())
-const { disconnect } = useWalletStore()
+const { resolveOAuthErrorState } = useOAuthErrorState()
 
 useSeoMeta({
   title: () => $t('oauth_authorize.title'),
@@ -175,8 +174,7 @@ const errorState = ref<AuthorizeErrorState | null>(null)
 const pendingDecision = ref<Decision | null>(null)
 const isPageFramed = ref(false)
 
-const parsedQuery = computed(() => parseAuthorizeQuery(route.query))
-const authorizeRequest = computed(() => 'request' in parsedQuery.value ? parsedQuery.value.request : null)
+const authorizeRequest = computed(() => parseAuthorizeQuery(route.query))
 
 // Changes whenever the request or the granting account does, voiding what was previewed.
 const previewKey = computed(() => {
@@ -200,13 +198,8 @@ const errorMessage = computed(() => errorState.value === 'rate_limited'
   : $t('oauth_authorize.failed'))
 
 async function handleError(error: unknown) {
-  const status = error instanceof FetchError ? error.statusCode : undefined
-  const state = getAuthorizeErrorState(status, getApiErrorCode(error))
-  if (state === 'login_required') {
-    bookstoreApiStore.clearSession()
-    await disconnect()
-    return
-  }
+  const state = await resolveOAuthErrorState(error)
+  if (state === 'login_required') { return }
   if (state === 'invalid_request' || state === 'not_enabled') {
     preview.value = null
   }

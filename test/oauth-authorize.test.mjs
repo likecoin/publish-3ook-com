@@ -34,20 +34,18 @@ const parsed = {
   resource: ok.resource,
 }
 
-const invalid = { error: 'invalid_request' }
-
 const without = key => Object.fromEntries(Object.entries(ok).filter(([name]) => name !== key))
 
 test('parseAuthorizeQuery parses a complete authorization request', () => {
-  assert.deepEqual(parseAuthorizeQuery(ok), { request: parsed })
+  assert.deepEqual(parseAuthorizeQuery(ok), parsed)
 })
 
 test('parseAuthorizeQuery treats state as optional', () => {
-  assert.equal(parseAuthorizeQuery(without('state')).request.state, undefined)
+  assert.equal(parseAuthorizeQuery(without('state')).state, undefined)
 })
 
 test('parseAuthorizeQuery ignores unknown params', () => {
-  assert.deepEqual(parseAuthorizeQuery({ ...ok, prompt: 'consent', ui: ['a', 'b'] }), { request: parsed })
+  assert.deepEqual(parseAuthorizeQuery({ ...ok, prompt: 'consent', ui: ['a', 'b'] }), parsed)
 })
 
 test('parseAuthorizeQuery rejects missing or empty required params', () => {
@@ -56,20 +54,20 @@ test('parseAuthorizeQuery rejects missing or empty required params', () => {
     'code_challenge', 'code_challenge_method', 'resource',
   ]
   for (const key of required) {
-    assert.deepEqual(parseAuthorizeQuery(without(key)), invalid, `missing ${key}`)
-    assert.deepEqual(parseAuthorizeQuery({ ...ok, [key]: '' }), invalid, `empty ${key}`)
+    assert.deepEqual(parseAuthorizeQuery(without(key)), null, `missing ${key}`)
+    assert.deepEqual(parseAuthorizeQuery({ ...ok, [key]: '' }), null, `empty ${key}`)
   }
 })
 
 test('parseAuthorizeQuery rejects repeated params', () => {
   for (const [key, value] of Object.entries(ok)) {
-    assert.deepEqual(parseAuthorizeQuery({ ...ok, [key]: [value, value] }), invalid, key)
+    assert.deepEqual(parseAuthorizeQuery({ ...ok, [key]: [value, value] }), null, key)
   }
 })
 
 test('parseAuthorizeQuery accepts only S256 and response_type code', () => {
-  assert.deepEqual(parseAuthorizeQuery({ ...ok, code_challenge_method: 'plain' }), invalid)
-  assert.deepEqual(parseAuthorizeQuery({ ...ok, response_type: 'token' }), { error: 'unsupported_response_type' })
+  assert.deepEqual(parseAuthorizeQuery({ ...ok, code_challenge_method: 'plain' }), null)
+  assert.deepEqual(parseAuthorizeQuery({ ...ok, response_type: 'token' }), null)
 })
 
 test('getAuthorizeErrorState asks for a new login on a non first-party session', () => {
