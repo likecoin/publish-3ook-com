@@ -151,7 +151,12 @@ const MESSAGES: Record<string, string> = {
 // What the converter calls the typefaces, in place of the numbers of other messages.
 const TYPEFACES: Record<string, string> = { 明體: 'Song (Ming)', 黑體: 'Hei (sans serif)', 楷體: 'Kai', 仿宋: 'Fangsong' }
 
-const UNPLACED = 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'
+// Messages of these codes that have certain words in them say something else.
+const VARIANTS: Record<string, [words: string, message: string]> = {
+  'versions-differ': ['未能重新對位', 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'],
+  // The names of the step and the button are as the page has them in English.
+  'pictures-skipped': ['「讓 AI 判斷」', '$1 picture objects are not in the EPUB. Please check the pages. To put them in, go back to “Headings” and press “Let AI judge”, or add the pictures yourself'],
+}
 
 // The converter's own words in the details. Each stands alone, before or after a page.
 const PHRASES: [RegExp, string][] = [
@@ -284,7 +289,8 @@ export function inEnglish(item: ReportItem): ReportItem {
   const numbers = item.code === 'font-differs'
     ? [...item.message.matchAll(/(?:INDD|PDF) 是(明體|黑體|楷體|仿宋)/g)].map(([, name]) => TYPEFACES[name!]!)
     : item.message.match(/\d+/g) ?? []
-  const message = item.code === 'versions-differ' && item.message.includes('未能重新對位') ? UNPLACED : MESSAGES[item.code]
+  const variant = VARIANTS[item.code]
+  const message = variant && item.message.includes(variant[0]) ? variant[1] : MESSAGES[item.code]
   // A message with fewer numbers than its English one has changed, and is better as it is.
   const isKnown = !!message && [...message.matchAll(/\$(\d)/g)].every(([, n]) => numbers[Number(n) - 1] !== undefined)
   return {

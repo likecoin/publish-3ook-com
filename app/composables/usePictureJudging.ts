@@ -15,7 +15,9 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   const pages = shallowRef<number[]>([])
   // By page: what AI made of it, or null where nothing on it was in question after all.
   const answers = shallowRef(new Map<number, (JudgedPage & PageReply) | null>())
-  const isSkipped = ref(false)
+  // Asked is so whatever came of it, so that AI that is down holds nobody up.
+  const choice = ref<'asked' | 'skipped' | null>(null)
+  const isSkipped = computed(() => choice.value === 'skipped')
   const failure = ref<JudgeFailure | null>(null)
   let read: IdmlBook | null = null
   let controller: AbortController | null = null
@@ -32,7 +34,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     read = book ?? null
     pages.value = []
     answers.value = new Map()
-    isSkipped.value = false
+    choice.value = null
     failure.value = null
     if (!book) { return }
     const { pagesToJudge } = await import('@likecoin/docx-to-epub/idml')
@@ -54,6 +56,8 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   const answered = computed(() => pages.value.filter(number => stateOf(number) === 'settled').length)
   const unanswered = computed(() => pages.value.filter(number => stateOf(number) === 'unanswered').sort((a, b) => a - b))
   const refused = computed(() => pages.value.filter(number => stateOf(number) === 'refused').sort((a, b) => a - b))
+  /** Neither shown to AI nor passed over yet, which is for whoever makes the book to say. */
+  const isUndecided = computed(() => !!pending.value.length && !choice.value)
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
 
   async function run() {
@@ -64,7 +68,7 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     controller = new AbortController()
     const { signal } = controller
     const total = numbers.length
-    isSkipped.value = false
+    choice.value = 'asked'
     failure.value = null
     isStoppable.value = true
     progress.value = $t('indd_to_epub.progress_judge', { current: 1, total })
@@ -96,9 +100,9 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   }
 
   return {
-    pages, pending, beyond, unanswered, refused, answered, judged, isSkipped, failure, isStoppable,
+    pages, pending, beyond, unanswered, refused, answered, judged, isSkipped, isUndecided, failure, isStoppable,
     reset, run,
-    skip: () => { isSkipped.value = true },
+    skip: () => { choice.value = 'skipped' },
     stop: () => { controller?.abort() },
   }
 }

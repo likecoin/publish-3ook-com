@@ -55,6 +55,7 @@ const title = computed(() => {
   return $t('indd_to_epub.judge_title', { n: pages.value.length })
 })
 const description = computed(() => [
+  !isAnyDone.value && $t('indd_to_epub.judge_consequence'),
   !isAnyDone.value && !isSkipped.value && $t('indd_to_epub.judge_description'),
   unanswered.value.length && $t('indd_to_epub.judge_unanswered', { pages: unanswered.value.join($t('docx_to_epub.list_separator')) }),
   refused.value.length && $t('indd_to_epub.judge_refused', { pages: refused.value.join($t('docx_to_epub.list_separator')) }),
