@@ -10,6 +10,7 @@ const {
   isSafeRedirectUrl,
   hasOnlyKnownScopes,
   toConnectedApps,
+  getClientDisplayName,
 } = await import('../app/utils/oauth-authorize.ts')
 
 const ok = {
@@ -180,4 +181,15 @@ test('toConnectedApps falls back to the host for a nameless client', () => {
 test('toConnectedApps lists the newest connection first', () => {
   const apps = toConnectedApps([grant, { ...grant, id: 'grant-2', createdAt: 3000 }])
   assert.deepEqual(apps.map(app => app.id), ['grant-2', 'grant-1'])
+})
+
+test('getClientDisplayName falls back to the host for a blank name', () => {
+  assert.equal(getClientDisplayName('  Claude  ', 'claude.ai'), 'Claude')
+  for (const name of ['', '   ', '\n\t', undefined]) {
+    assert.equal(getClientDisplayName(name, 'claude.ai'), 'claude.ai')
+  }
+})
+
+test('toConnectedApps does not render a whitespace-only name', () => {
+  assert.equal(toConnectedApps([{ ...grant, clientName: '   ' }])[0].name, 'claude.ai')
 })

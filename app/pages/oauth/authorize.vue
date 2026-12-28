@@ -63,7 +63,7 @@
           <div>
             <h2
               class="text-lg font-bold break-words"
-              v-text="$t('oauth_authorize.request_heading', { client: preview.clientName })"
+              v-text="$t('oauth_authorize.request_heading', { client: getClientDisplayName(preview.clientName, preview.clientHost) })"
             />
             <p
               class="text-sm text-muted break-all"

@@ -110,13 +110,17 @@ function getClientHost(clientId: string): string {
   }
 }
 
+export function getClientDisplayName(name: string | undefined, host: string): string {
+  return name?.trim() || host
+}
+
 export function toConnectedApps(grants: OAuthGrant[]): ConnectedApp[] {
   return grants
     .map(({ id, clientId, clientName, scopes, createdAt, lastUsedAt }) => {
       const host = getClientHost(clientId)
       return {
         id,
-        name: clientName || host,
+        name: getClientDisplayName(clientName, host),
         host,
         scopes: scopes.map(scope => ({
           scope,

@@ -78,6 +78,7 @@
 
         <UButton
           :label="$t('authorized_apps.revoke')"
+          :aria-label="$t('authorized_apps.revoke_label', { client: app.name, host: app.host })"
           class="shrink-0"
           color="error"
           variant="outline"
@@ -144,7 +145,7 @@ const endpoints = getApiEndpoints()
 const bookstoreApiStore = useBookstoreApiStore()
 const { wallet } = storeToRefs(bookstoreApiStore)
 const { disconnect } = useWalletStore()
-const { showSuccessToast } = useToastComposable()
+const { showSuccessToast, showErrorToast } = useToastComposable()
 
 const apps = ref<ConnectedApp[]>([])
 const isLoading = ref(true)
@@ -153,6 +154,7 @@ const selectedApp = ref<ConnectedApp | null>(null)
 const isConfirmOpen = ref(false)
 const isRevoking = ref(false)
 const revokeError = ref('')
+let loadSequence = 0
 
 const dateFormatter = computed(() => new Intl.DateTimeFormat(locale.value, {
   year: 'numeric',
@@ -177,18 +179,18 @@ async function handleError(error: unknown, fallbackKey: string) {
 }
 
 async function loadApps() {
-  const account = wallet.value
-  if (!account) { return }
+  // Only the latest load may write, so an older list cannot bring a revoked row back.
+  const sequence = ++loadSequence
+  if (!wallet.value) { return }
   isLoading.value = true
   loadError.value = ''
   try {
     const { grants } = await apiFetch<{ grants: OAuthGrant[] }>(endpoints.API_OAUTH_GRANTS)
-    // The account may have changed while the request was in flight.
-    if (account !== wallet.value) { return }
+    if (sequence !== loadSequence) { return }
     apps.value = toConnectedApps(grants)
   }
   catch (error) {
-    if (account !== wallet.value) { return }
+    if (sequence !== loadSequence) { return }
     loadError.value = await handleError(error, 'authorized_apps.load_failed')
   }
   isLoading.value = false
@@ -201,25 +203,45 @@ function openConfirm(app: ConnectedApp) {
 }
 
 async function revoke() {
-  const id = selectedApp.value?.id
-  if (!id || isRevoking.value) { return }
+  const app = selectedApp.value
+  const account = wallet.value
+  if (!app || isRevoking.value) { return }
   isRevoking.value = true
   revokeError.value = ''
   try {
-    await apiFetch(`${endpoints.API_OAUTH_GRANTS}/${encodeURIComponent(id)}`, { method: 'DELETE' })
-    removeApp(id)
+    await apiFetch(`${endpoints.API_OAUTH_GRANTS}/${encodeURIComponent(app.id)}`, { method: 'DELETE' })
+    if (account === wallet.value) {
+      removeApp(app.id)
+      // A list still loading may predate the revocation.
+      if (isLoading.value) { loadApps() }
+    }
   }
   catch (error) {
     // Already revoked elsewhere, so the rest of the list may be stale too.
-    if (error instanceof FetchError && error.statusCode === 404) {
-      removeApp(id)
-      loadApps()
+    if (getApiErrorCode(error) === 'GRANT_NOT_FOUND') {
+      if (account === wallet.value) {
+        removeApp(app.id)
+        loadApps()
+      }
     }
     else {
-      revokeError.value = await handleError(error, 'authorized_apps.revoke_failed')
+      await reportRevokeFailure(error, app, account)
     }
   }
   isRevoking.value = false
+}
+
+async function reportRevokeFailure(error: unknown, app: ConnectedApp, account: string) {
+  // A stale request's error must not end the session of the account now signed in.
+  const message = account === wallet.value
+    ? await handleError(error, 'authorized_apps.revoke_failed')
+    : ''
+  if (message && isConfirmOpen.value && account === wallet.value) {
+    revokeError.value = message
+    return
+  }
+  // The dialog is gone, yet the publisher must know the agent still has access.
+  showErrorToast($t('authorized_apps.revoke_not_done', { client: app.name }), { duration: 0 })
 }
 
 function removeApp(id: string) {
