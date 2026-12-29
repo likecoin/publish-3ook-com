@@ -28,6 +28,12 @@ test('inEnglish says the pages of a detail in English and leaves the words of th
   assert.equal(said('PDF 第 2 頁：AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次'), 'PDF page 2: the AI service did not answer, so pictures here may be missing; please convert the book again later')
   assert.match(said('PDF 第 2、3 頁：同一幅圖，AI 服務暫時未能回應，圖片可能沒有放入，請稍後再轉一次'), /^PDF page 2, 3: the same picture; the AI service did not answer/)
   assert.equal(said('書中的話：PDF 第 3 頁'), '書中的話：PDF 第 3 頁')
+  assert.equal(said('頁碼未能確定：山谷'), 'Page not known: 山谷')
+  assert.equal(said('頁碼未能確定「山谷」'), 'Page not known「山谷」')
+  assert.equal(said('頁碼未能確定標題「山谷」'), 'Page not known (title): 「山谷」')
+  assert.equal(said('頁碼未能確定'), 'Page not known')
+  assert.equal(said('段落底色：頁碼未能確定'), 'Shaded paragraphs: Page not known')
+  assert.equal(said('〈第二章　鐘聲〉：山—谷'), '〈第二章　鐘聲〉：山—谷')
 })
 
 test('inEnglish says both names of a chapter that differ', () => {
@@ -137,6 +143,7 @@ test('inEnglish leaves no Chinese of the converter in a detail, nor any stuck to
   assert.equal(said('pages-unsure', '相差 -2 頁；3／8'), '-2 pages apart; 3 of 8 texts agree')
   assert.equal(said('conservation-failed', '刪 3 字，增 0 字\n「山谷」'), '3 characters lost, 0 added\n「山谷」')
   assert.equal(said('blank-lines-kept', '「山谷」之前空 2 行'), '「山谷」: 2 blank lines before it')
+  assert.equal(said('dashes-unsure', 'PDF 第 5 頁：「山—谷」\n註釋：「橋—」\n〈第二章〉：晨—'), 'PDF page 5: 「山—谷」\nNote: 「橋—」\n〈第二章〉：晨—')
   assert.equal(said('imprint-differs', '⋯⋯另有 4 處'), '⋯⋯and 4 more places')
   const versions = said('versions-differ', 'PDF 第 9 頁之前：INDD 少 2 頁\nINDD 有 3 頁正文在 PDF 沒有對應的頁，EPUB 已保留這些文字\nINDD 第 1#3、1#4 頁在 PDF 沒有，EPUB 已保留這些頁的文字；如是書衣，請自行刪去\n約 12% 的段落在 PDF 的次序不同，EPUB 按 INDD 排列\n各章在兩份檔案相差的頁數不一')
   assert.doesNotMatch(versions, /\p{Script=Han}/u)

@@ -150,7 +150,7 @@ test('the text of an IDML, story by story', async () => {
   zip.file('Spreads/1.xml', `<Spread ItemTransform="1 0 0 1 0 0">${page(0)}${frame(100, '')}</Spread>`)
   zip.file('Spreads/2.xml', `<Spread ItemTransform="1 0 0 1 0 900">${page(-400)}${page(0)}<Group ItemTransform="1 0 0 1 300 0">${frame(-200, '<Image Name="a" />')}</Group></Spread>`)
   zip.file('Resources/Preferences.xml', '<DocumentPreference PageHeight="600" PageWidth="425.2"/>')
-  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], pageWidth: 425.2, widths: [400, 400, 400], count: 3, pictured: new Set([2]), filled: new Set([0, 2]) })
+  assert.deepEqual(await idmlText(await zip.generateAsync({ type: 'uint8array' })), { texts: ['甲乙丙丁', '戊'], onPages: ['', '', ''], pageWidth: 425.2, widths: [400, 400, 400], count: 3, pictured: new Set([2]), filled: new Set([0, 2]) })
 })
 
 test('a page of one colour is empty, whatever the printer has beside it', () => {
@@ -262,4 +262,74 @@ test('idmlText keeps the words beside a mark of InDesign', async () => {
 test('widthOf goes by how a page is seen', () => {
   const view = [0, 0, 595, 842]
   assert.deepEqual([widthOf({ view }), widthOf({ view, rotate: 90 }), widthOf({ view, rotate: 180 }), widthOf({ view, trim: [10, 10, 400, 600] })], [595, 842, 595, 390])
+})
+
+test('the title page after a jacket that the PDF lacks is told by its text and by the page beside it', () => {
+  const [title, jacket] = [words(900, 24), words(901, 60)]
+  const { file, printed } = fileOf(9, 5, 8)
+  const pages = ['1', '2', '3', '4', ...file.pages]
+  const onPages = [jacket, `${title}\n${jacket}`, `${title}\n${jacket.slice(0, 5)}`, title, ...file.texts]
+  const own = [null, null, null, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const known = { pages, texts: [...file.texts, jacket, title], onPages }
+  const range = { from: 1, to: 9 }
+  assert.deepEqual(alignPages(range, known, [page(title), ...printed]), { own, added: [], unsure: [] })
+  // Another page there, or one with next to nothing, stays with none.
+  for (const other of [words(902, 24), title.slice(0, 5)]) { assert.deepEqual(alignPages(range, known, [page(other), ...printed]), { own: own.with(3, null), added: [], unsure: [1] }) }
+  // So does one that the file has twice, or whose text is but a part of what the file's page has.
+  for (const other of [onPages.with(3, ''), onPages.with(0, title), onPages.with(3, title + jacket)]) { assert.deepEqual(alignPages(range, { ...known, onPages: other }, [page(title), ...printed]).unsure, [1]) }
+})
+
+test('a title page is told whether its letters run down it or the printer has a line on every page, and is not asked about', () => {
+  const [title, jacket] = [words(900, 24), words(901, 60)]
+  const { file, printed } = fileOf(9, 3, 8)
+  const known = { pages: ['1', '2', ...file.pages], texts: [...file.texts, jacket, title], onPages: [jacket, `${title.slice(0, 10)}\n${title.slice(10)}`, ...file.texts] }
+  const range = { from: 1, to: 9 }
+  const down = [...title].map(text => ({ text, isEdge: false }))
+  const slug = i => ({ text: `book.indd ${i} 2026/12/29 10:22`, isEdge: true })
+  for (const all of [[down, ...printed], [page(title), ...printed].map((lines, i) => [...lines, slug(i)])]) {
+    const { own, unsure } = alignPages(range, known, all)
+    assert.deepEqual([own.slice(0, 3), unsure], [[null, 1, 2], []])
+    assert.deepEqual(pageGaps(range, known, all, own), [{ pages: ['1'], count: 1 }])
+  }
+  // What was not lined up is asked about as a whole.
+  const all = [page(title), ...printed]
+  assert.deepEqual(pageGaps(range, known, all), [{ pages: ['1', '2'], count: 1 }])
+  assert.deepEqual(pageGaps(range, known, all, [1, 2, 3, 4, 5, 6, 7, 8, 9]), [{ pages: ['1', '2'], count: 1 }])
+})
+
+test('a long run of pages without numbers is told soon', () => {
+  const texts = Array.from({ length: 82 }, (_, i) => words(300 + i, 800))
+  const pages = texts.map((_, i) => String(i + 1))
+  const printed = texts.map((text, i) => i < 2 || i > 79 ? page(text, pages[i]) : page(text)).toSpliced(40, 1)
+  const start = performance.now()
+  const { own, unsure } = alignPages({ from: 1, to: 81 }, { pages, texts, onPages: texts }, printed)
+  assert.ok(performance.now() - start < 3000)
+  assert.deepEqual([own[39], own[40], own[41], unsure], [40, null, 41, []])
+})
+
+test('the imprint before pages that the PDF lacks at the end is told by its text', () => {
+  const imprint = words(910, 50)
+  const { file, printed } = fileOf(9, 1, 8)
+  const known = { pages: [...file.pages, '9', '10', '11'], texts: [...file.texts, imprint], onPages: [...file.texts, imprint, '', ''] }
+  assert.deepEqual(alignPages({ from: 1, to: 9 }, known, [...printed, page(imprint)]), { own: [1, 2, 3, 4, 5, 6, 7, 8, 9, null, null], added: [], unsure: [] })
+})
+
+test('idmlText tells the text that stands on one page alone', async () => {
+  const zip = new JSZip()
+  const frame = (story, x, more = '') => `<TextFrame ParentStory="${story}" ${more} ItemTransform="1 0 0 1 ${x} 0"><PathPointType Anchor="10 10"/><PathPointType Anchor="90 90"/></TextFrame>`
+  const at = x => `<Page GeometricBounds="0 0 100 100" ItemTransform="1 0 0 1 ${x} 0"/>`
+  zip.file('designmap.xml', '<Document><Layer Self="off" Visible="false"/><Layer Self="on" Visible="true"/><idPkg:Spread src="Spreads/Spread_a.xml"/></Document>')
+  const unseen = [frame('d', 0, 'ItemLayer="off"'), frame('d', 0, 'Nonprinting="true"'), `<Group Visible="false" ItemTransform="1 0 0 1 0 0">${frame('d', 0)}</Group>`]
+  zip.file('Spreads/Spread_a.xml', `<Spread>${at(0)}${at(100)}${frame('a', 0, 'ItemLayer="on"')}${frame('b', 0)}${frame('b', 100)}${frame('c', 100)}${unseen[0]}</Spread>`)
+  for (const [name, text] of [['a', '書名'], ['b', '正文'], ['c', '作者'], ['d', '舊書名']]) { zip.file(`Stories/Story_${name}.xml`, `<Content>${text}</Content>`) }
+  const told = async () => (await idmlText(await zip.generateAsync({ type: 'uint8array' }))).onPages
+  assert.deepEqual(await told(), ['書名\n', '作者\n'])
+  // In two frames on one page, or just over the fold, it stands on one; above or below a page, on none.
+  const tall = (story, x, y, right = 90) => `<TextFrame ParentStory="${story}" ItemTransform="1 0 0 1 ${x} ${y}"><PathPointType Anchor="10 10"/><PathPointType Anchor="${right} 90"/></TextFrame>`
+  zip.file('Spreads/Spread_a.xml', `<Spread>${at(0)}${at(100)}${tall('a', 0, 0, 50)}${tall('a', 40, 0, 50)}${tall('c', 0, 0, 104)}${tall('d', 0, 300)}${tall('b', 0, 0, 150)}</Spread>`)
+  assert.deepEqual(await told(), ['書名\n作者\n', ''])
+  for (const one of unseen) {
+    zip.file('Spreads/Spread_a.xml', `<Spread>${at(0)}${frame('a', 0)}${one}</Spread>`)
+    assert.deepEqual(await told(), ['書名\n'])
+  }
 })

@@ -83,9 +83,9 @@ export function useWholePdf() {
     if (isInRow || spreadsIn(file, range)) { return { own: pagesIn(range), added: [], unsure: [] } }
     // Pages found to be empty tell more of the others.
     const key = `${rangeSpan(range)}:${blank.value.size}`
-    const { texts: own, pictured, filled } = texts.get(file)!
+    const { texts: own, onPages, pictured, filled } = texts.get(file)!
     const ofFile = aligned.get(file) ?? new Map<string, AlignedPages>()
-    const known = ofFile.get(key) ?? alignPages(range, { pages, texts: own }, whole.value!.lines, { pictured, filled, blank: blank.value }) ?? { own: pagesIn(range), added: [], unsure: [] }
+    const known = ofFile.get(key) ?? alignPages(range, { pages, texts: own, onPages }, whole.value!.lines, { pictured, filled, blank: blank.value }) ?? { own: pagesIn(range), added: [], unsure: [] }
     aligned.set(file, ofFile.set(key, known))
     return known
   }
@@ -163,8 +163,9 @@ export function useWholePdf() {
         return pages.length ? [{ key: `${kind}:${name ?? ''}:${pages}`, kind, pages, name, blanks: all.length - pages.length }] : []
       })
     })
-    const missing = files.filter(({ isLeftOut }) => !isLeftOut).flatMap(({ file, pages, range }): PageQuestion[] => {
-      const gaps = range ? pageGaps(range, { pages }, lines) : []
+    const missing = files.filter(({ isLeftOut }) => !isLeftOut).flatMap((one): PageQuestion[] => {
+      const { file, pages, range } = one
+      const gaps = range ? pageGaps(range, { pages }, lines, takenBy(one).own) : []
       if (!gaps.length) { return [] }
       const own = gaps.flatMap(gap => gap.pages)
       const pictured = [...texts.get(file)!.pictured].map(at => pages[at]!).filter(page => own.includes(page))
