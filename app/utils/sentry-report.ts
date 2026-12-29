@@ -19,17 +19,37 @@ export function pickReportedState(states: Record<string, unknown>) {
   )
 }
 
-const WHOLE_URL = /^(?:[a-z][a-z\d+.-]*:\/\/|\/(?!\*)|\?(?=\S*=))\S*$/i
-const URL_IN_CSS = /\burl\([^)]*\)/gi
-// Brackets and the like end a path, so that a match does not run on through a stylesheet.
-const URL_IN_TEXT = /((?:\b[a-z][a-z\d+.-]*:\/\/|\/)[^\s"'<>?#(){};,]*)[?#][^\s"<>]*/gi
+const URL_START = /^['([]*(?:[a-z][a-z\d+.-]*:\/\/|\/(?!\*)|\?(?=\S*=))/i
+const QUOTED_URL = /"(?:[a-z][a-z\d+.-]*:\/\/|\/(?!\*))[^"\n]*/gi
+const URL_IN_CSS = /\burl\([^)]*/gi
+const CSS = /[{}]|\burl\(/i
+const QUERY = /[?#].*$/s
+
+/** Takes the queries off a piece of a text with no space or double quote in it. */
+function stripRun(run: string) {
+  const at = run.search(/[?#]/)
+  if (at < 0) { return run }
+  const isCss = CSS.test(run)
+  if (URL_START.test(run) || (!isCss && run.lastIndexOf('://', at) >= 0)) { return run.slice(0, at) }
+  // Brackets and the like end a path, so that a colour after one stays. Each part is read once, however long.
+  let isCut = false
+  return run.replace(/[^(){};,']+|[(){};,']/g, (part) => {
+    if (isCut) { return '' }
+    const query = part.search(/[?#]/)
+    if (query < 0 || !(part.lastIndexOf('/', query) >= 0 || /^\?[\w-]+=/.test(part.slice(query)))) { return part }
+    isCut = !isCss
+    return part.slice(0, query)
+  })
+}
 
 /** Takes the query and the hash off a URL, or off those that stand in a text. */
 export function stripQueries(text: string) {
-  if (WHOLE_URL.test(text)) { return text.replace(/[?#].*$/, '') }
+  // A URL may have spaces in it, as in the name of a file.
+  if (URL_START.test(text) && !text.includes('\n')) { return text.replace(QUERY, '') }
   return text
+    .replace(QUOTED_URL, url => url.replace(QUERY, ''))
     .replace(URL_IN_CSS, url => url.replace(/[?#][^"')]*/, ''))
-    .replace(URL_IN_TEXT, '$1')
+    .replace(/[^\s"<>]+/g, stripRun)
 }
 
 const cleanJson = (json: string) => JSON.parse(json, (_, value) => typeof value === 'string' ? stripQueries(value) : value)

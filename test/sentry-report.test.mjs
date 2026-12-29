@@ -67,11 +67,31 @@ test('takes the query off URLs wherever they stand in a text', () => {
     ['GET /b?c=x`y\\z failed', 'GET /b failed'],
     ['undefined is not an object (evaluating \'a?.b.c=d.e\')', 'undefined is not an object (evaluating \'a?.b.c=d.e\')'],
     ['.a{background:url(/a.png?v=1)}.b{color:#fff}.c{src:url("/c.eot?#d")}', '.a{background:url(/a.png)}.b{color:#fff}.c{src:url("/c.eot")}'],
+    ['[GET] "https://a.example/b(1).c?d=1": 403', '[GET] "https://a.example/b(1).c": 403'],
+    ['GET https://a.example/b,c;d{e}?f=(1) failed', 'GET https://a.example/b,c;d{e} failed'],
+    ['at https://a.example/it\'s?c=1', 'at https://a.example/it\'s'],
+    ['https://a.example/b c.d?e=1 2', 'https://a.example/b c.d'],
+    ['[GET] "https://a.example/b c.d?e=1 2": 403', '[GET] "https://a.example/b c.d": 403'],
+    ['GET https://a.example/b c.d?e=1 failed', 'GET https://a.example/b c.d failed'],
+    ['/b?name=c d&e=f', '/b'],
+    ['from=/b?c=(1),2', 'from=/b'],
+    ['font:1px/2px a;color:#fff', 'font:1px/2px a;color:#fff'],
+    ['.a{background:url(https://a.example/b.png)}.c{color:#fff}', '.a{background:url(https://a.example/b.png)}.c{color:#fff}'],
+    ['.a{b:url(/a.png?v=1,2;3)}', '.a{b:url(/a.png)}'],
+    ['background:url(https://a.example/b);color:#fff', 'background:url(https://a.example/b);color:#fff'],
+    ['x=https://a.example/b,c#d', 'x=https://a.example/b,c'],
     ['/* a */.b{font:1px/2 c;color:#fff}', '/* a */.b{font:1px/2 c;color:#fff}'],
     ['#fff', '#fff'],
     ['Is it so? a = b', 'Is it so? a = b'],
   ]
   for (const [text, expected] of cases) { assert.equal(stripQueries(text), expected) }
+})
+
+test('takes no longer for a long text than its length asks', () => {
+  const data = 'ab/c'.repeat(250_000)
+  const start = performance.now()
+  for (const text of [data, `${data}#`, 'url('.repeat(250_000), `@font-face{src:url("data:font/woff2;base64,${data}")}.a{color:#fff}`]) { stripQueries(text) }
+  assert.ok(performance.now() - start < 2000)
 })
 
 function createTransport() {
