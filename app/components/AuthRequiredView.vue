@@ -50,4 +50,26 @@ const isPendingAuth = computed(() =>
   && bookstoreApiStore.isRestoringSession,
 )
 const isShowAboutPage = computed(() => !bookstoreApiStore.isAuthenticated && !isPublicRoute.value)
+
+const { isShowMaintenancePage } = useMaintenanceMode()
+const isLoginPromptDue = computed(() => (
+  isShowAboutPage.value
+  && !bookstoreApiStore.isRestoringSession
+  && !isShowMaintenancePage.value
+))
+
+watch([
+  isLoginPromptDue,
+  () => bookstoreApiStore.isAuthenticated,
+  () => router.currentRoute.value.path,
+], ([isDue], [, wasAuthenticated]) => {
+  // Signing out also lands here, but the user just chose to leave, so only re-arm the prompt.
+  if (wasAuthenticated) {
+    bookstoreApiStore.hasPromptedLogin = false
+    return
+  }
+  if (!isDue || bookstoreApiStore.hasPromptedLogin) { return }
+  bookstoreApiStore.hasPromptedLogin = true
+  bookstoreApiStore.openLoginPanel()
+}, { immediate: true })
 </script>
