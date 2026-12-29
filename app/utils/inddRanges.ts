@@ -8,6 +8,8 @@ export interface FileText {
   pages: string[]
   /** Its text, one string for each story. */
   texts: string[]
+  /** What each page has of the text that stands on it alone, left out where that is not known. */
+  onPages?: string[]
 }
 const widthIn = async (zip: JSZip) => {
   const width = /\bPageWidth="([\d.]+)"/.exec(await zip.file('Resources/Preferences.xml')?.async('string') ?? '')?.[1]
@@ -20,43 +22,68 @@ export async function idmlPageWidth(idml: Uint8Array): Promise<number | null> {
 }
 
 /** The text of an IDML, how many pages it has and how wide each is, in points, and which of them, counted from 0, have pictures placed on them, or anything at all. The numbers of its pages come from `comparePair`. */
-export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], pageWidth: number | null, widths: number[], count: number, pictured: Set<number>, filled: Set<number> }> {
+export async function idmlText(idml: Uint8Array): Promise<{ texts: string[], onPages: string[], pageWidth: number | null, widths: number[], count: number, pictured: Set<number>, filled: Set<number> }> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(idml)
-  const stories = await Promise.all(zip.file(/^Stories\/Story_.+\.xml$/).map(file => file.async('string')))
+  const files = zip.file(/^Stories\/Story_.+\.xml$/)
+  const stories = await Promise.all(files.map(file => file.async('string')))
   // What stands for a sign in XML, or for a mark of InDesign as <?ACE 8?>, breaks the piece it is in, and no more.
   const texts = stories.map(xml => Array.from(xml.matchAll(/<Content>(.*?)<\/Content>/gs), ([, text]) => text!.replace(/<\?.*?\?>|&[^;]*;/gs, '')).join(''))
   const designmap = await zip.file('designmap.xml')?.async('string') ?? ''
   const spreads = await Promise.all(Array.from(designmap.matchAll(/<idPkg:Spread src="([^"]+)"/g), ([, src]) => zip.file(src!)?.async('string') ?? ''))
+  const layers = Array.from(designmap.matchAll(/<Layer\b[^>]*>/g), ([tag]) => tag)
+  const hidden = new Set(layers.flatMap(tag => /\b(?:Visible|Printable)="false"/.test(tag) ? [/\bSelf="([^"]*)"/.exec(tag)?.[1] ?? ''] : []))
   const widths: number[] = []
   const pictured = new Set<number>()
   const filled = new Set<number>()
+  const placed = new Map<string, Set<number>>()
   for (const spread of spreads) {
-    const own = picturedOf(spread)
+    const own = picturedOf(spread, hidden)
     const before = widths.length
     widths.push(...own.widths)
     for (const page of own.pictured) { pictured.add(before + page) }
     for (const page of own.filled) { filled.add(before + page) }
+    for (const { story, pages } of own.stories) { placed.set(story, new Set([...placed.get(story) ?? [], ...pages.map(page => before + page)])) }
   }
-  return { texts, pageWidth: await widthIn(zip), widths, count: widths.length, pictured, filled }
+  const onPages = widths.map(() => '')
+  // Text that goes on from page to page does not tell which of them has what.
+  for (const [i, { name }] of files.entries()) {
+    const pages = [...placed.get(/Story_(.+)\.xml$/.exec(name)![1]!) ?? []]
+    if (pages.length === 1) { onPages[pages[0]!] += `${texts[i]}\n` }
+  }
+  return { texts, onPages, pageWidth: await widthIn(zip), widths, count: widths.length, pictured, filled }
 }
 
 type Matrix = [number, number, number, number, number, number]
 const within = ([a, b, c, d, x, y]: Matrix, [e, f, g, h, u, v]: Matrix): Matrix => [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y]
 const numbersIn = (text = '') => text.split(' ').map(Number)
-/** The pages of a spread that a picture is on, by the frames of pictures, and those with any frame or line; a picture set within text has no place here. */
-function picturedOf(xml: string): { widths: number[], pictured: Set<number>, filled: Set<number> } {
-  const spans: [number, number][] = []
+/** Text goes just over the fold by no more than this, in points, as in the converter. */
+const FOLD_BLEED = 14
+/** The pages of a spread that a picture is on, by the frames of pictures, those with any frame or line, and those of each frame of text that is printed; a picture set within text has no place here. */
+function picturedOf(xml: string, hidden: ReadonlySet<string>): { widths: number[], pictured: Set<number>, filled: Set<number>, stories: { story: string, pages: number[] }[] } {
+  const spans: { left: number, right: number, top: number, bottom: number }[] = []
   const pictured = new Set<number>()
   const filled = new Set<number>()
-  const addPages = (pages: Set<number>, xs: number[]) => {
+  const pagesAt = (xs: number[]) => {
     const [from, to] = [Math.min(...xs), Math.max(...xs)]
-    for (const [i, [left, right]] of spans.entries()) { if (from < right - 1 && to > left + 1) { pages.add(i) } }
+    return spans.flatMap(({ left, right }, i) => from < right - 1 && to > left + 1 ? [i] : [])
   }
-  const open: { name: string, matrix: Matrix, xs: number[] }[] = []
+  /** Those that text is printed on, which that beside them, above or below is not. */
+  const pagesOfText = (xs: number[], ys: number[]) => {
+    const shared = spans.map(({ left, right, top, bottom }) => {
+      const isBeside = Math.min(...ys) >= bottom - 1 || Math.max(...ys) <= top + 1
+      return isBeside ? 0 : Math.min(right, Math.max(...xs)) - Math.max(left, Math.min(...xs))
+    })
+    const most = Math.max(...shared)
+    return shared.flatMap((width, i) => width > 1 && (width === most || width > FOLD_BLEED) ? [i] : [])
+  }
+  const stories: { story: string, pages: number[] }[] = []
+  const open: { name: string, matrix: Matrix, xs: number[], ys: number[], story?: string, isHidden: boolean }[] = []
   for (const [, isEnd, name, attributes, isEmpty] of xml.matchAll(/<(\/?)([\w:]+)([^>]*?)(\/?)>/g)) {
     if (isEnd) {
-      addPages(filled, open.pop()?.xs ?? [])
+      const { xs = [], ys = [], story } = open.pop() ?? {}
+      for (const page of pagesAt(xs)) { filled.add(page) }
+      if (story) { stories.push({ story, pages: pagesOfText(xs, ys) }) }
       continue
     }
     const valueOf = (key: string) => new RegExp(`\\b${key}="([^"]*)"`).exec(attributes!)?.[1]
@@ -65,19 +92,24 @@ function picturedOf(xml: string): { widths: number[], pictured: Set<number>, fil
     // A spread's own place is that among the others.
     const matrix = outer && name !== 'Spread' ? within(outer.matrix, own) : [1, 0, 0, 1, 0, 0] as Matrix
     if (name === 'Page') {
-      const [, left, , right] = numbersIn(valueOf('GeometricBounds'))
-      spans.push([left! + matrix[4], right! + matrix[4]])
+      const [top, left, bottom, right] = numbersIn(valueOf('GeometricBounds'))
+      spans.push({ left: left! + matrix[4], right: right! + matrix[4], top: top! + matrix[5], bottom: bottom! + matrix[5] })
     }
     if (name === 'PathPointType') {
       const [x, y] = numbersIn(valueOf('Anchor'))
-      open.findLast(({ name }) => /^(?:Rectangle|Oval|Polygon|TextFrame|GraphicLine)$/.test(name))?.xs.push(matrix[0] * x! + matrix[2] * y! + matrix[4])
+      const item = open.findLast(({ name }) => /^(?:Rectangle|Oval|Polygon|TextFrame|GraphicLine)$/.test(name))
+      item?.xs.push(matrix[0] * x! + matrix[2] * y! + matrix[4])
+      item?.ys.push(matrix[1] * x! + matrix[3] * y! + matrix[5])
     }
     if (/^(?:Image|EPS|PDF|WMF|PICT|ImportedPage)$/.test(name!) && outer?.xs.length) {
-      addPages(pictured, outer.xs)
+      for (const page of pagesAt(outer.xs)) { pictured.add(page) }
     }
-    if (!isEmpty) { open.push({ name: name!, matrix, xs: [] }) }
+    if (!isEmpty) {
+      const isHidden = !!outer?.isHidden || valueOf('Visible') === 'false' || valueOf('Nonprinting') === 'true' || hidden.has(valueOf('ItemLayer') ?? '')
+      open.push({ name: name!, matrix, xs: [], ys: [], isHidden, story: name === 'TextFrame' && !isHidden ? valueOf('ParentStory') : undefined })
+    }
   }
-  return { widths: spans.map(([left, right]) => right - left), pictured, filled }
+  return { widths: spans.map(({ left, right }) => right - left), pictured, filled, stories }
 }
 export interface PageLine { text: string, isEdge: boolean }
 /** The lines of a page of the PDF, those near its edges being where numbers and running heads stand. */
@@ -276,20 +308,36 @@ function stepsOf(range: PageRange, pages: string[], printed: PageText[], isOfFil
   return [{ page: range.from - 1, at: -1 }, ...(isInStep ? line : []), { page: range.to + 1, at: pages.length }]
 }
 
-/** Where the PDF lacks pages of a file: `count` of those in `pages`. */
+/** Where the PDF lacks pages of a file: `count` of those in `pages`, which leaves out those that `own` has found all the same. */
 export interface PageGap { pages: string[], count: number }
-export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, printed: PageText[]): PageGap[] {
+export function pageGaps(range: PageRange, { pages }: Pick<FileText, 'pages'>, printed: PageText[], own: AlignedPages['own'] = []): PageGap[] {
   const line = stepsOf(range, pages, printed)
   return line.slice(1).flatMap(({ page, at }, i): PageGap[] => {
     const before = line[i]!
     const count = (at - before.at) - (page - before.page)
-    return count > 0 ? [{ pages: pages.slice(before.at + 1, at), count }] : []
+    const all = pages.slice(before.at + 1, at)
+    const left = all.filter((_, nth) => own[before.at + 1 + nth] === null)
+    return count > 0 ? [{ pages: left.length >= count ? left : all, count }] : []
   })
 }
 
 /** With more of its pages than this that cannot be told apart, or half of them, a file is left for the converter to line up. */
 const UNSURE = 4
 const UNSURE_SHARE = 0.1
+/** Two pages are the same where each has so great a share of the letters of the other, taken two by two, and so many at least. */
+const SAME = 0.8
+const SAME_LEAST = 8
+interface Pairs { all: string[], kinds: Set<string> }
+/** Across the ends of lines too, as a title may have a line for each letter. */
+function pairsOf(letters: string): Pairs {
+  const all = Array.from({ length: Math.max(0, letters.length - 1) }, (_, i) => letters.slice(i, i + 2))
+  return { all, kinds: new Set(all) }
+}
+/** How much of two pages is the same, by the one that has less of the other. */
+function likeness(one: Pairs, other: Pairs): number {
+  const shareIn = ({ all }: Pairs, { kinds }: Pairs) => all.length >= SAME_LEAST ? all.filter(pair => kinds.has(pair)).length / all.length : 0
+  return Math.min(shareIn(one, other), shareIn(other, one))
+}
 export interface AlignedPages {
   /** For each page of the file, its page of the PDF, null for one that the PDF lacks or that cannot be told. */
   own: (number | null)[]
@@ -303,13 +351,15 @@ export interface AlignedPages {
 /** What was seen of the pages: those of the file with pictures or with anything at all, counted from 0, and the empty ones of the PDF. */
 export interface SeenPages { pictured: ReadonlySet<number>, filled: ReadonlySet<number>, blank: ReadonlySet<number> }
 /** Lines the pages of a file up with those of its range, by their numbers and then their text. Null where too little is known. */
-export function alignPages(range: PageRange, { pages, texts }: FileText, printed: PageText[], { pictured, filled, blank }: SeenPages = { pictured: new Set(), filled: new Set(), blank: new Set() }): AlignedPages | null {
+export function alignPages(range: PageRange, { pages, texts, onPages }: FileText, printed: PageText[], { pictured, filled, blank }: SeenPages = { pictured: new Set(), filled: new Set(), blank: new Set() }): AlignedPages | null {
   // Most files have each page in its place, so the text is only read once it is needed.
-  let text: { grams: ReturnType<typeof indexOf>, letters: string[] } | null = null
+  let grams: ReturnType<typeof indexOf> | null = null
+  let letters: string[] | null = null
+  const lettersOn = (page: number) => (letters ??= bodyLetters(printed))[page - 1]!
   const known = new Map<number, boolean>()
   function isOfFile(page: number): boolean {
-    text ??= { grams: indexOf([{ pages, texts }]), letters: bodyLetters(printed) }
-    const isOwn = known.get(page) ?? ownerOf(text.letters[page - 1]!, text.grams, 1) === 0
+    grams ??= indexOf([{ pages, texts }])
+    const isOwn = known.get(page) ?? ownerOf(lettersOn(page), grams, 1) === 0
     known.set(page, isOwn)
     return isOwn
   }
@@ -328,8 +378,23 @@ export function alignPages(range: PageRange, { pages, texts }: FileText, printed
     if (found.length === count) { return put(found, from) }
     if (!found.length) { return }
     if (found.length < count) {
-      undecided += count
-      unsure.push(...found)
+      const lacking = count - found.length
+      // Those right beside a page that is known, and with the text of the file's page there, are that page.
+      const kept = Array.from({ length: count }, (_, nth) => pairsOf(lettersOf(onPages?.[from + nth] ?? '')))
+      const isSame = (i: number, nth: number) => {
+        const seen = pairsOf(lettersOn(found[i]!))
+        const best = likeness(seen, kept[nth]!)
+        // Text that two of them have alike does not tell which it is, while a spine may have most of the title page.
+        return best >= SAME && kept.every((other, j) => j === nth || likeness(seen, other) < best)
+      }
+      let [first, end] = [0, found.length]
+      while (from + count < pages.length && end > 0 && isSame(end - 1, lacking + end - 1)) { end -= 1 }
+      while (from > 0 && first < end && isSame(first, first)) { first += 1 }
+      put(found.slice(0, first), from)
+      put(found.slice(end), from + lacking + end)
+      const left = found.slice(first, end)
+      if (left.length) { undecided += left.length + lacking }
+      unsure.push(...left)
       return
     }
     const mine = found.flatMap((page, i) => isOfFile(page) ? [i] : [])

@@ -143,6 +143,9 @@ const MESSAGES: Record<string, string> = {
   'sentences-parted': 'Sentences may be split into two paragraphs in $1 places. This is not certain, so they are kept as in the INDD. Please check',
   'sentences-joined': 'Sentences split into two paragraphs by a new page or a full line in $1 places are joined again',
   'lines-unsure': '$1 English paragraphs have a manual break on every line and may be verse. The breaks are kept. Please check',
+  'dashes-unsure': '$1 dashes could not be measured in the PDF. They follow others like them in the book, or the INDD. Please check them against the print',
+  'lines-blank': '$1 paragraphs have characters in the PDF that cannot be seen on the page. They are not in the EPUB. Please check',
+  'lines-blank-kept': '$1 paragraphs have characters in the PDF that cannot be seen on the page. The reason is not certain, so they are kept in the EPUB. Please check',
   'lines-joined': 'Sentences broken by hand at the end of a full line in $1 places are joined again',
   'format-not-kept': 'Some formats of the print are not in the EPUB. No text is missing. Please check the pages for anything that matters to readers',
   'check-opening-quote': 'Please check whether the ‘ before this word is an apostrophe or an opening quotation mark',
@@ -229,7 +232,8 @@ const phrase = (text: string): string | undefined => {
 }
 /** What the converter says of the place on a page, before the words that are there. */
 const PLACES: Record<string, string> = { 之後: ' (after it)', 標題: ' (title)' }
-const pagesIn = (file: string, numbers: string) => `${file} page ${numbers.replaceAll('、', ', ')}`
+/** Without a file and numbers, the page is not known. */
+const pagesIn = (file?: string, numbers?: string) => (file && numbers ? `${file} page ${numbers.replaceAll('、', ', ')}` : 'Page not known')
 
 type Wording = [RegExp, string | ((all: string, found: string) => string)]
 const UNPAINTED: Wording[] = [[/（沒有放入(「[^」]*」)）$/, ' (left out: $1)']]
@@ -282,18 +286,18 @@ const DETAILS: Record<string, Wording[]> = {
 
 // Words of the book, which follow a page, stay as they are.
 function lineInEnglish(line: string): string {
-  const after = /^(PDF|INDD) 第 ([^ ]+) 頁(的目次|之後(?=：)|標題(?=「))?(：?)(.*)$/.exec(line)
+  const after = /^(?:(PDF|INDD) 第 ([^ ]+) 頁|頁碼未能確定)(的目次|之後(?=：)|標題(?=「))?(：?)(.*)$/.exec(line)
   if (after) {
     const [, file, numbers, place = '', colon, rest] = after
     // The name of a picture's file may follow.
     const [, said, name] = /^(.*?)(（[^（）]*\.\w+）)?$/.exec(rest!)!
     // A word right after a number would be taken for part of it.
     const gap = colon || PLACES[place] || phrase(said!) || /^\p{L}/u.test(said!) ? ': ' : ''
-    return `${pagesIn(file!, numbers!)}${PLACES[place] ?? ''}${gap}${phrase(said!) ?? said}${name ?? ''}`.replace(/: $/, '')
+    return `${pagesIn(file, numbers)}${PLACES[place] ?? ''}${gap}${phrase(said!) ?? said}${name ?? ''}`.replace(/: $/, '')
   }
-  const before = /^(.+)：(PDF|INDD) 第 ([^ ]+) 頁$/.exec(line)
+  const before = /^(.+)：(?:(PDF|INDD) 第 ([^ ]+) 頁|頁碼未能確定)$/.exec(line)
   const said = before && phrase(before[1]!)
-  return said ? `${said}: ${pagesIn(before[2]!, before[3]!)}` : line
+  return said ? `${said}: ${pagesIn(before[2], before[3])}` : line
 }
 
 export function inEnglish(item: ReportItem): ReportItem {
