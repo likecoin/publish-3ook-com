@@ -21,9 +21,11 @@ export function pickReportedState(states: Record<string, unknown>) {
 
 const URL_START = /^['([]*(?:[a-z][a-z\d+.-]*:\/\/|\/(?!\*)|\?(?=\S*=))/i
 const QUOTED_URL = /"(?:[a-z][a-z\d+.-]*:\/\/|\/(?!\*))[^"\n]*/gi
-const URL_IN_CSS = /\burl\([^)]*/gi
+const URL_IN_CSS = /\burl\(\s*(?:"[^"\\]*(?:\\.[^"\\]*)*|'[^'\\]*(?:\\.[^'\\]*)*|(?!["'])[^)\\]*(?:\\.[^)\\]*)*)/gis
 const CSS = /[{}]|\burl\(/i
 const QUERY = /[?#].*$/s
+/** The fields that hold a URL alone. */
+const URL_FIELD = /^(?:(?:xlink:)?href|src|action|url|url\.full|http\.(?:url|query|fragment))$/i
 
 /** Takes the queries off a piece of a text with no space or double quote in it. */
 function stripRun(run: string) {
@@ -47,12 +49,15 @@ export function stripQueries(text: string) {
   // A URL may have spaces in it, as in the name of a file.
   if (URL_START.test(text) && !text.includes('\n')) { return text.replace(QUERY, '') }
   return text
+    .replace(URL_IN_CSS, url => url.replace(QUERY, ''))
     .replace(QUOTED_URL, url => url.replace(QUERY, ''))
-    .replace(URL_IN_CSS, url => url.replace(/[?#][^"')]*/, ''))
     .replace(/[^\s"<>]+/g, stripRun)
 }
 
-const cleanJson = (json: string) => JSON.parse(json, (_, value) => typeof value === 'string' ? stripQueries(value) : value)
+const cleanJson = (json: string) => JSON.parse(json, (key, value) => {
+  if (typeof value !== 'string') { return value }
+  return URL_FIELD.test(key) ? value.replace(QUERY, '') : stripQueries(value)
+})
 
 function cleanItem([header, payload]: EnvelopeItem) {
   if (header.type === 'replay_recording') {
@@ -63,7 +68,8 @@ function cleanItem([header, payload]: EnvelopeItem) {
     const recording = payload.slice(0, start) + JSON.stringify(cleanJson(payload.slice(start)))
     return [{ ...header, length: new TextEncoder().encode(recording).length }, recording]
   }
-  if (typeof payload === 'string' || payload instanceof Uint8Array) { return [header, payload] }
+  if (header.type === 'attachment') { return [header, payload] }
+  if (typeof payload === 'string' || payload instanceof Uint8Array) { throw new TypeError('ITEM_NOT_READABLE') }
   return [header, cleanJson(JSON.stringify(payload))]
 }
 

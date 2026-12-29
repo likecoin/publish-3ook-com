@@ -79,6 +79,11 @@ test('takes the query off URLs wherever they stand in a text', () => {
     ['.a{background:url(https://a.example/b.png)}.c{color:#fff}', '.a{background:url(https://a.example/b.png)}.c{color:#fff}'],
     ['.a{b:url(/a.png?v=1,2;3)}', '.a{b:url(/a.png)}'],
     ['background:url(https://a.example/b);color:#fff', 'background:url(https://a.example/b);color:#fff'],
+    ['background:url(\'https://a.example/b?c=d(e)f\');color:#fff', 'background:url(\'https://a.example/b\');color:#fff'],
+    ['background:url( "b.png?c=d(e)f" );color:#fff', 'background:url( "b.png" );color:#fff'],
+    ['.a{b:url(\'c.png?d=\\\'e(f)\')}.g{color:#fff}', '.a{b:url(\'c.png\')}.g{color:#fff}'],
+    ['.a{b:url("c.png?d=\\"e f")}.g{color:#fff}', '.a{b:url("c.png")}.g{color:#fff}'],
+    ['.a{b:url(it\\\'s.png?c)}.g{color:#fff}', '.a{b:url(it\\\'s.png)}.g{color:#fff}'],
     ['x=https://a.example/b,c#d', 'x=https://a.example/b,c'],
     ['/* a */.b{font:1px/2 c;color:#fff}', '/* a */.b{font:1px/2 c;color:#fff}'],
     ['#fff', '#fff'],
@@ -90,7 +95,7 @@ test('takes the query off URLs wherever they stand in a text', () => {
 test('takes no longer for a long text than its length asks', () => {
   const data = 'ab/c'.repeat(250_000)
   const start = performance.now()
-  for (const text of [data, `${data}#`, 'url('.repeat(250_000), `@font-face{src:url("data:font/woff2;base64,${data}")}.a{color:#fff}`]) { stripQueries(text) }
+  for (const text of [data, `${data}#`, 'url('.repeat(250_000), 'url("'.repeat(250_000), `url('${'\\a'.repeat(500_000)}`, `@font-face{src:url("data:font/woff2;base64,${data}")}.a{color:#fff}`]) { stripQueries(text) }
   assert.ok(performance.now() - start < 2000)
 })
 
@@ -132,11 +137,18 @@ test('sends events and replays without the queries of their URLs, and otherwise 
   assert.equal(replay[0].length, Buffer.byteLength(replay[1]))
 })
 
+test('takes the query off a field that holds a URL, whatever its form', async () => {
+  const { sent, transport } = createTransport()
+  await transport.send([{}, [[{ type: 'event' }, { 'href': '?left-out', 'src': 'a b.png?left-out', 'url': 'c#left-out', 'http.query': '?left-out', 'xlink:href': '#left-out', 'color': '#fff' }]]])
+  assert.deepEqual(sent[0][1][0][1], { 'href': '', 'src': 'a b.png', 'url': 'c', 'http.query': '', 'xlink:href': '', 'color': '#fff' })
+})
+
 test('sends nothing of what it cannot clean', async () => {
   const { sent, transport } = createTransport()
   const endless = {}
   endless.self = endless
   await assert.rejects(transport.send([{}, [[{ type: 'event' }, endless]]]))
   await assert.rejects(transport.send([{}, [[{ type: 'replay_recording' }, new Uint8Array([1])]]]))
+  await assert.rejects(transport.send([{}, [[{ type: 'event' }, '{}']]]))
   assert.equal(sent.length, 0)
 })
