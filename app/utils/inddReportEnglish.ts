@@ -79,6 +79,8 @@ const MESSAGES: Record<string, string> = {
   'font-differs': 'The INDD sets the text in $1 and the PDF in $2, perhaps as a font was replaced when the PDF was made. The EPUB follows the INDD. Please check',
   'picture-words-left': '$1 pictures are not in the EPUB, but the words in them or their captions are in the text. Please check',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
+  'labels-in-text': 'On $1 pages, labels on pictures are in the text. Please check the pages. Where the picture is in the EPUB as a whole, please delete these words. Where it is missing or not complete, please take the whole picture from the PDF yourself, and then delete them',
+  'pictures-halved': 'Only one half of $1 pictures over two pages may be in the EPUB. Please check the pages. If so, please take the whole picture from the PDF yourself, and replace the half in the EPUB with it',
   'labels-pictured': '$1 pictures have labels on them that are text of their own, and were taken from the PDF as one picture with these labels',
   'note-marks-unlinked': '$1 small numbers in the text look like the marks of notes, but which notes they belong to could not be told. They are set small, without links. Please check',
   'letters-missing': '$1 letters are printed as empty boxes in the PDF, as the font does not have them, and are left out of the EPUB. Please check what they should be',
@@ -160,6 +162,7 @@ const TYPEFACES: Record<string, string> = { 明體: 'Song (Ming)', 黑體: 'Hei 
 const VARIANTS: Record<string, [words: string, message: string]> = {
   'versions-differ': ['未能重新對位', 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'],
   // The names of the step and the button are as the page has them in English.
+  'labels-in-text': ['「讓 AI 判斷」', 'On $1 pages, labels on pictures are in the text. Please check the pages. Where the picture is in the EPUB as a whole, please delete these words. Where it is missing or not complete, go back to “Headings” and press “Let AI judge”, or take the whole picture from the PDF yourself, and then delete them'],
   'pictures-skipped': ['「讓 AI 判斷」', '$1 picture objects are not in the EPUB. Please check the pages. To put them in, go back to “Headings” and press “Let AI judge”, or add the pictures yourself'],
 }
 
@@ -258,6 +261,11 @@ const DETAILS: Record<string, Wording[]> = {
   'contents-wording': [[/」，正文是「/, '」, in the text「']],
   'jacket-added': [[/^(「.*」)：標題照書衣$/, '$1: the title of the jacket'], [/^(「.*」)：頁上沒有標題，名稱只在目錄$/, '$1: only in the table of contents, as the page has no title'], [/^(「.*」)：標題是加上的$/, '$1: a title that was added']],
   'picture-words-left': [[/圖內 (\d+) 段文字/, '$1 pieces of text in the picture'], [/，圖說(?=「)/, ', caption '], [/圖說(?=「)/, 'caption ']],
+  'labels-in-text': [[/^(PDF page [^:]*: )(\d+) 個標籤，圖已放入（(.*)）$/, '$1labels: $2; the picture is in the EPUB ($3)'], [/^(PDF page [^:]*: )(\d+) 個標籤，圖沒有放入或不完整（(.*)）$/, '$1labels: $2; the picture is missing or not complete ($3)']],
+  'pictures-halved': [[/: 圖的一半沒有放入$/, ': one half of the picture is not in the EPUB'], [/: 的圖已放入，(?:PDF )?第 ([^ ]+) 頁的另一半沒有放入$/, ': the picture is in the EPUB, but not its other half on PDF page $1']],
+  'pictures-with-text': [[/^(PDF page [^:]*: )圖和文字未能分開，圖和正文各有一份：(?=「)/, '$1the picture and the text could not be told apart; both have: '], [/(?<=」)等 (\d+) 段$/, ' and others, $1 paragraphs in all']],
+  // The name of a picture may have brackets of its own or no file type.
+  'pictures-skipped': [[/(?<=^(?:PDF|INDD) page [^:]*: )[^（]+(?=（.+）$)/, said => phrase(said) ?? said]],
   'pictures-lapped': [[/相片互相遮疊$/, 'photographs overlap']],
   'title-aligns': [[/」靠右$/, '」 to the right'], [/」靠左$/, '」 to the left'], [/」置中$/, '」 in the middle']],
   'contents-differs': [[/」，正文是「/, '」, in the text「']],
