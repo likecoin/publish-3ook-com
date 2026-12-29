@@ -57,6 +57,8 @@ test('inEnglish says what is told of a book in several files', () => {
   assert.match(message, /^The last paragraphs of 2 files/)
   assert.equal(detail, 'PDF page 12「晨霧漸散」')
   assert.equal(inEnglish(item('pictures-skipped', '', 'INDD 第 2#iv 頁：整頁圖（a.jpg）')).detail, 'INDD page 2#iv: a full-page picture（a.jpg）')
+  assert.equal(inEnglish(item('pictures-skipped', '', 'INDD 第 2 頁：PDF 沒有這一頁（圖（舊）2.png）\nINDD 第 3 頁：PDF 沒有這一頁（QR 1）')).detail, 'INDD page 2: the PDF does not have this page（圖（舊）2.png）\nINDD page 3: the PDF does not have this page（QR 1）')
+  assert.equal(inEnglish(item('pdf-pages-unpaired', '', 'INDD 第 5 頁：圖片（1）')).detail, 'INDD page 5: 圖片（1）')
   assert.match(inEnglish(item('file-pair-differs', '有 1 份 INDD 和所配的 PDF 文字大部分不同')).message, /of 1 INDD files differs/)
 })
 
@@ -139,6 +141,21 @@ test('inEnglish leaves no Chinese of the converter in a detail, nor any stuck to
   const versions = said('versions-differ', 'PDF 第 9 頁之前：INDD 少 2 頁\nINDD 有 3 頁正文在 PDF 沒有對應的頁，EPUB 已保留這些文字\nINDD 第 1#3、1#4 頁在 PDF 沒有，EPUB 已保留這些頁的文字；如是書衣，請自行刪去\n約 12% 的段落在 PDF 的次序不同，EPUB 按 INDD 排列\n各章在兩份檔案相差的頁數不一')
   assert.doesNotMatch(versions, /\p{Script=Han}/u)
   assert.match(versions, /^INDD page 1#3, 1#4: not in the PDF/m)
+})
+
+test('inEnglish tells of labels, halves and words that pictures and the text share', () => {
+  const said = (code, message, detail) => inEnglish(item(code, message, detail))
+  const labels = said('labels-in-text', '有 2 頁的圖上標籤變成了正文，請按頁碼核對', 'PDF 第 5 頁：3 個標籤，圖已放入（山、谷⋯⋯）\nPDF 第 7 頁：1 個標籤，圖沒有放入或不完整（橋（舊））')
+  assert.match(labels.message, /^On 2 pages, labels on pictures are in the text/)
+  assert.doesNotMatch(labels.message, /Let AI judge/)
+  assert.equal(labels.detail, 'PDF page 5: labels: 3; the picture is in the EPUB (山、谷⋯⋯)\nPDF page 7: labels: 1; the picture is missing or not complete (橋（舊）)')
+  assert.match(said('labels-in-text', '有 2 頁的圖上標籤變成了正文，可返回「確認章名」一步按「讓 AI 判斷」補回').message, /^On 2 pages.*“Let AI judge”/)
+  const halves = said('pictures-halved', '有 2 幅跨頁圖可能只放入一半', 'PDF 第 5 頁：圖的一半沒有放入\nPDF 第 8 頁的圖已放入，PDF 第 9 頁的另一半沒有放入')
+  assert.match(halves.message, /^Only one half of 2 pictures/)
+  assert.equal(halves.detail, 'PDF page 5: one half of the picture is not in the EPUB\nPDF page 8: the picture is in the EPUB, but not its other half on PDF page 9')
+  assert.equal(nameItemPages(halves, { files: [], pages: new Map(), whole: [null, null, null, null, 15, null, null, 18, 19] }).detail, 'PDF page 15: one half of the picture is not in the EPUB\nPDF page 18: the picture is in the EPUB, but not its other half on PDF page 19')
+  const both = said('pictures-with-text', '有 1 頁的圖和文字未能分開', 'PDF 第 5 頁：圖和文字未能分開，圖和正文各有一份：「山」、「谷」等 7 段\nPDF 第 6 頁：圖和文字未能分開')
+  assert.equal(both.detail, 'PDF page 5: the picture and the text could not be told apart; both have: 「山」、「谷」 and others, 7 paragraphs in all\nPDF page 6: the picture and the text could not be told apart')
 })
 
 test('inEnglish says which pages the PDF lacks, and what was made of sentences, notes and pictures', () => {
