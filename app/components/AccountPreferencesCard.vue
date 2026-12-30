@@ -43,6 +43,7 @@ const localeMenuItems = computed<DropdownMenuItem[]>(() =>
     label: l.name || l.code,
     onSelect: () => {
       useLogEvent('locale_switch', { locale: l.code })
+      saveLocalePreference(l.code)
       setLocale(l.code)
     },
   })),
