@@ -168,7 +168,15 @@ export function useHeadingReview(progress: Ref<string>) {
   /** Whether there is something that AI has not been asked about, as it is not without leave. */
   const isAiDue = computed(() => !isAsked.value && !!paragraphsForAi(paragraphs.value).length)
 
-  const reviewed = computed(() => reviewTitles(paragraphs.value, labels.value, isTrusted.value, imprint.value))
+  // One joined to the name of its section is a title as others are.
+  const isSection = (index: number) => !!kinds.value?.sections.has(index) && !lines.value?.isJoined(index)
+  // AI may take the numbers over sections for text, so the level that the book gives them stands, unless it gives none.
+  const usable = computed(() => {
+    const titles = new Set(paragraphs.value.filter(({ headingLevel }) => headingLevel).map(({ index }) => index))
+    const isNumber = (index: number) => titles.has(index) && isSection(index) && !kinds.value?.signedTitles.has(index)
+    return labels.value.filter(({ index }) => !isNumber(index))
+  })
+  const reviewed = computed(() => reviewTitles(paragraphs.value, usable.value, isTrusted.value, imprint.value))
   const candidates = computed(() => reviewed.value.candidates)
   const found = computed(() => [...candidates.value, ...possibleRows(possible.value, paragraphs.value, candidates.value)])
   const picked = computed(() => addedRows(added.value, paragraphs.value, found.value))
@@ -179,8 +187,6 @@ export function useHeadingReview(progress: Ref<string>) {
     return [...known.value, ...confirmed.value.flatMap(row => (texts.has(row.index) ? [{ ...row, text: texts.get(row.index)! }] : []))].sort((a, b) => a.index - b.index)
   })
   // Edits map over what is listed, so a tick does not re-walk every paragraph.
-  // One joined to the name of its section is a title as others are.
-  const isSection = (index: number) => !!kinds.value?.sections.has(index) && !lines.value?.isJoined(index)
   const rows = computed(() => applyEditsToRows<Level, TitleCandidate>(listed.value.map(row => ({
     ...row,
     ...(isSection(row.index) && { isSection: true as const, ...(kinds.value?.signedTitles.has(row.index) && { isSigned: true as const }) }),

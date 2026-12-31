@@ -125,3 +125,35 @@ test('a title parted that AI names no longer is in the book as the list has it',
   assert.deepEqual(headings.structure.value.filter(({ role }) => role !== 'body').map(({ index }) => index), shown)
   scope.stop()
 })
+
+test('AI leaves the numbers over sections as the book has them, and a hand may still change them', async () => {
+  const texts = [['山谷', 1], ['1', 2], ['樹影在水上。', 0], ['2', 2], ['漁網', 2], ['木橋', 2], ['3', 0], ['細雨落在屋簷。', 0]]
+  const all = texts.map(([text, headingLevel], index) => ({ index, text, headingLevel, inTable: false, styleName: '' }))
+  const lines = linesOf()
+  const { headings, stop } = reviewOf()
+  const read = async (sections, signedTitles = []) => {
+    headings.reset(all, false, new Set(), [], lines, { sections: new Set(sections), signedTitles: new Set(signedTitles), repeated: [] })
+    await headings.runAi({ isFull: true })
+  }
+  const roleOf = index => headings.structure.value.find(label => label.index === index)?.role
+  const rowOf = index => headings.rows.value.find(row => row.index === index)
+  labels = [{ index: 1, role: 'body' }, { index: 3, role: 'h1' }, { index: 4, role: 'body' }, { index: 5, role: 'body' }, { index: 6, role: 'h2' }]
+
+  await read([1, 3, 4, 6], [4])
+  assert.deepEqual([rowOf(1), rowOf(3)].map(({ level, checked }) => [level, checked]), [[2, true], [2, true]])
+  assert.deepEqual([roleOf(1), roleOf(3)], [undefined, undefined])
+  // The title of a signed piece, any other, and a number that is no title in the book are for AI to tell, as before.
+  assert.deepEqual([roleOf(4), roleOf(5), roleOf(6)], ['body', 'body', 'h2'])
+  headings.setRole(1, 'body')
+  headings.setRole(3, 'h3')
+  assert.deepEqual([roleOf(1), roleOf(3)], ['body', 'h3'])
+  assert.equal(rowOf(1).checked, false)
+  await headings.runAi({ isFull: true })
+  assert.deepEqual([roleOf(1), roleOf(3)], ['body', 'h3'])
+
+  // Joined to the name of its section, it is a title as others are.
+  lines.join(1)
+  await read([1, 3])
+  assert.deepEqual([roleOf(1), roleOf(3)], ['body', undefined])
+  stop()
+})
