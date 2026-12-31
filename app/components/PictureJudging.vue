@@ -1,6 +1,6 @@
 <template>
   <UAlert
-    v-if="isStoppable"
+    v-if="count"
     color="neutral"
     variant="subtle"
     icon="i-heroicons-photo"
@@ -37,18 +37,19 @@
 <script setup lang="ts">
 import type { PagesOfFiles } from '~/utils/inddFiles'
 import { nameFilePages } from '~/utils/inddFiles'
-import { PICTURE_PAGES_MAX } from '~/utils/inddToEpub'
+import { PICTURE_PAGES_MAX, picturesMs } from '~/utils/inddToEpub'
 
 const { t: $t } = useI18n()
 const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const { pictures, places, disabled } = defineProps<{ pictures: ReturnType<typeof usePictureJudging>, places: PagesOfFiles, disabled?: boolean }>()
 const emit = defineEmits<{ judge: [] }>()
-const { pages, pending, beyond, unanswered, refused, answered, isSkipped, failure, isStoppable, skip, stop } = pictures
+const { pages, pending, beyond, unanswered, refused, answered, isSkipped, failure, count, unsettled, skip, stop } = pictures
 
 const isAnyDone = computed(() => !!answered.value || !!refused.value.length)
 const title = computed(() => {
   if (failure.value === 'quota') { return $t('docx_to_epub.ai_quota') }
+  if (unsettled.value?.error) { return $t('indd_to_epub.judge_failed') }
   if (failure.value === 'unavailable') { return $t('indd_to_epub.judge_unavailable') }
   if (isSkipped.value && !isAnyDone.value) { return $t('indd_to_epub.judge_skipped', { n: pages.value.length }) }
   if (isAnyDone.value) { return $t('indd_to_epub.judge_done', { n: answered.value, total: pages.value.length }) }
@@ -57,6 +58,7 @@ const title = computed(() => {
 const description = computed(() => [
   !isAnyDone.value && $t('indd_to_epub.judge_consequence'),
   !isAnyDone.value && !isSkipped.value && $t('indd_to_epub.judge_description'),
+  !isSkipped.value && !!pending.value.length && $t('indd_to_epub.judge_time', { n: pending.value.length, minutes: Math.ceil(picturesMs(pending.value.length) / 60000) }),
   unanswered.value.length && $t('indd_to_epub.judge_unanswered', { pages: unanswered.value.join($t('docx_to_epub.list_separator')) }),
   refused.value.length && $t('indd_to_epub.judge_refused', { pages: refused.value.join($t('docx_to_epub.list_separator')) }),
   beyond.value.length && $t('indd_to_epub.judge_most', { n: PICTURE_PAGES_MAX, pages: beyond.value.join($t('docx_to_epub.list_separator')) }),

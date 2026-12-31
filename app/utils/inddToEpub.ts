@@ -177,7 +177,12 @@ export function possibleGroups<Row extends TitleCandidate>(rows: Row[]): { id: n
 
 /** The most pages of one book that are shown to AI; the rest are left out and listed. */
 export const PICTURE_PAGES_MAX = 80
-const PICTURES_AT_ONCE = 3
+const PICTURES_AT_ONCE = 6
+/** From the first page that has to be asked for again, as with 429 or 502, until the end of the run. */
+const PICTURES_AT_ONCE_SLOWED = 3
+/** What a page is counted for before there is a pace to go by, which is more than most take. */
+const PICTURE_MS = 11 * 1000
+export const picturesMs = (pages: number) => Math.ceil(pages / PICTURES_AT_ONCE) * PICTURE_MS
 // The server gives up on AI after 45 seconds, and the proxy before it at about 60.
 const PICTURE_TIMEOUT_MS = 65 * 1000
 const PICTURE_RETRY_DELAYS_MS = [2000, 5000, 10000]
@@ -185,6 +190,38 @@ const PICTURE_RETRY_DELAYS_MS = [2000, 5000, 10000]
 const PICTURE_RETRIES_MAX = 40
 // This many pages without an answer, one after another, are taken for a service that is down.
 const UNANSWERED_IN_A_ROW = 5
+
+/** Lets so many go on at a time, the others in turn. */
+function createPlaces() {
+  let most = PICTURES_AT_ONCE
+  let taken = 0
+  const waiting: (() => void)[] = []
+  const enter = () => new Promise<void>((resolve) => {
+    waiting.push(resolve)
+    admit()
+  })
+  const admit = () => {
+    while (taken < most && waiting.length) {
+      taken += 1
+      waiting.shift()!()
+    }
+  }
+  const leave = () => {
+    taken -= 1
+    admit()
+  }
+  return {
+    enter,
+    leave,
+    /** For one that is to try again: from here on fewer go on at a time, and where there are too many it waits for a place. */
+    async giveWay() {
+      most = PICTURES_AT_ONCE_SLOWED
+      if (taken <= most) { return }
+      leave()
+      await enter()
+    },
+  }
+}
 
 export type JudgeFailure = AiFailure | 'wallet' | 'unavailable'
 const WALLET_CODES = ['WALLET_NOT_SET', 'LIKE_WALLET_NOT_SUPPORTED']
@@ -217,7 +254,6 @@ interface JudgePagesOptions<Page, Item> {
   prepare: (number: number) => Promise<PageShown<Page, Item> | null>
   ask: (shown: PageShown<Page, Item>, signal: AbortSignal) => Promise<unknown>
   onAnswer: (number: number, answer: ({ page: Page } & PageReply) | null, done: number) => void
-  onRateLimit?: (seconds: number) => void
   signal: AbortSignal
   wait?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
@@ -229,7 +265,7 @@ interface JudgePagesOptions<Page, Item> {
  */
 export async function judgePages<Page, Item>(
   numbers: number[],
-  { prepare, ask, onAnswer, onRateLimit, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
+  { prepare, ask, onAnswer, signal, wait = sleep }: JudgePagesOptions<Page, Item>,
 ): Promise<JudgeFailure | null> {
   const queue = [...numbers]
   const told = new Set<number>()
@@ -238,6 +274,7 @@ export async function judgePages<Page, Item>(
   let undrawn: { error: unknown } | null = null
   let retriesOfAll = 0
   let unansweredInARow = 0
+  const places = createPlaces()
   // Pages are drawn one after another, as each takes much memory.
   let drawing: Promise<unknown> = Promise.resolve()
   const draw = (number: number) => {
@@ -266,7 +303,7 @@ export async function judgePages<Page, Item>(
           }
           rateLimitRetries += 1
           const delay = rateLimitDelayMs(error)
-          onRateLimit?.(Math.ceil(delay / 1000))
+          await places.giveWay()
           await wait(delay, signal)
           continue
         }
@@ -287,6 +324,7 @@ export async function judgePages<Page, Item>(
         }
         retries += 1
         retriesOfAll += 1
+        await places.giveWay()
         await wait(delay, signal)
       }
     }
@@ -296,23 +334,28 @@ export async function judgePages<Page, Item>(
     done += 1
     onAnswer(number, answer, done)
   }
+  /** Whether to go on with the next page. */
+  const judge = async (number: number): Promise<boolean> => {
+    let shown
+    try { shown = await draw(number) }
+    catch (error) {
+      undrawn ??= { error }
+      return true
+    }
+    if (shown === undefined) { return false }
+    if (!shown) {
+      tell(number, null)
+      return true
+    }
+    const reply = await replyTo(shown)
+    if (reply) { tell(number, { page: shown.page, ...reply }) }
+    return !!reply
+  }
   const work = async () => {
-    while (queue.length && !failure && !signal.aborted) {
-      const number = queue.shift()!
-      let shown
-      try { shown = await draw(number) }
-      catch (error) {
-        undrawn ??= { error }
-        continue
-      }
-      if (shown === undefined) { return }
-      if (!shown) {
-        tell(number, null)
-        continue
-      }
-      const reply = await replyTo(shown)
-      if (!reply) { return }
-      tell(number, { page: shown.page, ...reply })
+    for (let goesOn = true; goesOn;) {
+      await places.enter()
+      try { goesOn = !!queue.length && !failure && !signal.aborted && await judge(queue.shift()!) }
+      finally { places.leave() }
     }
   }
   const ends = await Promise.allSettled(Array.from({ length: PICTURES_AT_ONCE }, work))
