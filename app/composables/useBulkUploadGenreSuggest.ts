@@ -27,7 +27,6 @@ export function useBulkUploadGenreSuggest(books: Ref<BulkUploadBook[]>) {
   const suggestingBookId = ref('')
   const totalCount = ref(0)
   const doneCount = ref(0)
-  const runBookIds = ref<string[]>([])
 
   // Each call is a paid LLM request, so going back to review never asks twice for the same book.
   const attemptedBookIds = new Set<string>()
@@ -66,17 +65,9 @@ export function useBulkUploadGenreSuggest(books: Ref<BulkUploadBook[]>) {
     book.genreSource = 'ai'
   }
 
-  // Read from the books themselves, so a manual pick clears the warning and a new CSV never inherits it.
-  const hasUnfilledBooks = computed(() => {
-    if (isSuggesting.value) { return false }
-    const ids = new Set(runBookIds.value)
-    return books.value.some(book => ids.has(book.id) && !hasGenre(book))
-  })
-
   async function suggestGenres() {
     const queue = books.value.filter(needsSuggestion)
     if (!queue.length) { return }
-    runBookIds.value = [...runBookIds.value, ...queue.map(book => book.id)]
 
     const currentRunId = ++runId
     isSuggesting.value = true
@@ -99,9 +90,7 @@ export function useBulkUploadGenreSuggest(books: Ref<BulkUploadBook[]>) {
     epubContextByBookId.clear()
   }
 
-  // Stopping is the author's choice to fill the rest in, so it is not reported as unfilled.
   function stopSuggesting() {
-    if (isSuggesting.value) { runBookIds.value = [] }
     runId += 1
     isSuggesting.value = false
     suggestingBookId.value = ''
@@ -115,7 +104,6 @@ export function useBulkUploadGenreSuggest(books: Ref<BulkUploadBook[]>) {
     suggestingBookId,
     totalCount,
     doneCount,
-    hasUnfilledBooks,
     suggestGenres,
     stopSuggesting,
   }

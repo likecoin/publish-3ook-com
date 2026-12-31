@@ -81,6 +81,8 @@ export function useISCN({
     return attributes.length ? attributes : undefined
   }
 
+  const genres = computed(() => resolveBookGenres(iscnFormData.value))
+
   const payload = computed(() => ({
     ...existingIscnData.value,
     '@type': iscnFormData.value.type,
@@ -104,7 +106,8 @@ export function useISCN({
     'url': iscnFormData.value.bookInfoUrl,
     'tagsString': iscnFormData.value.tags?.join(', ') || '',
     'thumbnailUrl': iscnFormData.value.coverUrl,
-    'genre': iscnFormData.value.genre || undefined,
+    'genre': genres.value[0] || undefined,
+    'genres': genres.value.length ? genres.value : undefined,
     // Actively remove legacy fields from existing metadata on update; they now
     // live in the store listing (descriptionFull) or are deprecated (hasPart).
     // Spreading existingIscnData would otherwise re-inject them.

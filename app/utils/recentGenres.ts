@@ -24,11 +24,11 @@ export function loadRecentGenres(wallet: string): string[] {
   }
 }
 
-// Called once a genre is known to have been published, so the list records what
+// Called once the genres are known to have been published, so the list records what
 // the author actually committed to rather than what they browsed past.
-export function rememberRecentGenre(wallet: string, genre: string): void {
-  if (!wallet || !genre) { return }
-  const next = [genre, ...loadRecentGenres(wallet).filter(value => value !== genre)]
+export function rememberRecentGenres(wallet: string, genres: string[]): void {
+  if (!wallet || !genres.length) { return }
+  const next = [...genres, ...loadRecentGenres(wallet).filter(value => !genres.includes(value))]
     .slice(0, MAX_RECENT_GENRES)
   try {
     localStorage.setItem(storageKey(wallet), JSON.stringify(next))
