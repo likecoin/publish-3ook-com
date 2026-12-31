@@ -1,15 +1,16 @@
 import type { IdmlBook, JudgedPage, PageCandidates, PictureItem, PictureJudgement } from '@likecoin/docx-to-epub/idml'
 import type { PdfSource } from '@likecoin/docx-to-epub'
 import { createGeneration } from '~/utils/docxToEpub'
+import { useWorkProgress } from '~/composables/useWorkProgress'
 import type { JudgeFailure, PageReply } from '~/utils/inddToEpub'
 import { PICTURE_PAGES_MAX, judgePages } from '~/utils/inddToEpub'
 
 /**
- * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so.
+ * The pages whose pictures the build cannot tell by itself, shown to AI only when whoever makes the book says so,
+ * and meanwhile the rest of the page can be used.
  * `wholePdf` gives the PDFs of the book as one, or null once they are closed.
  */
-export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise<PdfSource | null>) {
-  const { t: $t } = useI18n()
+export function usePictureJudging(wholePdf: () => Promise<PdfSource | null>) {
   const apiFetch = useLikeCoApiFetch()
 
   const pages = shallowRef<number[]>([])
@@ -21,15 +22,22 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   const failure = ref<JudgeFailure | null>(null)
   let read: IdmlBook | null = null
   let controller: AbortController | null = null
-  const isStoppable = ref(false)
+  const work = useWorkProgress()
+  /** How many of the pages of this run are done, null when none is under way. */
+  const { count } = work
+  /** The run under way, so that whoever asks for it again waits for the same. */
+  let underWay: Promise<void> | null = null
+  /** What a run ended with that nobody waited for, until something is done about it. */
+  const unsettled = shallowRef<{ error?: unknown } | null>(null)
   const generation = createGeneration()
 
   async function reset(book?: IdmlBook) {
     // A run under way is of another book from here on, so it no longer clears up after itself.
     generation.bump()
     controller?.abort()
-    if (isStoppable.value) { progress.value = '' }
-    isStoppable.value = false
+    work.show('')
+    underWay = null
+    unsettled.value = null
     const isCurrent = generation.start()
     read = book ?? null
     pages.value = []
@@ -60,7 +68,15 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
   const isUndecided = computed(() => !!pending.value.length && !choice.value)
   const judged = computed(() => [...answers.value.values()].filter(one => one !== null))
 
-  async function run() {
+  /** Judges while other things are done; what it fails with is told once the answers are needed. */
+  function runBehind(): Promise<void> {
+    if (underWay) { return underWay }
+    const own = judge().finally(() => { if (underWay === own) { underWay = null } })
+    underWay = own
+    return own
+  }
+
+  async function judge() {
     const book = read
     const numbers = pending.value
     if (!book || !numbers.length) { return }
@@ -70,8 +86,8 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
     const total = numbers.length
     choice.value = 'asked'
     failure.value = null
-    isStoppable.value = true
-    progress.value = $t('indd_to_epub.progress_judge', { current: 1, total })
+    unsettled.value = null
+    work.show('judge', { done: 0, total })
     try {
       const { pageToJudge } = await import('@likecoin/docx-to-epub/idml')
       const pdf = await wholePdf()
@@ -85,24 +101,26 @@ export function usePictureJudging(progress: Ref<string>, wholePdf: () => Promise
         onAnswer: (number, answer, done) => {
           if (!isCurrent()) { return }
           answers.value = new Map(answers.value).set(number, answer)
-          if (!signal.aborted) { progress.value = $t('indd_to_epub.progress_judge', { current: Math.min(done + 1, total), total }) }
+          work.show('judge', { done, total })
         },
-        onRateLimit: (s) => { progress.value = $t('docx_to_epub.progress_rate_limited', { s }) },
       })
-      if (isCurrent()) { failure.value = stopped }
+      if (!isCurrent()) { return }
+      failure.value = stopped
+      if (stopped) { unsettled.value = {} }
     }
+    catch (error) { if (isCurrent()) { unsettled.value = { error } } }
     finally {
-      if (isCurrent()) {
-        isStoppable.value = false
-        progress.value = ''
-      }
+      if (isCurrent()) { work.show('') }
     }
   }
 
   return {
-    pages, pending, beyond, unanswered, refused, answered, judged, isSkipped, isUndecided, failure, isStoppable,
-    reset, run,
-    skip: () => { choice.value = 'skipped' },
+    pages, pending, beyond, unanswered, refused, answered, judged, isSkipped, isUndecided, failure, work, count, unsettled,
+    reset, runBehind,
+    skip: () => {
+      choice.value = 'skipped'
+      unsettled.value = null
+    },
     stop: () => { controller?.abort() },
   }
 }

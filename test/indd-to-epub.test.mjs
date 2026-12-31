@@ -211,7 +211,7 @@ test('judgePages takes five pages in a row without an answer for a service that 
 
 test('judgePages does not take a page that is refused as it is for a service that is down', async () => {
   const { failure } = await judge(Array.from({ length: 12 }, (_, i) => i + 1), async ({ page }) => {
-    throw refused(page % 4 === 0 ? 400 : 502)
+    throw refused(page % 2 === 0 ? 400 : 502)
   }, { wait: async () => {} })
   assert.equal(failure, null)
 })
@@ -338,6 +338,86 @@ test('judgePages draws one page at a time and tells of one that cannot be drawn'
   }
   await judge([1, 2, 3, 4], async () => 'ok', { prepare })
   await assert.rejects(judge([4, 5], async () => 'ok', { prepare }), /no memory/)
+})
+
+/** Time that passes only while everything waits, so that minutes take no time. */
+function createTime() {
+  let now = 0
+  const timers = []
+  const sleep = ms => new Promise((resolve) => { timers.push({ at: now + ms, resolve }) })
+  async function runUntil(done) {
+    let isDone = false
+    done.finally(() => { isDone = true }).catch(() => {})
+    for (;;) {
+      await new Promise((resolve) => { setImmediate(resolve) })
+      if (isDone) { return done }
+      const next = timers.reduce((first, one) => (one.at < first.at ? one : first))
+      timers.splice(timers.indexOf(next), 1)
+      now = next.at
+      next.resolve()
+    }
+  }
+  return { now: () => now, sleep, runUntil }
+}
+
+for (const status of [429, 502]) {
+  test(`judgePages asks for six pages at once, and from the first ${status} on for no more than three`, async () => {
+    const { now, sleep, runUntil } = createTime()
+    const numbers = Array.from({ length: 40 }, (_, i) => i + 1)
+    const seen = []
+    let atOnce = 0
+    let refusedAt = null
+    const { answers, failure } = await runUntil(judge(numbers, async ({ page }) => {
+      atOnce += 1
+      seen.push({ at: now(), atOnce })
+      await sleep(8000 + page)
+      atOnce -= 1
+      if (page === 9 && refusedAt === null) {
+        refusedAt = now()
+        throw refused(status)
+      }
+      return 'ok'
+    }, { wait: sleep }))
+    assert.deepEqual([answers, failure], [numbers.map(page => [page, 'ok']), null])
+    assert.equal(Math.max(...seen.filter(({ at }) => at < refusedAt).map(one => one.atOnce)), 6)
+    // Those asked before are waited for, and it does not go up again, however long it goes well.
+    const after = seen.filter(({ at }) => at > refusedAt)
+    assert.ok(after.length > 20)
+    assert.equal(Math.max(...after.map(one => one.atOnce)), 3)
+  })
+}
+
+test('judgePages gets over a break of the network that all the pages at hand fall into', async () => {
+  const { now, sleep, runUntil } = createTime()
+  const numbers = Array.from({ length: 20 }, (_, i) => i + 1)
+  const { answers, failure } = await runUntil(judge(numbers, async () => {
+    if (now() < 20000) { throw new FetchError('no response') }
+    await sleep(8000)
+    return 'ok'
+  }, { wait: sleep }))
+  assert.equal(failure, null)
+  assert.equal(answers.filter(([, reply]) => reply === null).length, 3)
+})
+
+test('two books judged at once by one account get past the 60 requests a minute of the server', async () => {
+  const { now, sleep, runUntil } = createTime()
+  let window = { from: 0, count: 0 }
+  let turnedDown = 0
+  const ask = async () => {
+    if (now() - window.from >= 60000) { window = { from: now(), count: 0 } }
+    window.count += 1
+    if (window.count > 60) {
+      turnedDown += 1
+      throw refused(429)
+    }
+    // Faster than AI is, so that they do go over it.
+    await sleep(4000)
+    return 'ok'
+  }
+  const numbers = Array.from({ length: 80 }, (_, i) => i + 1)
+  const books = await runUntil(Promise.all([judge(numbers, ask, { wait: sleep }), judge(numbers, ask, { wait: sleep })]))
+  assert.ok(turnedDown > 0)
+  for (const { answers, failure } of books) { assert.deepEqual([answers, failure], [numbers.map(page => [page, 'ok']), null]) }
 })
 
 const TEXT = '晨霧籠罩山谷，牧人趕着羊群走過木橋。'.repeat(20)

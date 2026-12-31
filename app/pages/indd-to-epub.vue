@@ -45,18 +45,6 @@
           />
         </template>
 
-        <p
-          v-if="progress"
-          class="flex items-center gap-2 text-sm text-muted"
-          role="status"
-        >
-          <UIcon
-            name="i-heroicons-arrow-path"
-            class="animate-spin shrink-0"
-          />
-          <span v-text="progress" />
-        </p>
-
         <InddFailure
           v-if="failure"
           :failure="failure"
@@ -217,6 +205,11 @@
             icon="i-heroicons-information-circle"
             :description="$t('indd_to_epub.privacy_note')"
           />
+          <UCheckbox
+            v-model="hasConsent"
+            :label="$t('indd_to_epub.consent_label')"
+            :disabled="isBusy"
+          />
 
           <div class="rounded-lg bg-elevated/50 ring ring-default p-4 text-sm">
             <p class="flex items-center gap-1.5 font-semibold">
@@ -260,7 +253,16 @@
             :pictures="pictures"
             :places="places"
             :disabled="isBusy"
-            @judge="judgePictures"
+            @judge="pictures.runBehind"
+          />
+          <UAlert
+            v-if="!book?.contents.size && headings.isAiDue.value"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('indd_to_epub.titles_unasked')"
+            :description="$t('indd_to_epub.titles_unasked_description')"
+            :actions="[{ label: $t('indd_to_epub.titles_ask'), color: 'neutral', variant: 'solid', disabled: isBusy, onClick: () => askAi({}) }]"
           />
           <HeadingReview
             :headings="headings"
@@ -430,11 +432,23 @@
           </div>
         </template>
       </UCard>
+      <InddProgress
+        :work="work"
+        :pictures="pictures"
+        :notice="notice"
+        :is-cancellable="isCancellable"
+        :is-cancelling="isCancelling"
+        :is-authenticating="isAuthenticating"
+        @cancel="cancel"
+        @retry="retryPictures"
+        @skip="skipPictures"
+      />
     </PageBody>
   </PageContainer>
 </template>
 
 <script setup lang="ts">
+import { useDocumentVisibility, useEventListener } from '@vueuse/core'
 import type { ReportItem } from '@likecoin/docx-to-epub'
 import { InddPdfError } from '~/composables/useInddToEpub'
 import type { InddFailure as Failure } from '~/composables/useInddFailure'
@@ -453,14 +467,17 @@ const { t: $t, locale } = useI18n()
 const localeRoute = useLocaleRoute()
 const { BOOK3_URL } = useRuntimeConfig().public
 const { showErrorToast } = useToastComposable()
+const { upgradeSessionPermissions, isAuthenticating } = useAuth()
 
 const {
-  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
+  step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, work, hasConsent, isCancellable, isCancelling, cancel, headings, pictures, questions,
   runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
 } = useInddToEpub()
 
+/** How what was waited for in another tab ended, told by the name of this one until it is looked at. */
+const ended = ref<'done' | 'failed' | null>(null)
 useSeoMeta({
-  title: () => $t('indd_to_epub.page_title'),
+  title: () => (ended.value ? $t(`indd_to_epub.tab_${ended.value}`, { title: $t('indd_to_epub.page_title') }) : $t('indd_to_epub.page_title')),
   ogTitle: () => $t('indd_to_epub.page_title'),
 })
 
@@ -592,22 +609,31 @@ function showFailure(error: unknown) {
   failure.value = reportFailure(error)
 }
 
-async function pairFile(at: number, file: File) {
-  if (isBusy.value) { return }
+/** How many of the runs that a button began are not over, with what they failed with told of. */
+const handling = ref(0)
+async function during(task: () => Promise<void>) {
+  handling.value += 1
+  try { await task() }
+  finally { handling.value -= 1 }
+}
+/** Does one thing, and tells of what it fails with. */
+const attempt = (task: () => Promise<void>) => during(async () => {
   clearFailure()
-  try { await runPair(at, file) }
+  try { await task() }
   catch (error) { showFailure(error) }
+})
+
+async function pairFile(at: number, file: File) {
+  if (!isBusy.value) { await attempt(() => runPair(at, file)) }
 }
 
 async function giveRange(at: number, range: PageRange) {
-  if (isBusy.value) { return }
-  clearFailure()
-  try { await runRange(at, range) }
-  catch (error) { showFailure(error) }
+  if (!isBusy.value) { await attempt(() => runRange(at, range)) }
 }
 
-async function goNext() {
+const goNext = () => during(async () => {
   clearFailure()
+  isNoticeDue.value = false
   try {
     if (step.value === 1 && !book.value) {
       // What the last try said of the same files no longer holds.
@@ -618,7 +644,18 @@ async function goNext() {
       }
       await runRead()
     }
-    if (step.value === 3 && !result.value) { await runBuild() }
+    // An EPUB there is already would be out of date with the first answer.
+    if (step.value === 3 && (!result.value || pictures.count.value || pictures.unsettled.value)) {
+      await runBuild()
+      // Whoever stopped waiting stays here, as AI goes on.
+      if (pictures.count.value) { return }
+      if (pictures.unsettled.value) {
+        isNoticeDue.value = true
+        const { error } = pictures.unsettled.value
+        if (isPdfFailure(error)) { showFailure(error) }
+        return
+      }
+    }
   }
   catch (error) {
     showFailure(error)
@@ -629,28 +666,39 @@ async function goNext() {
   // With no answer in doubt the questions are passed over; the next step tells of the levels, with a way back.
   const next = step.value === 1 && !questions.isAnyUnsure.value ? 3 : step.value + 1
   if (isStepDone && next <= 5) { step.value = next as Step }
-}
+})
 
 // Signing for permission can outlast the start of a build, which new titles would throw away.
 async function askAi(options: Parameters<typeof headings.runAi>[0]) {
-  if (!isBusy.value) { await headings.runAi(options) }
+  if (!isBusy.value) { await during(() => headings.runAi(options)) }
 }
 
-async function judgePictures() {
-  if (isBusy.value) { return }
-  clearFailure()
-  try { await pictures.run() }
-  catch (error) {
-    if (error instanceof InddPdfError || (error as Error)?.message === PDF_FILE_MISSING) { showFailure(error) }
-    else { showErrorToast($t('indd_to_epub.judge_failed'), { description: (error as Error)?.message }) }
-  }
+const isPdfFailure = (error: unknown) => error instanceof InddPdfError || (error as Error)?.message === PDF_FILE_MISSING
+/** Set once the pictures are needed that AI could not look at behind the page. */
+const isNoticeDue = ref(false)
+const notice = computed(() => {
+  if (!isNoticeDue.value || step.value !== 3 || !pictures.unsettled.value) { return '' }
+  const reason = {
+    permission: 'docx_to_epub.ai_permission',
+    wallet: 'docx_to_epub.review_failed_wallet',
+    quota: 'docx_to_epub.ai_quota',
+    unavailable: 'indd_to_epub.judge_unavailable',
+    failed: 'indd_to_epub.judge_failed',
+  }[pictures.failure.value ?? 'failed']
+  return $t('indd_to_epub.judge_unsettled', { reason: $t(reason), n: pictures.pending.value.length })
+})
+async function retryPictures() {
+  if (pictures.failure.value === 'permission' && !await upgradeSessionPermissions()) { return }
+  // Asked for again by going on, which waits for it.
+  void pictures.runBehind()
+  await goNext()
+}
+async function skipPictures() {
+  pictures.skip()
+  await goNext()
 }
 
-async function applyChoices() {
-  clearFailure()
-  try { await runBuild() }
-  catch (error) { showFailure(error) }
-}
+const applyChoices = () => attempt(runBuild)
 
 const backButton = computed(() => ({
   variant: 'outline' as const,
@@ -666,6 +714,19 @@ const nextButton = computed(() => ({
   disabled: isBusy.value || !canGoNext.value,
   onClick: goNext,
 }))
+
+// In another tab, whoever makes the book sees no more than the name of this one.
+const isAtWork = computed(() => !!handling.value || isBusy.value || !!pictures.count.value)
+watch(isAtWork, (isBegun) => {
+  ended.value = null
+  if (isBegun || !document.hidden) { return }
+  ended.value = failure.value || errors.pdf || pictures.unsettled.value ? 'failed' : 'done'
+}, { flush: 'post' })
+watch(useDocumentVisibility(), (now) => { if (now === 'visible') { ended.value = null } })
+useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
+  if (isAtWork.value) { event.preventDefault() }
+})
+onBeforeRouteLeave(() => !isAtWork.value || window.confirm($t('indd_to_epub.leave_warning')))
 
 const readerPreviewUrl = `${BOOK3_URL}/reader/epub?standalone=1`
 

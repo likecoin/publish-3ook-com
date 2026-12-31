@@ -85,6 +85,8 @@ export function useHeadingReview(progress: Ref<string>) {
   const inferred = computed(() => new Set(kinds.value?.repeated.flatMap(({ own }) => own)))
   const splitChoice = ref<SplitLevel[] | null>(null)
   const aiFailure = ref<AiFailure | null>(null)
+  /** Whether AI has looked at the titles of this book. */
+  const isAsked = ref(false)
   // Where a failed run stopped, as the batches before it are kept for the next try.
   const aiResume = ref<{ current: number, total: number } | null>(null)
   let completed: StructureLabel[][] = []
@@ -110,6 +112,7 @@ export function useHeadingReview(progress: Ref<string>) {
     kinds.value = nextKinds
     splitChoice.value = null
     aiFailure.value = null
+    isAsked.value = false
     aiResume.value = null
     completed = []
     batches = []
@@ -147,6 +150,7 @@ export function useHeadingReview(progress: Ref<string>) {
         },
       )
       if (!outcome || !isCurrent()) { return }
+      isAsked.value = true
       aiFailure.value = outcome.failure
       // What was settled before stands when AI fails.
       if (outcome.failure) {
@@ -160,6 +164,9 @@ export function useHeadingReview(progress: Ref<string>) {
     }
     finally { progress.value = '' }
   }
+
+  /** Whether there is something that AI has not been asked about, as it is not without leave. */
+  const isAiDue = computed(() => !isAsked.value && !!paragraphsForAi(paragraphs.value).length)
 
   const reviewed = computed(() => reviewTitles(paragraphs.value, labels.value, isTrusted.value, imprint.value))
   const candidates = computed(() => reviewed.value.candidates)
@@ -275,7 +282,7 @@ export function useHeadingReview(progress: Ref<string>) {
   }
 
   return {
-    reset, runAi, setRole, setRoles, setAll, search, addTitle, joinable, joined, joinNext, part,
+    reset, runAi, stopAi: () => { controller?.abort() }, isAiDue, setRole, setRoles, setAll, search, addTitle, joinable, joined, joinNext, part,
     isTrusted, imprint, listed, rows, main, gaps, aiHeadings, aiFailure, aiResume, levels, navLevels, toldLevels, splitLevels, splitOffered, structure,
   }
 }

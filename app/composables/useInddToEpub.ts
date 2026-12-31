@@ -1,5 +1,5 @@
 import type { BookMeta } from '@likecoin/docx-to-epub'
-import type { BookFile, IdmlBook, IdmlBuildResult } from '@likecoin/docx-to-epub/idml'
+import type { BookFile, IdmlBook, IdmlBuildResult, IdmlProgress } from '@likecoin/docx-to-epub/idml'
 import type { OpenedPdf, ReadIndd } from '~/composables/useInddFiles'
 import type { InddWarningGroup } from '~/utils/indd-convert'
 import { groupInddWarnings } from '~/utils/indd-convert'
@@ -15,6 +15,7 @@ import type { PageRange } from '~/utils/inddRanges'
 import { pagesIn } from '~/utils/inddRanges'
 import { ONE_FILE, nameItemPages, stemOf } from '~/utils/inddFiles'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
+import { createPdfQueue, guardedPdf } from '~/utils/pdfQueue'
 
 /** Why the PDF could not be read, for the page to say beside it. */
 export class InddPdfError extends Error {
@@ -38,14 +39,25 @@ export function useInddToEpub() {
   const builtChoices = shallowRef<BuildChoices>(choices.value)
   const result = shallowRef<IdmlBuildResult | null>(null)
   const confirmed = shallowRef(new Set<string>())
-  const progress = ref('')
+  const work = useWorkProgress()
+  const progress = work.text
+  /** Whether the text and the pages with pictures may go to AI without asking again. */
+  const hasConsent = ref(false)
+  /** Stops what the page is waiting for, null where nothing can be stopped. */
+  const running = shallowRef<AbortController | null>(null)
+  const isCancelling = ref(false)
+  const queue = createPdfQueue()
+  /** Cuts out pictures while the titles are looked over; ended only with the book, as the EPUB may be waiting for it. */
+  let preparing: AbortController | null = null
+  /** Whether the EPUB is being made, for which all is urgent. */
+  let isBuilding = false
   /** What the last run was at, to tell where it failed. */
   let inddStep: InddStep = 'convert'
   /** The file it was at, for a book in several. */
   const fileInHand = shallowRef<File | null>(null)
   const { report, noteUntested } = useInddFailure('indd-to-epub')
   const headings = useHeadingReview(progress)
-  const pictures = usePictureJudging(progress, wholePdf)
+  const pictures = usePictureJudging(() => wholePdf())
 
   const files = useInddFiles({
     readIndd,
@@ -72,10 +84,13 @@ export function useInddToEpub() {
     readGeneration.bump()
     buildGeneration.bump()
     controller.abort()
+    running.value?.abort()
+    preparing?.abort()
   })
 
   function dropBook() {
     readGeneration.bump()
+    preparing?.abort()
     readWith = []
     places.value = ONE_FILE
     book.value = null
@@ -111,12 +126,42 @@ export function useInddToEpub() {
     finally { progress.value = '' }
   }
 
+  function showStage({ stage, done, total }: IdmlProgress) {
+    work.show($t(`indd_to_epub.stage_${stage.replaceAll('-', '_')}`), total === undefined ? null : { done: done ?? 0, total })
+  }
+
+  /** Does something the page waits for, which `cancel` can stop. */
+  async function cancellable(task: (signal: AbortSignal) => Promise<void>) {
+    const own = new AbortController()
+    running.value = own
+    isCancelling.value = false
+    try { await task(own.signal) }
+    finally {
+      if (running.value === own) {
+        running.value = null
+        isCancelling.value = false
+      }
+    }
+  }
+  /** Goes back to before what is under way was begun, with all that was filled in and what AI has answered. */
+  function cancel() {
+    if (!running.value || isCancelling.value) { return }
+    isCancelling.value = true
+    // Without the book there is nothing to go on with, and with it only the titles were still asked about.
+    if (!book.value) { readGeneration.bump() }
+    buildGeneration.bump()
+    headings.stopAi()
+    running.value.abort()
+  }
+
+  watch(hasConsent, (isGiven) => { if (!isGiven) { pictures.stop() } }, { flush: 'sync' })
+
   async function readIndd(file: File): Promise<ReadIndd> {
     inddStep = 'convert'
     fileInHand.value = file
     if (await isZip(file)) { return { idml: await readIdmlFile(file), warnings: [] } }
     const createWorker = () => new Worker(new URL('../workers/indd-convert.worker.ts', import.meta.url), { type: 'module' })
-    const response = await runInddConversion(createWorker, file, controller.signal)
+    const response = await runInddConversion(createWorker, file, (running.value ?? controller).signal)
     if (!response.ok) { throw new InddConversionError(response) }
     noteUntested(file)
     return { idml: new Uint8Array(await response.idml.arrayBuffer()), warnings: response.warnings }
@@ -136,7 +181,7 @@ export function useInddToEpub() {
   }
 
   /** The PDFs of the book, each opened anew where a file for it was missing. */
-  async function wholePdf() {
+  async function wholePdf(signal?: AbortSignal, isUrgent?: () => boolean) {
     const own = readWith
     const documents = []
     for (const { file } of own) {
@@ -144,11 +189,24 @@ export function useInddToEpub() {
       // Closed or replaced meanwhile.
       if (readWith !== own) { return null }
     }
-    return documents.length ? pdfSource(documents, undefined, own.map(({ taken }) => taken)) : null
+    return documents.length ? guardedPdf(pdfSource(documents, undefined, own.map(({ taken }) => taken)), { queue, signal, isUrgent }) : null
+  }
+
+  /** Cuts out what no title or answer changes. It all stays here, so it needs no leave. */
+  async function prepare(read: IdmlBook) {
+    const own = new AbortController()
+    preparing = own
+    try {
+      const { prepareIdml } = await import('@likecoin/docx-to-epub/idml')
+      // The pages for AI go first, until the EPUB waits for these.
+      const pdf = await wholePdf(own.signal, () => isBuilding)
+      if (pdf && !own.signal.aborted) { await prepareIdml({ book: read, pdf, signal: own.signal }) }
+    }
+    catch { /* What is lacking is cut out when the EPUB is made, which tells of what fails then. */ }
   }
 
   /** Looks over the files of a book in several, for whoever makes it to see their order and pairs. */
-  async function runCheck() {
+  const runCheck = () => cancellable(async () => {
     const isCurrent = readGeneration.start()
     try {
       await withProgress($t('indd_to_epub.progress_convert'), () => files.check(indds.value, pdfs.value, {
@@ -158,14 +216,14 @@ export function useInddToEpub() {
       if (files.whole.value?.refusal === 'scan') { throw new InddPdfError('scan') }
     }
     catch (error) { if (isCurrent()) { throw error } }
-  }
+  })
 
   async function runRange(at: number, range: PageRange) {
     const name = files.plan.value?.[at]?.indd.name ?? ''
     await withProgress($t('indd_to_epub.files_progress_compare', { name, current: 1, total: 1 }), () => files.setRange(at, range))
   }
 
-  async function runRead() {
+  const runRead = () => cancellable(async (signal) => {
     const entries = isInFiles.value ? files.rows.value.filter(({ isLeftOut }) => !isLeftOut) : []
     const pairs = isInFiles.value ? entries.map(row => ({ indd: row.indd, pdf: row.pdfFile, taken: files.pagesTaken(row), inRow: row.pageRange ? pagesIn(row.pageRange) : null, printed: files.printedPages(row), isDoubtful: files.isDoubtful(row) })) : [{ indd: indds.value[0], pdf: pdfs.value[0], taken: null, inRow: null, printed: null, isDoubtful: false }]
     if (!pairs.length || pairs.some(({ indd, pdf }) => !indd || !pdf)) { return }
@@ -202,10 +260,9 @@ export function useInddToEpub() {
           return readIdml({
             idml: at === undefined ? idml : converted[at]!.idml,
             files: at === undefined ? named.map((file, i) => ({ ...file, pages: taken[i]?.length ?? file.pages })) : [],
-            pdf,
-            onPage: (current) => {
-              if (isCurrent()) { progress.value = $t('indd_to_epub.progress_read', { current, total: pdf.numPages }) }
-            },
+            pdf: guardedPdf(pdf, { signal }),
+            signal,
+            onProgress: one => isCurrent() && showStage(one),
           })
         }
         const byFile = pairs.map(({ indd, taken, inRow, printed, isDoubtful }, i): FilePages => ({ name: indd!.name, pages: entries[i]?.pages ?? [], taken, inRow, printed, isDoubtful, pair: paired[i]! }))
@@ -253,11 +310,27 @@ export function useInddToEpub() {
       if (!isCurrent()) { return }
       throw error
     }
-    // Where the list of contents told no title, the text goes to AI only when asked for, as the page promises.
-    if (isCurrent() && book.value && !book.value.contents.size) { await headings.runAi() }
+    if (!isCurrent() || !book.value) { return }
+    void prepare(book.value)
+    if (!hasConsent.value) { return }
+    // While the titles are looked over. What it fails with is told of when the EPUB is to be made.
+    void pictures.runBehind()
+    if (!book.value.contents.size) { await headings.runAi() }
+  })
+
+  /** Waits for the pictures AI is still looking at; whoever stops waiting leaves it to go on. */
+  async function awaitPictures(signal: AbortSignal) {
+    const stopped = new Promise<void>((resolve) => { signal.addEventListener('abort', () => resolve(), { once: true }) })
+    const unwatch = watch(pictures.count, count => count && work.show($t('indd_to_epub.progress_judge'), count), { flush: 'sync', immediate: true })
+    await Promise.race([pictures.runBehind(), stopped])
+    unwatch()
+    // Else the EPUB is made next, and the page is busy all along.
+    if (signal.aborted || pictures.unsettled.value) { progress.value = '' }
   }
 
-  async function runBuild() {
+  const runBuild = () => cancellable(async (signal) => {
+    if (pictures.count.value) { await awaitPictures(signal) }
+    if (signal.aborted || pictures.unsettled.value) { return }
     const read = book.value
     if (!read || !readWith.length) { return }
     const isCurrent = buildGeneration.start()
@@ -269,12 +342,13 @@ export function useInddToEpub() {
     const built = await withProgress($t('docx_to_epub.progress_build'), async () => {
       const { buildIdml } = await import('@likecoin/docx-to-epub/idml')
       const coverData = coverFile && new Uint8Array(await coverFile.arrayBuffer())
-      const pdf = await wholePdf()
+      const pdf = await wholePdf(signal)
       // One of them may have been opened anew.
       inddStep = 'build'
       fileInHand.value = null
       // The PDFs may have been closed meanwhile.
       if (!pdf || !isCurrent()) { return null }
+      isBuilding = true
       return buildIdml({
         book: read,
         pdf,
@@ -283,15 +357,14 @@ export function useInddToEpub() {
         structure: headings.structure.value,
         judged: pictures.judged.value,
         options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, isSignedInNav: questions.isSignedInNav.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
-        onPicture: (current, total) => {
-          if (isCurrent()) { progress.value = $t('indd_to_epub.progress_pictures', { current, total }) }
-        },
+        signal,
+        onProgress: one => isCurrent() && showStage(one),
       })
     }).catch((error) => {
       // One outdated fails as its PDF is closed, which is nobody's concern.
       if (isCurrent()) { throw error }
       return null
-    })
+    }).finally(() => { isBuilding = false })
     if (!built || !isCurrent()) { return }
     // Only other choices build over a result, and an item they leave as it was needs no second look.
     if (!result.value) { confirmed.value = new Set() }
@@ -300,7 +373,7 @@ export function useInddToEpub() {
     const ofPages = [...unpairedItems(uneven, read, built.report), ...pairedItems(uneven, read)]
     result.value = { ...built, report: [...leftOut, ...ofPages, ...built.report] }
     builtChoices.value = chosen
-  }
+  })
 
   /** Nothing else is to change the files meanwhile, as the text of a whole PDF is read for it. */
   async function runPair(at: number, file: File) {
@@ -344,7 +417,7 @@ export function useInddToEpub() {
   }
 
   return {
-    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, headings, pictures, questions,
+    step, indds, pdfs, files, isInFiles, fileInHand, places, cover, meta, book, warnings, choices, hasUnappliedChoices, hasOpeners, result, confirmed, progress, work, hasConsent, isCancellable: computed(() => !!running.value), isCancelling, cancel, headings, pictures, questions,
     runCheck, runRange, runPair, runRead, runBuild, reportFailure, fileName, isDownloadable, isPreviewDownloadable, download, downloadPreview, downloadReport,
   }
 }
