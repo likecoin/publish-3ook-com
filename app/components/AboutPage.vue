@@ -14,11 +14,11 @@
       </template>
       <template #right>
         <UButton
-          v-if="!bookstoreApiStore.isAuthenticated"
+          v-if="!bookstoreAPIStore.isAuthenticated"
           :label="$t('about.navbar_login')"
           :loading="isAuthenticating"
           color="primary"
-          @click="bookstoreApiStore.openLoginPanel()"
+          @click="bookstoreAPIStore.openLoginPanel()"
         />
       </template>
     </UDashboardNavbar>
@@ -187,7 +187,7 @@ const { t: $t } = useI18n()
 const isTestnet = getIsTestnet()
 
 const localeRoute = useLocaleRoute()
-const bookstoreApiStore = useBookstoreApiStore()
+const bookstoreAPIStore = useBookstoreAPIStore()
 const { isAuthenticating } = useAuth()
 const { BOOK3_URL } = useRuntimeConfig().public
 
@@ -196,11 +196,11 @@ const ctaButtonProps = computed(() => ({
   color: 'primary' as const,
   size: 'xl' as const,
   label: $t('about.cta_button'),
-  ...(bookstoreApiStore.isAuthenticated
+  ...(bookstoreAPIStore.isAuthenticated
     ? { to: localeRoute({ name: 'new-book' }) }
     : {
         loading: isAuthenticating.value,
-        onClick: () => bookstoreApiStore.openLoginPanel(),
+        onClick: () => bookstoreAPIStore.openLoginPanel(),
       }),
 }))
 

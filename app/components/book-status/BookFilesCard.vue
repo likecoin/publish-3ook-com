@@ -91,8 +91,8 @@
                 size="sm"
                 icon="i-heroicons-arrow-down-tray"
                 :label="$t('common.download')"
-                :loading="downloadingUrl === coverRow.url"
-                :disabled="!!downloadingUrl"
+                :loading="downloadingURL === coverRow.url"
+                :disabled="!!downloadingURL"
                 @click="downloadFile(coverRow.url)"
               />
             </li>
@@ -139,8 +139,8 @@
                 size="sm"
                 icon="i-heroicons-arrow-down-tray"
                 :label="$t('common.download')"
-                :loading="downloadingUrl === file.url"
-                :disabled="!!downloadingUrl"
+                :loading="downloadingURL === file.url"
+                :disabled="!!downloadingURL"
                 @click="downloadFile(file.url, getEbookFileName(file))"
               />
             </li>
@@ -222,11 +222,11 @@ import type { FileRecord } from '~/types'
 import { BookFileFetchError } from '~/composables/useBookFileFetch'
 import { getCoverThumbnailURL } from '~/utils'
 import { isManualCoverRecord, isRecordUploaded } from '~/utils/arweave'
-import { getRecordContentUri } from '~/utils/contentUri'
+import { getRecordContentURI } from '~/utils/contentUri'
 import { needsValidationErrorAck } from '~/utils/epub-validation'
 import { isContentFingerprintEncrypted } from '~/utils/iscn'
-import { buildIscnLinksFromFileRecords } from '~/utils/iscnLinks'
-import type { IscnFileLinks, IscnFileLinksContext } from '~/utils/iscnFileLinks'
+import { buildISCNLinksFromFileRecords } from '~/utils/iscnLinks'
+import type { ISCNFileLinks, ISCNFileLinksContext } from '~/utils/iscnFileLinks'
 import { EBOOK_FILE_TYPES } from '~/constant'
 
 const { t: $t } = useI18n()
@@ -258,7 +258,7 @@ const {
   soldCount?: number
   // The chain form's own file arrays, so the list shows what will be saved
   // rather than what was last fetched.
-  fileLinks?: IscnFileLinksContext | null
+  fileLinks?: ISCNFileLinksContext | null
   // The URLs the last save wrote — what 待儲存 is judged against.
   savedFileUrls?: string[]
   // The chain form's cover, pending replacement included.
@@ -269,13 +269,13 @@ const {
 
 const emit = defineEmits<{
   coverReplaced: [coverUrl: string]
-  filesReplaced: [links: IscnFileLinks]
+  filesReplaced: [links: ISCNFileLinks]
 }>()
 
 const isLoading = ref(false)
 // This card's own read of the chain; the props above win, since this one can
 // still be stale after a save.
-const fetchedCoverUrl = ref('')
+const fetchedCoverURL = ref('')
 const fileRows = ref<{ url: string, type: string, fileName: string }[]>([])
 const contentFingerprints = ref<string[]>([])
 
@@ -307,21 +307,21 @@ const hasPickedEbook = computed(() => pickedRecords.value.some(
 // in the save bar. Anything the last save did not write is unsaved.
 const displayedFileRows = computed(() => {
   const rows = fileLinks?.downloadableUrls.value.length ? fileLinks.downloadableUrls.value : fileRows.value
-  const savedUrls = new Set(savedFileUrls)
+  const savedURLs = new Set(savedFileUrls)
   return rows
     .filter(row => row.url)
-    .map(row => ({ ...row, isPending: !savedUrls.has(row.url) }))
+    .map(row => ({ ...row, isPending: !savedURLs.has(row.url) }))
 })
 
 // The chain form's cover, which a replacement writes the moment it uploads, so
 // the picture here is already the pending one. 240 is the 120px `lg` box at 2x.
 const coverSrc = computed(() =>
-  getCoverThumbnailURL(coverUrl || fetchedCoverUrl.value, { width: 240 }))
+  getCoverThumbnailURL(coverUrl || fetchedCoverURL.value, { width: 240 }))
 
 // The stored cover, as a row: what the list shows is storage ids, and the
 // cover has one like every other file.
 const coverRow = computed(() => {
-  const url = coverUrl || fetchedCoverUrl.value
+  const url = coverUrl || fetchedCoverURL.value
   return url ? { url, isPending: isCoverPending } : null
 })
 
@@ -331,7 +331,7 @@ watch(() => classId, async () => {
     isLoading.value = true
     const loaded = await loadClassMetadataIntoForm(classId)
     if (!loaded) { return }
-    fetchedCoverUrl.value = loaded.formData.coverUrl || ''
+    fetchedCoverURL.value = loaded.formData.coverUrl || ''
     fileRows.value = (loaded.formData.downloadableUrls || []).filter(file => file.url)
     contentFingerprints.value = loaded.formData.contentFingerprints
       .map(fingerprint => fingerprint.url)
@@ -349,13 +349,13 @@ watch(() => classId, async () => {
   }
 }, { immediate: true })
 
-const downloadingUrl = ref('')
+const downloadingURL = ref('')
 
 // Fetched rather than linked: <a download> is ignored across origins, and an
 // encrypted file has to be decrypted before it is any use to the author.
 // The cover's stored name is not kept, so it is named after the book.
 async function downloadFile(url: string, fileName?: string) {
-  downloadingUrl.value = url
+  downloadingURL.value = url
   try {
     const blob = await fetchBookFile(url)
     const { saveAs } = await import('file-saver')
@@ -368,7 +368,7 @@ async function downloadFile(url: string, fileName?: string) {
     })
   }
   finally {
-    downloadingUrl.value = ''
+    downloadingURL.value = ''
   }
 }
 
@@ -409,7 +409,7 @@ function handleReplacementUploaded({ fileRecords }: { fileRecords: FileRecord[] 
     record => isManualCoverRecord(record) && isRecordUploaded(record),
   )
   if (manualCover) {
-    emit('coverReplaced', getRecordContentUri(manualCover))
+    emit('coverReplaced', getRecordContentURI(manualCover))
     useLogEvent('book_cover_replaced', { class_id: classId })
   }
 
@@ -417,7 +417,7 @@ function handleReplacementUploaded({ fileRecords }: { fileRecords: FileRecord[] 
     record => EBOOK_FILE_TYPES.includes(record.fileType || ''),
   )
   const { downloadableUrls, contentFingerprints } = ebookRecords.length
-    ? buildIscnLinksFromFileRecords(ebookRecords)
+    ? buildISCNLinksFromFileRecords(ebookRecords)
     : { downloadableUrls: [], contentFingerprints: [] }
   if (downloadableUrls.length) {
     emit('filesReplaced', { downloadableUrls, contentFingerprints })

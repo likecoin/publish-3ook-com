@@ -17,7 +17,7 @@ function getStripeConnectStatusDefault(): StripeConnectStatus {
 }
 
 export const useStripeStore = defineStore('stripe-connect', () => {
-  const apiFetch = useLikeCoApiFetch()
+  const apiFetch = useLikeCoAPIFetch()
 
   const stripeConnectStatusWalletMap = ref({} as Record<string, StripeConnectStatus>)
 
@@ -40,7 +40,7 @@ export const useStripeStore = defineStore('stripe-connect', () => {
     catch (error) {
       // Older API deployments 404 for wallets that never set up Stripe Connect
       // treat that as the default "not set up" status.
-      if (getApiErrorCode(error) !== 'USER_NOT_FOUND') { throw error }
+      if (getAPIErrorCode(error) !== 'USER_NOT_FOUND') { throw error }
     }
     if (!data) {
       return stripeConnectStatusWalletMap.value[wallet]

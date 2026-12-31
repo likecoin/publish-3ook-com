@@ -1,4 +1,4 @@
-import { estimateBundlrFilePrice, uploadEbookToGcsDirect, uploadFileToGcsOpen, getUploadTier, isRecordUploaded, clearStaleOpenTierResults } from '~/utils/arweave'
+import { estimateBundlrFilePrice, uploadEbookToGCSDirect, uploadFileToGCSOpen, getUploadTier, isRecordUploaded, clearStaleOpenTierResults } from '~/utils/arweave'
 
 // Minimal record shape the pipelined uploader needs; UploadForm's FileRecord
 // and the publish pipeline's PublishFileRecordWithBlob both satisfy it.
@@ -31,8 +31,8 @@ export interface ArweaveUploadResult {
 }
 
 export function useArweaveUpload() {
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { token } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { token } = storeToRefs(bookstoreAPIStore)
   const { ARWEAVE_ENDPOINT } = useRuntimeConfig().public
 
   // Uploads records lacking an upload result, mutating each record in place with
@@ -110,7 +110,7 @@ export function useArweaveUpload() {
 
         if (tier === 'protected') {
           chainUpload(record, i, async () => {
-            const { link } = await uploadEbookToGcsDirect(fileBlob, {
+            const { link } = await uploadEbookToGCSDirect(fileBlob, {
               fileType, fileName, fileSHA256, token: token.value,
             })
             return { arweaveLink: link }
@@ -140,7 +140,7 @@ export function useArweaveUpload() {
         }
 
         chainUpload(record, i, async () => {
-          const { arweaveId, link } = await uploadFileToGcsOpen(fileBlob, {
+          const { arweaveId, link } = await uploadFileToGCSOpen(fileBlob, {
             fileType, fileName, fileSHA256, token: token.value, ipfsHash,
           })
           return { arweaveId, arweaveLink: link, ipfsHash }

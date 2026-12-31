@@ -50,7 +50,7 @@ const unavailable = (reason: PreviewUnavailableReason): PreviewPlan => ({ ok: fa
 // `{ index, targetBytes }` for one further document to ship cut down to roughly
 // `targetBytes`. `partial.index` is always `includedCount`, so the kept spine is
 // a prefix either way.
-export function planEpubPreviewCut(sizes: number[], percentage: number): PreviewPlan {
+export function planEPUBPreviewCut(sizes: number[], percentage: number): PreviewPlan {
   if (!Number.isFinite(percentage) || percentage <= 0) { return unavailable('INVALID_PERCENTAGE') }
   if (sizes.length < 2) { return unavailable('NOT_ENOUGH_SPINE') }
   const totalBytes = sizes.reduce((sum, size) => sum + size, 0)
@@ -104,7 +104,7 @@ export function planEpubPreviewCut(sizes: number[], percentage: number): Preview
 
 // PDF pages are uniform enough that rounding up to a whole page overshoots by
 // at most one page, so the EPUB ceiling has nothing to protect against here.
-export function planPdfPreviewCut(pageCount: number, percentage: number): PreviewPlan {
+export function planPDFPreviewCut(pageCount: number, percentage: number): PreviewPlan {
   if (!Number.isFinite(percentage) || percentage <= 0) { return unavailable('INVALID_PERCENTAGE') }
   if (!Number.isFinite(pageCount) || pageCount <= 1) { return unavailable('NOT_ENOUGH_PAGES') }
   const includedCount = Math.min(

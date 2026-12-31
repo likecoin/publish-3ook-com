@@ -118,7 +118,7 @@ export interface OrdersResponse {
 }
 
 export async function fetchBookOrders(classId: string) {
-  const apiFetch = useLikeCoApiFetch()
+  const apiFetch = useLikeCoAPIFetch()
   const result = await apiFetch<OrdersResponse>(`/likernft/book/purchase/${classId}/orders`)
   return result
 }

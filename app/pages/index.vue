@@ -7,7 +7,7 @@ definePageMeta({ requiresAuth: false })
 
 const { t: $t } = useI18n()
 const localeRoute = useLocaleRoute()
-const bookstoreApiStore = useBookstoreApiStore()
+const bookstoreAPIStore = useBookstoreAPIStore()
 
 useSeoMeta({
   title: $t('about.page_title'),
@@ -16,7 +16,7 @@ useSeoMeta({
 // Bounce to my-books only when the site is entered at '/' (isHydrating);
 // in-app navigation keeps the home page accessible after login.
 if (useNuxtApp().isHydrating) {
-  watch(() => bookstoreApiStore.isAuthenticated, (isAuth) => {
+  watch(() => bookstoreAPIStore.isAuthenticated, (isAuth) => {
     if (isAuth) {
       navigateTo(localeRoute({ name: 'my-books' }), { replace: true })
     }

@@ -151,7 +151,7 @@ const { t: $t } = useI18n()
 const likerStore = useLikerStore()
 const stripeStore = useStripeStore()
 const { showErrorToast } = useToastComposable()
-const { transferOnChain, transferReservedNftOrWarn, syncOwnership, fetchPendingSyncWallet } = useBookOwnershipTransfer()
+const { transferOnChain, transferReservedNFTOrWarn, syncOwnership, fetchPendingSyncWallet } = useBookOwnershipTransfer()
 
 interface Recipient {
   wallet: `0x${string}`
@@ -243,7 +243,7 @@ async function transfer() {
     await syncOwnership(classId, { newOwnerWallet: target.wallet, txHash })
     useLogEvent('book_ownership_transfer_success', { class_id: classId })
     step.value = 'reserved_nft'
-    await transferReservedNftOrWarn({
+    await transferReservedNFTOrWarn({
       classId,
       fromWallet: ownerWallet as `0x${string}`,
       toWallet: target.wallet,

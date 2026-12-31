@@ -10,7 +10,7 @@ import type { ISCNFormData } from '~/types/iscn'
 import { NFT_DEFAULT_MINT_AMOUNT, MAX_DESCRIPTION_LENGTH } from '~/constant'
 import { resolveShortDescription } from '~/utils/description'
 import type { NFTTokenMetadata } from '~/composables/useNFTMinter'
-import { buildIscnLinksFromFileRecords } from '~/utils/iscnLinks'
+import { buildISCNLinksFromFileRecords } from '~/utils/iscnLinks'
 import { isRecordUploaded, clearStaleOpenTierResults } from '~/utils/arweave'
 import { mapPriceFormItemsToPayload, shouldEnableCustomMessagePage } from '~/utils/listing'
 import { shouldHideDownload, validateISCNForm, createBookTokenMetadataBuilder } from '~/utils/iscn'
@@ -27,11 +27,11 @@ export interface PublishCallbacks {
 // per-record arweaveId). Shared with useBulkUpload's per-row processing.
 export function usePublishBook() {
   const walletStore = useWalletStore()
-  const bookstoreApiStore = useBookstoreApiStore()
-  const nftStore = useNftStore()
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const nftStore = useNFTStore()
   const { wallet } = storeToRefs(walletStore)
   const { validateWalletConsistency } = walletStore
-  const { newBookListing, uploadSignImages } = bookstoreApiStore
+  const { newBookListing, uploadSignImages } = bookstoreAPIStore
   const { lazyFetchClassMetadataById } = nftStore
   const { uploadFileRecordsToArweave } = useArweaveUpload()
   const { createNFTClass, predictClassId } = useNFTClassCreator()
@@ -164,7 +164,7 @@ export function usePublishBook() {
       // Step 1: Upload files to Arweave or GCS-direct (resume guard)
       // Ahead of the guard, not inside the uploader: a retry that switched to
       // 加密保護 has every record already uploaded, so the guard would skip the
-      // upload entirely and buildIscnLinksFromFileRecords below would point the
+      // upload entirely and buildISCNLinksFromFileRecords below would point the
       // fingerprints at the public Arweave copy the author just opted out of.
       clearStaleOpenTierResults(records, input.encryptEbook)
       if (records.some(r => !isRecordUploaded(r))) {
@@ -180,7 +180,7 @@ export function usePublishBook() {
       // also seeds the class salt), so inject them only after uploads finish.
       // Recordless resumes (legacy deep links) keep the form's existing links.
       if (records.length) {
-        const links = buildIscnLinksFromFileRecords(records)
+        const links = buildISCNLinksFromFileRecords(records)
         input.iscnFormData.contentFingerprints = links.contentFingerprints
         input.iscnFormData.downloadableUrls = links.downloadableUrls
         if (!input.iscnFormData.coverUrl) {

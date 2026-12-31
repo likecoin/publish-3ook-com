@@ -17,7 +17,7 @@ export function useBookMetadataSuggest() {
   }): Promise<BookMetadataSuggestion> {
     isSuggesting.value = true
     try {
-      const apiFetch = useLikeCoApiFetch()
+      const apiFetch = useLikeCoAPIFetch()
       return await apiFetch<BookMetadataSuggestion>('/likernft/book/metadata/suggest', {
         method: 'POST',
         body: payload,

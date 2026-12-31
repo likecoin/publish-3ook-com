@@ -91,7 +91,7 @@ const localeRoute = useLocaleRoute()
 const { navigationItems } = useSiteMenuItems()
 const { isNavigationCollapsed } = useAppLayout()
 
-const { isAuthenticated } = storeToRefs(useBookstoreApiStore())
+const { isAuthenticated } = storeToRefs(useBookstoreAPIStore())
 
 const isTestnet = getIsTestnet()
 

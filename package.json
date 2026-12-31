@@ -52,6 +52,7 @@
     "@nuxt/eslint": "^1.15.2",
     "@nuxt/scripts": "1.0.2",
     "@nuxtjs/i18n": "10.2.4",
+    "@nwingt/acrocase": "^0.2.0",
     "@types/dompurify": "^3.0.2",
     "@types/file-saver": "^2.0.7",
     "@types/node": "^24",

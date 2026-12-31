@@ -1,4 +1,4 @@
-import type { EpubMetadata, FileRecord } from '~/types'
+import type { EPUBMetadata, FileRecord } from '~/types'
 import { isGeneratedCoverRecord, isManualCoverRecord } from '~/utils/arweave'
 
 interface UseManualCoverOptions {
@@ -6,7 +6,7 @@ interface UseManualCoverOptions {
   // Resolves the metadata entry the cover belongs to, creating one when the
   // book has no EPUB to have supplied it. UploadForm may hold several entries
   // while files are being dropped; the wizard has exactly one by step 2.
-  resolveTarget: () => EpubMetadata | undefined
+  resolveTarget: () => EPUBMetadata | undefined
 }
 
 /**
@@ -39,7 +39,7 @@ export function useManualCover({ fileRecords, resolveTarget }: UseManualCoverOpt
   }
 
   // The generated cover is kept rather than replaced: it is what 復原 reverts
-  // to, and buildIscnLinksFromFileRecords picks the manual one by provenance
+  // to, and buildISCNLinksFromFileRecords picks the manual one by provenance
   // rather than by position.
   function applyManualCover(record: FileRecord): FileRecord {
     // Stated, not left absent: isGeneratedCoverRecord falls back to the

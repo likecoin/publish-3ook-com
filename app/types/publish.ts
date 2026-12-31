@@ -1,6 +1,6 @@
 import type { ISCNFormData } from '~/types/iscn'
 import type { BookUploadStatus } from '~/types/bulk-upload'
-import type { BookPriceInDecimalByCurrency, EpubMetadata } from '~/types'
+import type { BookPriceInDecimalByCurrency, EPUBMetadata } from '~/types'
 
 // Serializable upload record; presence of arweaveId means the file is already
 // uploaded and the pipeline skips it on resume.
@@ -125,7 +125,7 @@ export interface PublishSession {
   status: BookUploadStatus
   wizardStep?: PublishWizardStep
   fileRecords: PublishFileRecord[]
-  epubMetadata?: EpubMetadata
+  epubMetadata?: EPUBMetadata
   encryptEbook: boolean
   iscnFormData: ISCNFormData
   shouldAutoSuggestMetadata?: boolean

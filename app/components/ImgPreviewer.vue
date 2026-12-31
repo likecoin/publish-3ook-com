@@ -43,8 +43,8 @@ const mimeType = computed(() => {
   if (props.fileType) { return props.fileType }
 
   // Extract MIME type from data URL
-  const dataUrl = props.fileData || ''
-  const mimeType = dataUrl.split(';')[0]?.split(':')[1] || ''
+  const dataURL = props.fileData || ''
+  const mimeType = dataURL.split(';')[0]?.split(':')[1] || ''
 
   return mimeType
 })

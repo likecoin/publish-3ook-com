@@ -11,8 +11,8 @@ import {
   PREVIEW_PERCENTAGE_DEFAULT,
   PREVIEW_OVERSHOOT_FACTOR,
   clampPreviewPercentage,
-  planEpubPreviewCut,
-  planPdfPreviewCut,
+  planEPUBPreviewCut,
+  planPDFPreviewCut,
 } from '../app/utils/preview-cut.ts'
 
 // Bump alongside the fixture's `version` when the rules change, so this copy
@@ -65,18 +65,18 @@ test('clampPreviewPercentage', async (t) => {
   })))
 })
 
-test('planEpubPreviewCut', async (t) => {
+test('planEPUBPreviewCut', async (t) => {
   await Promise.all(fixture.epub.map(({
     name, sizes, percentage, expected,
   }) => t.test(name, () => {
-    assertPlan(planEpubPreviewCut(sizes, percentage), expected, name)
+    assertPlan(planEPUBPreviewCut(sizes, percentage), expected, name)
   })))
 })
 
-test('planPdfPreviewCut', async (t) => {
+test('planPDFPreviewCut', async (t) => {
   await Promise.all(fixture.pdf.map(({
     name, pageCount, percentage, expected,
   }) => t.test(name, () => {
-    assertPlan(planPdfPreviewCut(pageCount, percentage), expected, name)
+    assertPlan(planPDFPreviewCut(pageCount, percentage), expected, name)
   })))
 })

@@ -18,10 +18,10 @@ export function useBookOwnershipTransfer() {
   const { writeContractAsync } = useContractWrite()
   const { assertSufficientBalanceForTransaction, waitForTransactionReceipt } = useNFTContractWriter()
   const { getClassOwner, getNFTOwner } = useNFTContractReader()
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { transferBookOwnership } = bookstoreApiStore
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { transferBookOwnership } = bookstoreAPIStore
   const { showErrorToast } = useToastComposable()
-  const apiFetch = useLikeCoApiFetch()
+  const apiFetch = useLikeCoAPIFetch()
 
   // An API session can outlive the wagmi connection, so reconnect and match it first.
   async function ensureWalletConnected() {
@@ -43,7 +43,7 @@ export function useBookOwnershipTransfer() {
       args: [newOwnerWallet],
     }
     // The chain cannot be undone, and an expired session would leave the listing behind it.
-    if (!checkJwtTokenValidFor(bookstoreApiStore.token, TRANSFER_SESSION_MARGIN_MS)) {
+    if (!checkJWTTokenValidFor(bookstoreAPIStore.token, TRANSFER_SESSION_MARGIN_MS)) {
       throw new Error($t('ownership_transfer.error_session_expired'))
     }
     await ensureWalletConnected()
@@ -75,7 +75,7 @@ export function useBookOwnershipTransfer() {
     return txHash
   }
 
-  async function fetchReservedNftHolder(classId: string) {
+  async function fetchReservedNFTHolder(classId: string) {
     try {
       return await getNFTOwner(classId, RESERVED_NFT_TOKEN_ID)
     }
@@ -86,12 +86,12 @@ export function useBookOwnershipTransfer() {
   }
 
   // A missing, sold or already moved copy is skipped rather than failing the handover.
-  async function transferReservedNft({ classId, fromWallet, toWallet }: {
+  async function transferReservedNFT({ classId, fromWallet, toWallet }: {
     classId: string
     fromWallet: `0x${string}`
     toWallet: `0x${string}`
   }) {
-    const holder = await fetchReservedNftHolder(classId)
+    const holder = await fetchReservedNFTHolder(classId)
     if (!isSameWallet(holder, fromWallet)) { return }
     const params = {
       address: classId as `0x${string}`,
@@ -105,9 +105,9 @@ export function useBookOwnershipTransfer() {
   }
 
   // Runs after the listing sync, so a failure here only warns and never holds the handover back.
-  async function transferReservedNftOrWarn(params: Parameters<typeof transferReservedNft>[0]) {
+  async function transferReservedNFTOrWarn(params: Parameters<typeof transferReservedNFT>[0]) {
     try {
-      await transferReservedNft(params)
+      await transferReservedNFT(params)
     }
     catch (error) {
       // eslint-disable-next-line no-console
@@ -143,8 +143,8 @@ export function useBookOwnershipTransfer() {
 
   return {
     transferOnChain,
-    transferReservedNftOrWarn,
-    fetchReservedNftHolder,
+    transferReservedNFTOrWarn,
+    fetchReservedNFTHolder,
     syncOwnership,
     fetchPendingSyncWallet,
   }

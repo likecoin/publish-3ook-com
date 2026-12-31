@@ -114,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import type { EpubSpineItem } from '~/types'
+import type { EPUBSpineItem } from '~/types'
 import type { PricingFormSettings } from '~/types/publish'
 
 const { t: $t } = useI18n()
@@ -122,12 +122,12 @@ const { t: $t } = useI18n()
 const stripeStore = useStripeStore()
 const { fetchStripeConnectStatusByWallet } = stripeStore
 const { getStripeConnectStatusByWallet } = storeToRefs(stripeStore)
-const bookstoreApiStore = useBookstoreApiStore()
-const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
 
 const { epubSpineItems = undefined } = defineProps<{
   // Spine table of the uploaded EPUB, for the free-preview cut readout.
-  epubSpineItems?: EpubSpineItem[]
+  epubSpineItems?: EPUBSpineItem[]
 }>()
 
 // A model, not a prop: this card edits the wizard's draft object in place, which

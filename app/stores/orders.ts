@@ -23,8 +23,8 @@ export interface BookInfo {
 const PAID_ORDER_STATUSES = new Set(['paid', 'pendingNFT', 'completed'])
 
 export const useOrdersStore = defineStore('orders', () => {
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { isAuthenticated } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { isAuthenticated } = storeToRefs(bookstoreAPIStore)
 
   const booksInfo = ref<Record<string, BookInfo>>({})
   const allOrders = ref<(OrderData & { classId: string })[]>([])
@@ -77,12 +77,12 @@ export const useOrdersStore = defineStore('orders', () => {
       // Gift orders record the recipient's wallet against the buyer's email,
       // so they can't speak for this reader's own address.
       if (wallet && !order.giftInfo) {
-        const isEvm = wallet.startsWith('0x')
+        const isEVM = wallet.startsWith('0x')
         const time = order.timestamp
         const chosen = walletChoiceMap.get(readerEmail)
         // An EVM address always wins; between two of a kind, the later one does.
-        if (!chosen || (isEvm === chosen.isEvm ? time > chosen.time : isEvm)) {
-          walletChoiceMap.set(readerEmail, { wallet, isEvm, time })
+        if (!chosen || (isEVM === chosen.isEvm ? time > chosen.time : isEVM)) {
+          walletChoiceMap.set(readerEmail, { wallet, isEvm: isEVM, time })
         }
       }
 
@@ -177,11 +177,11 @@ export const useOrdersStore = defineStore('orders', () => {
       isLoading.value = true
       error.value = ''
 
-      await bookstoreApiStore.fetchBookListing()
-      await bookstoreApiStore.fetchModeratedBookList()
+      await bookstoreAPIStore.fetchBookListing()
+      await bookstoreAPIStore.fetchModeratedBookList()
 
       // A merch buyer has nothing to read, so merch orders stay off this page.
-      const allClassIds = [...bookstoreApiStore.listingList, ...bookstoreApiStore.moderatedBookList]
+      const allClassIds = [...bookstoreAPIStore.listingList, ...bookstoreAPIStore.moderatedBookList]
         .filter((book: BookListingItem) => book.productType !== 'merch')
         .map((book: BookListingItem) => book.classId)
 
@@ -194,7 +194,7 @@ export const useOrdersStore = defineStore('orders', () => {
 
       const tempBooksInfo: Record<string, BookInfo> = {}
 
-      bookstoreApiStore.listingList.forEach((book: BookListingItem) => {
+      bookstoreAPIStore.listingList.forEach((book: BookListingItem) => {
         if (uniqueClassIds.includes(book.classId)) {
           tempBooksInfo[book.classId] = {
             name: book.name || book.classId,
@@ -203,7 +203,7 @@ export const useOrdersStore = defineStore('orders', () => {
         }
       })
 
-      bookstoreApiStore.moderatedBookList.forEach((book) => {
+      bookstoreAPIStore.moderatedBookList.forEach((book) => {
         if (uniqueClassIds.includes(book.classId)) {
           tempBooksInfo[book.classId] = {
             name: book.name || book.classId,

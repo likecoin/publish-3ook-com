@@ -21,8 +21,8 @@ const EMPTY_QUOTA: UploadQuotaState = { isSponsored: false, requiredUploads: 0 }
 // records the server already has so the upload pipeline skips them.
 // checkUploadQuota throws; hosts surface the error.
 export function useArweaveUploadPrecheck(options: UseArweaveUploadPrecheckOptions) {
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { token } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { token } = storeToRefs(bookstoreAPIStore)
 
   // One object rather than three refs: a partial update would leave the sponsored
   // flag from an earlier run next to a cleared remaining count, which renders as

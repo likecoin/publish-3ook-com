@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-col items-stretch gap-2">
-    <template v-if="bookstoreApiStore.isAuthenticated">
+    <template v-if="bookstoreAPIStore.isAuthenticated">
       <div
         v-if="isFetchingUserLikerInfo"
         class="flex items-center gap-3"
@@ -58,15 +58,15 @@ const localeRoute = useLocaleRoute()
 const store = useWalletStore()
 const { wallet } = storeToRefs(store)
 const { disconnect } = store
-const bookstoreApiStore = useBookstoreApiStore()
-const { clearSession } = bookstoreApiStore
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { clearSession } = bookstoreAPIStore
 const userStore = useUserStore()
 const { userLikerInfo, isFetchingUserLikerInfo } = storeToRefs(userStore)
 
 const displayName = computed(() => userLikerInfo.value?.displayName || userLikerInfo.value?.user || wallet.value)
 
 onMounted(async () => {
-  if (bookstoreApiStore.isAuthenticated) {
+  if (bookstoreAPIStore.isAuthenticated) {
     await userStore.fetchUserLikerInfo()
   }
 })

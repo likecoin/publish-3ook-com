@@ -24,7 +24,7 @@ import { clampPreviewPercentage } from '~/utils/preview-cut'
 import { normalizePublicationDate } from '~/utils/publicationDate'
 import { parseTerritoryCodes } from '~/utils/restricted-territories'
 import { resolveBookCategory } from '~/utils/bookCategory'
-import { isBulkCoverUploaded, isHttpsUrl } from '~/utils/contentUri'
+import { isBulkCoverUploaded, isHTTPSURL } from '~/utils/contentUri'
 import { isBulkEbookUploadedInApp } from '~/utils/arweave'
 
 // Filenames are the identity this flow matches on — CSV row against picked
@@ -385,7 +385,7 @@ export function validateProgressFieldFormats(row: BulkUploadCSVRow): ValidatedPr
     result.coverArweaveId = row.cover_arweave_id
   }
 
-  if (isHttpsUrl(row.cover_file_link)) {
+  if (isHTTPSURL(row.cover_file_link)) {
     result.coverFileLink = row.cover_file_link!.trim()
   }
 
@@ -397,7 +397,7 @@ export function validateProgressFieldFormats(row: BulkUploadCSVRow): ValidatedPr
     result.bookArweaveKey = row.book_arweave_key.trim()
   }
 
-  if (isHttpsUrl(row.book_arweave_link)) {
+  if (isHTTPSURL(row.book_arweave_link)) {
     result.bookArweaveLink = row.book_arweave_link!.trim()
   }
 

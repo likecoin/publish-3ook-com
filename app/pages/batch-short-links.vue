@@ -144,7 +144,7 @@ const { t: $t } = useI18n()
 const { showErrorToast } = useToastComposable()
 const route = useRoute()
 const { goToBatchQRCodePage } = useBatchLinkHandoff()
-const { csvInput, csvInputPlaceholder, handleFileChange, parseKeyUrlCsv } = useCsvKeyUrlInput({
+const { csvInput, csvInputPlaceholder, handleFileChange, parseKeyURLCSV } = useCSVKeyURLInput({
   sessionKey: SESSION_KEY_BATCH_SHORTEN_URL,
 })
 
@@ -247,7 +247,7 @@ async function shortenURLWithShortIO({ url, key }: { url: string, key: string })
 async function startShorteningURLs() {
   let urlItems: { key: string, url: string }[] = []
   try {
-    urlItems = parseKeyUrlCsv()
+    urlItems = parseKeyURLCSV()
   }
   catch (error) {
     // eslint-disable-next-line no-console

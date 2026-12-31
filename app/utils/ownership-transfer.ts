@@ -58,7 +58,7 @@ export function isNonexistentTokenError(error: unknown): boolean {
 }
 
 // Stock leaves the reserved copy aside only while the wallet still holds it.
-export function getReservedNftCount(holder: string | undefined | null, wallet: string | undefined | null): number {
+export function getReservedNFTCount(holder: string | undefined | null, wallet: string | undefined | null): number {
   return isSameWallet(holder, wallet) ? 1 : 0
 }
 

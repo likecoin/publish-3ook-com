@@ -1,4 +1,4 @@
-import { getApiEndpoints } from '~/constant/api'
+import { getAPIEndpoints } from '~/constant/api'
 import { EBOOK_FILE_TYPES, OPEN_IMAGE_FILE_TYPES, GENERATED_COVER_SUFFIX } from '~/constant'
 import type { ArweaveEstimate } from '~/types'
 import { hasOpenTierResult, isBulkEbookUploaded } from '~/utils/contentUri'
@@ -7,7 +7,7 @@ export type UploadTier = 'protected' | 'open'
 
 // Protected links are only ours when they sit on the configured API origin.
 function getTrustedLinkOrigin(): string {
-  return new URL(getApiEndpoints().API_GET_ARWEAVE_V2_LINK).origin
+  return new URL(getAPIEndpoints().API_GET_ARWEAVE_V2_LINK).origin
 }
 
 export function isBulkEbookUploadedInApp(book: Parameters<typeof isBulkEbookUploaded>[0]): boolean {
@@ -134,7 +134,7 @@ export async function estimateBundlrFilePrice({
   ipfsHash?: string
   token?: string
 }): Promise<ArweaveEstimate> {
-  const apiEndpoints = getApiEndpoints()
+  const apiEndpoints = getAPIEndpoints()
   const data = await $fetch<ArweaveEstimate>(apiEndpoints.API_POST_ARWEAVE_V2_ESTIMATE, {
     method: 'POST',
     body: {
@@ -146,7 +146,7 @@ export async function estimateBundlrFilePrice({
   return data
 }
 
-export interface GcsStageParams {
+export interface GCSStageParams {
   fileType: string
   fileName?: string
   fileSHA256: string
@@ -156,13 +156,13 @@ export interface GcsStageParams {
 // Stage bytes in the tier's GCS bucket via a short-TTL signed resumable URL, and
 // return the upload id. Shared by both tiers: init → resumable session → PUT.
 // What happens next differs, so this deliberately stops before any finalize step.
-async function stageFileInGcs(
+async function stageFileInGCS(
   file: Blob,
   {
     fileType, fileName, fileSHA256, token, tier,
-  }: GcsStageParams & { tier: UploadTier },
+  }: GCSStageParams & { tier: UploadTier },
 ): Promise<string> {
-  const apiEndpoints = getApiEndpoints()
+  const apiEndpoints = getAPIEndpoints()
   const { id, uploadUrl } = await $fetch<{ id: string, uploadUrl: string }>(
     apiEndpoints.API_POST_ARWEAVE_V2_GCS_UPLOAD_INIT,
     {
@@ -186,11 +186,11 @@ async function stageFileInGcs(
   if (!sessionRes.ok) {
     throw new Error(`Failed to start GCS upload session (${sessionRes.status})`)
   }
-  const sessionUri = sessionRes.headers.get('location')
-  if (!sessionUri) {
+  const sessionURI = sessionRes.headers.get('location')
+  if (!sessionURI) {
     throw new Error('GCS upload session URI missing; check bucket CORS exposes Location')
   }
-  const putRes = await fetch(sessionUri, { method: 'PUT', body: file })
+  const putRes = await fetch(sessionURI, { method: 'PUT', body: file })
   if (!putRes.ok) {
     throw new Error(`Failed to upload file to GCS (${putRes.status})`)
   }
@@ -199,12 +199,12 @@ async function stageFileInGcs(
 
 // GCS-direct upload for DRM ebooks (ADR 0001 Phase 3): plaintext goes straight
 // to the private bucket — no Arweave, no fee, no client AES.
-export async function uploadEbookToGcsDirect(
+export async function uploadEbookToGCSDirect(
   file: Blob,
-  { fileType, fileName, fileSHA256, token }: GcsStageParams,
+  { fileType, fileName, fileSHA256, token }: GCSStageParams,
 ): Promise<{ id: string, link: string }> {
-  const apiEndpoints = getApiEndpoints()
-  const id = await stageFileInGcs(file, {
+  const apiEndpoints = getAPIEndpoints()
+  const id = await stageFileInGCS(file, {
     fileType, fileName, fileSHA256, token, tier: 'protected',
   })
   const { link } = await $fetch<{ id: string, link: string }>(
@@ -231,14 +231,14 @@ export async function uploadEbookToGcsDirect(
  * quota, never an on-chain payment. A batch the quota cannot cover fails at
  * upload_init, which is why callers check the quota before starting.
  */
-export async function uploadFileToGcsOpen(
+export async function uploadFileToGCSOpen(
   file: Blob,
   {
     fileType, fileName, fileSHA256, token, ipfsHash,
-  }: GcsStageParams & { ipfsHash: string },
+  }: GCSStageParams & { ipfsHash: string },
 ): Promise<{ id: string, arweaveId?: string, link: string }> {
-  const apiEndpoints = getApiEndpoints()
-  const id = await stageFileInGcs(file, {
+  const apiEndpoints = getAPIEndpoints()
+  const id = await stageFileInGCS(file, {
     fileType, fileName, fileSHA256, token, tier: 'open',
   })
   const { arweaveId, link } = await $fetch<{ id: string, arweaveId?: string, link: string }>(

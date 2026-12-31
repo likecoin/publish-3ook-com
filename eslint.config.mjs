@@ -1,9 +1,17 @@
 // @ts-check
+import acrocase from '@nwingt/acrocase'
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
   {
+    plugins: { acrocase },
     rules: {
+      // Property names are skipped: many are API and Firestore fields
+      // that cannot change.
+      'acrocase/acrocase': ['error', {
+        acronyms: ['DID', 'EPUB', 'EVM', 'GCS', 'ISCN', 'NFT', 'TTS', 'UTM'],
+        properties: 'never',
+      }],
       'no-console': 'warn',
       // The Node entries read the Buffer global at module scope, which crashes
       // the client bundle on import. The browser builds ship their own.

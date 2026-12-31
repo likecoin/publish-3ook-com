@@ -94,7 +94,7 @@ import { EBOOK_FILE_TYPES, UPLOAD_ACCEPT_ATTRIBUTE, UPLOADABLE_FILE_TYPES } from
 import { isGeneratedCoverRecord, isManualCoverRecord, isRecordUploaded } from '~/utils/arweave'
 import { normalizeUploadFileType } from '~/utils/uploadFileType'
 
-import type { FileRecord, EpubMetadata } from '~/types'
+import type { FileRecord, EPUBMetadata } from '~/types'
 
 const { t: $t } = useI18n()
 
@@ -140,8 +140,8 @@ const isEncryptEBookData = defineModel<boolean>('encryptEbook', { default: true 
 
 const emit = defineEmits<{
   arweaveUploaded: [payload: { arweaveId?: string, arweaveLink?: string }]
-  submit: [payload: { fileRecords: FileRecord[], epubMetadata?: EpubMetadata }]
-  fileReady: [records: FileRecord[], epubMetadata?: EpubMetadata]
+  submit: [payload: { fileRecords: FileRecord[], epubMetadata?: EPUBMetadata }]
+  fileReady: [records: FileRecord[], epubMetadata?: EPUBMetadata]
   fileUploadStatus: [status: string]
 }>()
 
@@ -213,9 +213,9 @@ const upsertFileRecord = (record: FileRecord) => {
 
 const {
   epubMetadataList,
-  validateEpub,
+  validateEPUB,
   processEPub,
-  processPdf,
+  processPDF,
   removeMetadataForDeletedFile,
 } = useEbookProcessing({
   getFileInfo: getFileInfoWithToast,
@@ -264,10 +264,10 @@ const { applyManualCover, canRevertCover, revertToGeneratedCover } = useManualCo
   // creates the entry when no EPUB supplied metadata at all (PDF + cover).
   resolveTarget: () => {
     const pending = epubMetadataList.value.find(
-      (metadata: EpubMetadata) => !metadata.thumbnailIpfsHash,
+      (metadata: EPUBMetadata) => !metadata.thumbnailIpfsHash,
     ) || epubMetadataList.value[0]
     if (pending) { return pending }
-    const created: EpubMetadata = { thumbnailIpfsHash: null, coverData: null }
+    const created: EPUBMetadata = { thumbnailIpfsHash: null, coverData: null }
     epubMetadataList.value.push(created)
     return created
   },
@@ -283,7 +283,7 @@ const {
   isEncryptEbook: isEncryptEBookData,
   onExistingUpload: (record) => {
     const metadata = epubMetadataList.value.find(
-      (data: EpubMetadata) => data.thumbnailIpfsHash === record.ipfsHash,
+      (data: EPUBMetadata) => data.thumbnailIpfsHash === record.ipfsHash,
     )
     if (metadata) {
       metadata.thumbnailArweaveId = record.arweaveId || record.arweaveLink
@@ -350,7 +350,7 @@ const onFileUpload = async (event: Event) => {
               releaseEbookSlot(file.type)
             }
             if (fileRecord.fileType === 'application/epub+zip') {
-              const validation = await validateEpub(fileBytes)
+              const validation = await validateEPUB(fileBytes)
               if (validation.hasIssues) {
                 fileRecord.validationErrors = validation.errors
                 fileRecord.validationWarnings = validation.warnings
@@ -362,7 +362,7 @@ const onFileUpload = async (event: Event) => {
               uploadStatus.value = $t('upload_form.reading_pdf')
               // Detaches fileBytes; nothing below reads it again.
               const { hasSearchableText, hasLegibleText }
-                = await processPdf({ buffer: fileBytes, file })
+                = await processPDF({ buffer: fileBytes, file })
               fileRecord.hasSearchableText = hasSearchableText
               fileRecord.hasLegibleText = hasLegibleText
               uploadStatus.value = $t('upload_form.loading')
@@ -371,7 +371,7 @@ const onFileUpload = async (event: Event) => {
               // Images only: a data URL is ~33% larger than the bytes it
               // encodes, so a 200MB ebook would hold ~267MB of string for the
               // record's lifetime.
-              fileRecord.fileData = await fileToDataUrl(file)
+              fileRecord.fileData = await fileToDataURL(file)
               applyManualCover(fileRecord)
               useLogEvent('book_publish_cover_replaced')
               uploadStatus.value = ''
@@ -446,7 +446,7 @@ const runUploadQuotaCheck = async (): Promise<void> => {
   catch (err) {
     console.error(err)
     showErrorToast($t('upload_form.error_during_upload'), {
-      description: getApiErrorMessage(err, $t),
+      description: getAPIErrorMessage(err, $t),
     })
   }
   finally {
@@ -459,7 +459,7 @@ const handleRecordUploaded = (record: FileRecord) => {
   // manual cover replaces the EPUB's, and only the hash follows that.
   if (record.fileType?.startsWith('image/')) {
     const metadata = epubMetadataList.value.find(
-      (file: EpubMetadata) => file.thumbnailIpfsHash === record.ipfsHash,
+      (file: EPUBMetadata) => file.thumbnailIpfsHash === record.ipfsHash,
     )
     if (metadata) {
       metadata.thumbnailArweaveId = record.arweaveId || record.arweaveLink
@@ -471,7 +471,7 @@ const handleRecordUploaded = (record: FileRecord) => {
 
 const setEbookCoverFromImages = async () => {
   const metadata = epubMetadataList.value.find(
-    (m: EpubMetadata) => m.coverData || m.thumbnailIpfsHash,
+    (m: EPUBMetadata) => m.coverData || m.thumbnailIpfsHash,
   )
   if (metadata?.thumbnailArweaveId) { return }
 
@@ -550,7 +550,7 @@ const onSubmitInternal = async () => {
     console.error(error)
     uploadStatus.value = ''
     showErrorToast($t('upload_form.error_during_upload'), {
-      description: getApiErrorMessage(error, $t),
+      description: getAPIErrorMessage(error, $t),
     })
     return
   }

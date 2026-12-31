@@ -70,7 +70,7 @@
             variant="ghost"
             :label="column.header"
             :trailing-icon="getSortIcon(column.accessorKey)"
-            :aria-label="getSortAriaLabel(column)"
+            :aria-label="getSortARIALabel(column)"
             @click="() => toggleSort(column.accessorKey)"
           />
         </template>
@@ -238,13 +238,13 @@ import type { PurchaseItem, PlusReadingStats, ShippingDetails } from '~/types'
 const { t: $t, locale } = useI18n()
 
 const { CHAIN_EXPLORER_URL } = useRuntimeConfig().public
-const apiFetch = useLikeCoApiFetch()
-const bookstoreApiStore = useBookstoreApiStore()
+const apiFetch = useLikeCoAPIFetch()
+const bookstoreAPIStore = useBookstoreAPIStore()
 const ordersStore = useOrdersStore()
-const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+const { wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
 const { ordersByClassIdMap } = storeToRefs(ordersStore)
 const { setOrderStatus, setOrderShipped } = ordersStore
-const { reduceListingPendingNFTCountById } = bookstoreApiStore
+const { reduceListingPendingNFTCountById } = bookstoreAPIStore
 
 const route = useRoute()
 const isPlusReadingStatsEnabled = computed(() => route.query.time_stats === '1')
@@ -651,7 +651,7 @@ const {
   pageRowTo: tablePageRowTo,
   toggleSort,
   getSortIcon,
-  getSortAriaLabel,
+  getSortARIALabel,
 } = usePaginatedTable({
   rows: filteredOrderRows,
   pageSize: 25,

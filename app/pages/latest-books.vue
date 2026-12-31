@@ -85,13 +85,13 @@ const { t: $t } = useI18n()
 const { BOOK3_URL } = useRuntimeConfig().public
 
 const stripeStore = useStripeStore()
-const bookstoreApiStore = useBookstoreApiStore()
+const bookstoreAPIStore = useBookstoreAPIStore()
 
 const localeRoute = useLocaleRoute()
 const route = useRoute()
 
 const { publicLikerId } = usePublicLikerId()
-const { isAuthenticated, wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+const { isAuthenticated, wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
 
 const tabItems = computed(() => [
   { label: $t('latest_books.latest_releases'), value: 'latest' },

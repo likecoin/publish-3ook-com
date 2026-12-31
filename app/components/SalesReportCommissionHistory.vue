@@ -89,10 +89,10 @@ import { whenever } from '@vueuse/core'
 import type { CommissionRow } from '~/types'
 
 const { BOOK3_URL } = useRuntimeConfig().public
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 const { t: $t } = useI18n()
 
-const nftStore = useNftStore()
+const nftStore = useNFTStore()
 
 const { showErrorToast } = useToastComposable()
 const error = ref('')

@@ -13,8 +13,8 @@ export interface ArweaveQuotaInfo extends Pick<ArweaveEstimate, 'remainingUpload
 // Evaluates the batch's Arweave sponsorship quota against the books' pending
 // (not-yet-uploaded) files and derives the shortfall shown on the review step.
 export function useArweaveQuota(options: { books: Ref<BulkUploadBook[]> }) {
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { token } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { token } = storeToRefs(bookstoreAPIStore)
 
   // Set when the estimate call itself fails: quota coverage is then unknown, so
   // the review step says so instead of silently reading as "all clear".

@@ -53,7 +53,7 @@
 
 <script setup lang="ts">
 import { copyToClipboard } from '~/utils'
-import type { IscnFileLinksContext } from '~/utils/iscnFileLinks'
+import type { ISCNFileLinksContext } from '~/utils/iscnFileLinks'
 
 const { t: $t } = useI18n()
 
@@ -65,7 +65,7 @@ const { classId, canEdit = false, coverUrl = '', fileLinksError = '', fileLinks 
   // Both of these are 書籍資料's own chain form rather than a second fetch, so
   // the rows read what will be saved rather than what was last loaded.
   coverUrl?: string
-  fileLinks?: IscnFileLinksContext | null
+  fileLinks?: ISCNFileLinksContext | null
   // The save's complaint about a book left with no content URL; the rows below
   // are the fix, so it decides whether this drawer opens itself.
   fileLinksError?: string

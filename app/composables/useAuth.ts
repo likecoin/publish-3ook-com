@@ -1,9 +1,9 @@
 export function useAuth() {
-  const bookstoreApiStore = useBookstoreApiStore()
+  const bookstoreAPIStore = useBookstoreAPIStore()
   const store = useWalletStore()
   const { wallet, isConnected } = storeToRefs(store)
   const { connect, disconnect, signMessageMemo } = store
-  const { authenticate, clearSession, fetchBookListing } = bookstoreApiStore
+  const { authenticate, clearSession, fetchBookListing } = bookstoreAPIStore
   const { showErrorToast } = useToastComposable()
   const { t: $t } = useI18n()
 
@@ -47,7 +47,7 @@ export function useAuth() {
     try {
       setupPostAuthRedirect()
 
-      bookstoreApiStore.closeLoginPanel()
+      bookstoreAPIStore.closeLoginPanel()
 
       useLogEvent('login_started', { method: connectorId })
 

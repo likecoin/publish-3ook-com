@@ -2,14 +2,14 @@
 // already carries. Kept free of `~/` imports so `test/iscn-file-links.test.mjs`
 // can import it under `node --test`.
 
-export interface DownloadableUrlRow {
+export interface DownloadableURLRow {
   url: string
   type: string
   fileName: string
 }
 
-export interface IscnFileLinks {
-  downloadableUrls: DownloadableUrlRow[]
+export interface ISCNFileLinks {
+  downloadableUrls: DownloadableURLRow[]
   contentFingerprints: Array<{ url: string }>
 }
 
@@ -17,8 +17,8 @@ export interface IscnFileLinks {
 // Refs rather than the arrays themselves, for the reason `BookListingSettings`
 // is shaped this way: the editor has to write into the host's own state, and a
 // prop it could only replace would drop the edit.
-export interface IscnFileLinksContext {
-  downloadableUrls: Ref<DownloadableUrlRow[]>
+export interface ISCNFileLinksContext {
+  downloadableUrls: Ref<DownloadableURLRow[]>
   contentFingerprints: Ref<Array<{ url: string }>>
 }
 
@@ -38,25 +38,25 @@ export interface IscnFileLinksContext {
  * never read as encrypted, and under ADR 0001 a plaintext anchor is an additive
  * claim about content this book once shipped.
  */
-export function mergeIscnFileLinks(existing: IscnFileLinks, incoming: IscnFileLinks): IscnFileLinks {
-  const incomingByType = new Map<string, DownloadableUrlRow[]>()
+export function mergeISCNFileLinks(existing: ISCNFileLinks, incoming: ISCNFileLinks): ISCNFileLinks {
+  const incomingByType = new Map<string, DownloadableURLRow[]>()
   for (const row of incoming.downloadableUrls) {
     if (!row.type) { continue }
     const rows = incomingByType.get(row.type) || []
     rows.push(row)
     incomingByType.set(row.type, rows)
   }
-  const incomingUrls = new Set(incoming.downloadableUrls.map(row => row.url).filter(Boolean))
+  const incomingURLs = new Set(incoming.downloadableUrls.map(row => row.url).filter(Boolean))
 
   // URLs the replacement retired, so their fingerprints go with them. A URL the
   // replacement brought back was never retired — re-uploading an unchanged file
   // must not cost it its own fingerprint.
-  const retiredUrls = new Set<string>()
+  const retiredURLs = new Set<string>()
   const retire = (url: string) => {
-    if (!incomingUrls.has(url)) { retiredUrls.add(url) }
+    if (!incomingURLs.has(url)) { retiredURLs.add(url) }
   }
   const placedTypes = new Set<string>()
-  const downloadableUrls: DownloadableUrlRow[] = []
+  const downloadableURLs: DownloadableURLRow[] = []
 
   for (const row of existing.downloadableUrls) {
     // Empty rows are the edit form's seed, not a file.
@@ -68,31 +68,31 @@ export function mergeIscnFileLinks(existing: IscnFileLinks, incoming: IscnFileLi
       // type is a duplicate the replacement resolves.
       if (!placedTypes.has(row.type)) {
         placedTypes.add(row.type)
-        downloadableUrls.push(...replacement)
+        downloadableURLs.push(...replacement)
       }
       continue
     }
     // The same file re-uploaded into a row whose type was never filled in.
-    if (incomingUrls.has(row.url)) { continue }
-    downloadableUrls.push(row)
+    if (incomingURLs.has(row.url)) { continue }
+    downloadableURLs.push(row)
   }
 
   // A format the book did not have before is an addition, not a replacement.
   for (const [type, rows] of incomingByType) {
     if (placedTypes.has(type)) { continue }
-    downloadableUrls.push(...rows)
+    downloadableURLs.push(...rows)
   }
 
   const contentFingerprints: Array<{ url: string }> = []
   const seenFingerprints = new Set<string>()
   for (const fingerprint of [...existing.contentFingerprints, ...incoming.contentFingerprints]) {
     // Empty rows are the edit form's seed, not a fingerprint.
-    if (!fingerprint.url || retiredUrls.has(fingerprint.url) || seenFingerprints.has(fingerprint.url)) {
+    if (!fingerprint.url || retiredURLs.has(fingerprint.url) || seenFingerprints.has(fingerprint.url)) {
       continue
     }
     seenFingerprints.add(fingerprint.url)
     contentFingerprints.push(fingerprint)
   }
 
-  return { downloadableUrls, contentFingerprints }
+  return { downloadableUrls: downloadableURLs, contentFingerprints }
 }

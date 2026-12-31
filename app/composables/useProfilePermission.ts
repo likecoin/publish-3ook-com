@@ -4,7 +4,7 @@ const isRequestingPermission = ref(false)
 
 export function useProfilePermission() {
   const { t: $t } = useI18n()
-  const { canEditProfile } = storeToRefs(useBookstoreApiStore())
+  const { canEditProfile } = storeToRefs(useBookstoreAPIStore())
   const { upgradeSessionPermissions } = useAuth()
   const { showSuccessToast } = useToastComposable()
 

@@ -15,7 +15,7 @@
       </template>
     </UModal>
     <UModal
-      v-model:open="bookstoreApiStore.isShowLoginPanel"
+      v-model:open="bookstoreAPIStore.isShowLoginPanel"
       class="max-w-[348px]!"
     >
       <template #content>
@@ -34,10 +34,10 @@ const { t: $t, locale } = useI18n()
 
 const { SITE_URL } = useRuntimeConfig().public
 const { isShowMaintenancePage } = useMaintenanceMode()
-const bookstoreApiStore = useBookstoreApiStore()
+const bookstoreAPIStore = useBookstoreAPIStore()
 
-const { restoreAuthSession, fetchBookListing, clearSession } = bookstoreApiStore
-const { wallet, intercomToken, isAuthenticated, isRestoringSession } = storeToRefs(bookstoreApiStore)
+const { restoreAuthSession, fetchBookListing, clearSession } = bookstoreAPIStore
+const { wallet, intercomToken, isAuthenticated, isRestoringSession } = storeToRefs(bookstoreAPIStore)
 const { isAuthenticating, loginStatus, authenticateByConnectorId, authenticateBySignature } = useAuth()
 const userStore = useUserStore()
 const { userLikerInfo } = storeToRefs(userStore)
@@ -65,9 +65,9 @@ watch(() => userLikerInfo.value?.user, (likerId) => {
 const route = useRoute()
 const router = useRouter()
 
-watch(() => bookstoreApiStore.isAuthenticated, (isAuthenticated) => {
-  if (isAuthenticated && bookstoreApiStore.isShowLoginPanel) {
-    bookstoreApiStore.closeLoginPanel()
+watch(() => bookstoreAPIStore.isAuthenticated, (isAuthenticated) => {
+  if (isAuthenticated && bookstoreAPIStore.isShowLoginPanel) {
+    bookstoreAPIStore.closeLoginPanel()
   }
 })
 

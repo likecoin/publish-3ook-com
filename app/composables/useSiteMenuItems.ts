@@ -10,8 +10,8 @@ export function useSiteMenuItems() {
   const { t: $t } = useI18n()
   const localeRoute = useLocaleRoute()
 
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { getTotalPendingNFTCount, isAuthenticated } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { getTotalPendingNFTCount, isAuthenticated } = storeToRefs(bookstoreAPIStore)
 
   function withLogging(groups: SiteMenuGroup[]): SiteMenuGroup[] {
     return groups.map(group => ({

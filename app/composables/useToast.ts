@@ -31,8 +31,8 @@ export const useToastComposable = () => {
       title = error.message
       // One unwrapper for the whole app, so a caller never has to pass a
       // description just to surface the code the API actually returned.
-      const code = getApiErrorCode(error)
-      description = getApiErrorMessage(error, t)
+      const code = getAPIErrorCode(error)
+      description = getAPIErrorMessage(error, t)
       if (!code && error.data) {
         // .data is often raw text/plain, so stringifying it would escape the quotes.
         description = typeof error.data === 'string' ? error.data : JSON.stringify(error.data)

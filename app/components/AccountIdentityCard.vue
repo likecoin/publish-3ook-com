@@ -107,7 +107,7 @@
         <UButton
           :label="$t('user_settings.manage_on_3ook')"
           trailing-icon="i-heroicons-arrow-top-right-on-square"
-          :to="accountUrl"
+          :to="accountURL"
           target="_blank"
           rel="noopener noreferrer"
           variant="outline"
@@ -144,7 +144,7 @@ import { AccountDescriptionModal, AccountDisplayNameModal, AccountLikerIdModal }
 const { t: $t } = useI18n()
 const { BOOK3_URL } = useRuntimeConfig().public
 
-const { wallet } = storeToRefs(useBookstoreApiStore())
+const { wallet } = storeToRefs(useBookstoreAPIStore())
 const userStore = useUserStore()
 const { userLikerInfo, bookUser, isFetchingUserLikerInfo } = storeToRefs(userStore)
 const { publicLikerId, hasLikerIdChanged } = usePublicLikerId()
@@ -157,7 +157,7 @@ const overlay = useOverlay()
 
 const notificationEmail = computed(() => bookUser.value?.notificationEmail || '')
 const isEmailVerified = computed(() => !!bookUser.value?.isEmailVerified)
-const accountUrl = computed(() => `${BOOK3_URL}/account`)
+const accountURL = computed(() => `${BOOK3_URL}/account`)
 
 async function handleLikerIdEditButtonClick() {
   useLogEvent('account_liker_id_edit_click')

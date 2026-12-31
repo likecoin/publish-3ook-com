@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { getEbookContentUri, getRecordContentUri, hasOpenTierResult, isBulkCoverUploaded, isBulkEbookUploaded, isHttpsUrl, isProtectedTierLink } from '../app/utils/contentUri.ts'
+import { getEbookContentURI, getRecordContentURI, hasOpenTierResult, isBulkCoverUploaded, isBulkEbookUploaded, isHTTPSURL, isProtectedTierLink } from '../app/utils/contentUri.ts'
 
 // Synthetic ids throughout: shape-preserving, from no real book.
 const FILE_LINK = 'https://files.example.test/11111111-1111-4111-8111-111111111111'
@@ -10,9 +10,9 @@ const PROTECTED_LINK = 'https://api.example.test/arweave/v2/link/22222222-2222-4
 const AR_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1'
 
 test('content URI prefers ar:// and falls back to the link', () => {
-  assert.equal(getRecordContentUri({ arweaveId: AR_ID, arweaveLink: 'https://gw.example.test/' + AR_ID }), `ar://${AR_ID}`)
-  assert.equal(getRecordContentUri({ arweaveLink: FILE_LINK }), FILE_LINK)
-  assert.equal(getRecordContentUri({}), '')
+  assert.equal(getRecordContentURI({ arweaveId: AR_ID, arweaveLink: 'https://gw.example.test/' + AR_ID }), `ar://${AR_ID}`)
+  assert.equal(getRecordContentURI({ arweaveLink: FILE_LINK }), FILE_LINK)
+  assert.equal(getRecordContentURI({}), '')
 })
 
 test('a GCS-only open upload counts as an open-tier result; a protected link does not', () => {
@@ -101,7 +101,7 @@ test('an accepted DRM result publishes a protected or keyed link, never a public
   for (const combo of combos) {
     const book = { enableDRM: true, ...combo }
     if (!isBulkEbookUploaded(book, API_ORIGIN)) { continue }
-    const url = getEbookContentUri({ arweaveId: combo.bookArweaveId, arweaveKey: combo.bookArweaveKey, arweaveLink: combo.bookArweaveLink })
+    const url = getEbookContentURI({ arweaveId: combo.bookArweaveId, arweaveKey: combo.bookArweaveKey, arweaveLink: combo.bookArweaveLink })
     assert.ok(isProtectedTierLink(url, API_ORIGIN) || (combo.bookArweaveKey && url === combo.bookArweaveLink), JSON.stringify(combo))
   }
 })
@@ -110,7 +110,7 @@ test('an accepted DRM-off result publishes ar:// or a public link, never a prote
   for (const combo of combos) {
     const book = { enableDRM: false, ...combo }
     if (!isBulkEbookUploaded(book, API_ORIGIN)) { continue }
-    const url = getEbookContentUri({ arweaveId: combo.bookArweaveId, arweaveKey: combo.bookArweaveKey, arweaveLink: combo.bookArweaveLink })
+    const url = getEbookContentURI({ arweaveId: combo.bookArweaveId, arweaveKey: combo.bookArweaveKey, arweaveLink: combo.bookArweaveLink })
     assert.ok(!combo.bookArweaveKey && !isProtectedTierLink(url, API_ORIGIN) && url, JSON.stringify(combo))
   }
 })
@@ -122,10 +122,10 @@ test('DRM on: a protected link with an unkeyed Arweave id is not uploaded, since
   assert.equal(isBulkEbookUploaded({ enableDRM: true, bookArweaveId: AR_ID, bookArweaveKey: 'k', bookArweaveLink: KEYED_LINK }, API_ORIGIN), true)
 })
 
-test('isHttpsUrl accepts only a well-formed https URL', () => {
-  assert.equal(isHttpsUrl('https://files.example.test/abc'), true)
-  assert.equal(isHttpsUrl('  https://files.example.test/abc  '), true)
+test('isHTTPSURL accepts only a well-formed https URL', () => {
+  assert.equal(isHTTPSURL('https://files.example.test/abc'), true)
+  assert.equal(isHTTPSURL('  https://files.example.test/abc  '), true)
   for (const bad of ['http://files.example.test/abc', 'ar://abc', 'javascript:alert(1)', 'not a url', '', undefined]) {
-    assert.equal(isHttpsUrl(bad), false, String(bad))
+    assert.equal(isHTTPSURL(bad), false, String(bad))
   }
 })

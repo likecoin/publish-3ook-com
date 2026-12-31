@@ -203,7 +203,7 @@ function getUpdateErrorDescription(error: unknown, code: string | undefined) {
     case 'INVALID_USER_ID':
       return getFormatHint()
     default:
-      return getApiErrorMessage(error, $t)
+      return getAPIErrorMessage(error, $t)
   }
 }
 
@@ -218,7 +218,7 @@ async function confirmLikerIdEdit() {
     emit('close')
   }
   catch (error) {
-    const code = getApiErrorCode(error)
+    const code = getAPIErrorCode(error)
     showErrorToast($t('user_settings.liker_id_update_failed'), {
       description: getUpdateErrorDescription(error, code),
     })

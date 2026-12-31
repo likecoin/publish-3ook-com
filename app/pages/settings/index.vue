@@ -2,7 +2,7 @@
   <PageContainer>
     <PageHeader :title="$t('menu.user_settings')" />
     <PageBody :ui="{ base: 'max-w-3xl! mx-auto pl-6!' }">
-      <template v-if="bookstoreApiStore.isAuthenticated">
+      <template v-if="bookstoreAPIStore.isAuthenticated">
         <AccountAvatarSection />
 
         <UAlert
@@ -34,7 +34,7 @@
 <script setup lang="ts">
 const { t: $t } = useI18n()
 
-const bookstoreApiStore = useBookstoreApiStore()
+const bookstoreAPIStore = useBookstoreAPIStore()
 const userStore = useUserStore()
 const { canEditProfile, isRequestingPermission, requestProfilePermission } = useProfilePermission()
 

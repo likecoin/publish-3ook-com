@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify'
 
-export function escapeHtml(text = '') {
+export function escapeHTML(text = '') {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -8,7 +8,7 @@ export function escapeHtml(text = '') {
     .replace(/"/g, '&quot;')
 }
 
-export function sanitizeHtml(html: string) {
+export function sanitizeHTML(html: string) {
   return DOMPurify.sanitize(html)
 }
 
