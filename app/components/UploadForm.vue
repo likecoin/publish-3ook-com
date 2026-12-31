@@ -94,6 +94,7 @@ import { EBOOK_FILE_TYPES, UPLOAD_ACCEPT_ATTRIBUTE, UPLOADABLE_FILE_TYPES } from
 import { isGeneratedCoverRecord, isManualCoverRecord, isRecordUploaded } from '~/utils/arweave'
 import { normalizeUploadFileType } from '~/utils/uploadFileType'
 
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileRecord, EpubMetadata } from '~/types'
 
 const { t: $t } = useI18n()
@@ -215,6 +216,7 @@ const {
   epubMetadataList,
   validateEpub,
   processEPub,
+  openPdf,
   processPdf,
   removeMetadataForDeletedFile,
 } = useEbookProcessing({
@@ -346,6 +348,21 @@ const onFileUpload = async (event: Event) => {
               fileSHA256,
               fileBlob: file,
             }
+            // Opened before the slot is released,
+            // so a rejected file leaves the one it would have replaced in place.
+            let pdf: PDFDocumentProxy | undefined
+            if (file.type === 'application/pdf') {
+              uploadStatus.value = $t('upload_form.reading_pdf')
+              // Detaches fileBytes; nothing below reads it again.
+              const opened = await openPdf(fileBytes)
+              if (opened.isEncrypted) {
+                showErrorToast($t('upload_form.pdf_encrypted_title'), {
+                  description: $t('upload_form.pdf_encrypted', { fileName: file.name }),
+                })
+                continue
+              }
+              pdf = opened.pdf
+            }
             if (EBOOK_FILE_TYPES.includes(file.type)) {
               releaseEbookSlot(file.type)
             }
@@ -359,12 +376,11 @@ const onFileUpload = async (event: Event) => {
               await processEPub({ buffer: fileBytes, file })
             }
             else if (fileRecord.fileType === 'application/pdf') {
-              uploadStatus.value = $t('upload_form.reading_pdf')
-              // Detaches fileBytes; nothing below reads it again.
-              const { hasSearchableText, hasLegibleText }
-                = await processPdf({ buffer: fileBytes, file })
-              fileRecord.hasSearchableText = hasSearchableText
-              fileRecord.hasLegibleText = hasLegibleText
+              if (pdf) {
+                const { hasSearchableText, hasLegibleText } = await processPdf({ pdf, file })
+                fileRecord.hasSearchableText = hasSearchableText
+                fileRecord.hasLegibleText = hasLegibleText
+              }
               uploadStatus.value = $t('upload_form.loading')
             }
             else if (fileRecord.fileType?.startsWith('image/')) {

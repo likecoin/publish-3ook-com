@@ -34,6 +34,9 @@ Object.assign(globalThis, {
     epubMetadataList: ref([]),
     validateEpub: async () => ({ hasIssues: false }),
     processEPub: async ({ file }) => calls.epubs.push(file),
+    openPdf: async buffer => (
+      new TextDecoder().decode(buffer) === 'encrypted' ? { isEncrypted: true } : { pdf: {} }
+    ),
     processPdf: async ({ file }) => {
       calls.pdfs.push(file)
       return {}
@@ -120,4 +123,16 @@ test('keeps the reported type of a supported file', async () => {
   const form = await dropFiles(new File(['p'], 'book.epub', { type: 'application/pdf' }))
   assert.equal(form.fileRecords.value[0].fileType, 'application/pdf')
   assert.equal(calls.epubs.length, 0)
+})
+
+test('rejects an encrypted PDF and keeps the one it would have replaced', async () => {
+  const form = await dropFiles(new File(['p'], 'old.pdf', { type: 'application/pdf' }))
+  await form.onFileUpload({ dataTransfer: { files: [
+    new File(['encrypted'], 'locked.pdf', { type: 'application/pdf' }),
+  ] } })
+  assert.deepEqual(calls.errors, [
+    ['upload_form.pdf_encrypted_title', 'upload_form.pdf_encrypted locked.pdf'],
+  ])
+  assert.deepEqual(calls.pdfs.map(file => file.name), ['old.pdf'])
+  assert.deepEqual(form.fileRecords.value.map(record => record.fileName), ['old.pdf'])
 })
