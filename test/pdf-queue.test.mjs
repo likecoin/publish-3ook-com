@@ -61,4 +61,6 @@ test('the time left is told once there is enough to go by, and rather too long',
   for (let done = 0; done <= 12; done += 1) { go(done, 1) }
   for (let done = 13; done <= 17; done += 1) { go(done, 3000) }
   assert.equal(pace.left(20), 9000)
+  // With nothing left there is no time to tell of.
+  assert.equal(pace.left(17), null)
 })

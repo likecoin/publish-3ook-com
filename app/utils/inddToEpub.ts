@@ -1,5 +1,5 @@
 import type { ParaInfo } from '@likecoin/docx-to-epub'
-import type { IdmlLabel, Level, PossibleTitles } from '@likecoin/docx-to-epub/idml'
+import type { IdmlLabel, IdmlProgress, IdmlStage, Level, PossibleTitles } from '@likecoin/docx-to-epub/idml'
 import { FetchError } from 'ofetch'
 import { isNumberedTitle } from '@likecoin/docx-to-epub/rules'
 import { MAX_RATE_LIMIT_RETRIES, aiFailureOf, applyUserEdits, headingCandidates, isTransientError, labelChapterNumbers, rateLimitDelayMs, sleep } from './docxToEpub.ts'
@@ -23,6 +23,23 @@ export const PDF_SIZE_ADVISED = 300 * MB
 
 export function isPdfFileName(name: string): boolean {
   return /\.pdf$/i.test(name)
+}
+
+/** What comes after each stage whose pages or pictures are counted. */
+const STAGE_AFTER: Partial<Record<IdmlStage, IdmlStage>> = {
+  'read-texts': 'read-signs',
+  'read-pictures': 'read-pages',
+  'read-pages': 'read-titles',
+  'cut-pictures': 'cut-diagrams',
+  'cut-diagrams': 'cut-tables',
+  'cut-plates': 'write',
+}
+
+/** What to show of how far a book is: once all of a stage are done, what is waited for is the one after it. */
+export function stageShown({ stage, done = 0, total }: IdmlProgress): { stage: IdmlStage, count: { done: number, total: number } | null } {
+  if (total === undefined) { return { stage, count: null } }
+  const after = done >= total && STAGE_AFTER[stage]
+  return after ? { stage: after, count: null } : { stage, count: { done, total } }
 }
 
 const TITLE_MAX_CHARS = 60

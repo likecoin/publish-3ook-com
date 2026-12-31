@@ -2,7 +2,7 @@
   <div class="flex flex-col gap-8">
     <p
       class="text-sm text-muted"
-      v-text="$t('indd_to_epub.questions_help')"
+      v-text="$t(isMatched ? 'indd_to_epub.questions_matched' : 'indd_to_epub.questions_help')"
     />
 
     <section
@@ -60,6 +60,26 @@
             {{ $t('indd_to_epub.question_names_differ', { printed }) }}
           </template>
         </template>
+      </UFormField>
+    </section>
+
+    <!-- Nothing in the files is taken for it, so it is left to whoever makes the book. -->
+    <section class="flex flex-col gap-3">
+      <h4
+        class="font-semibold"
+        v-text="$t('indd_to_epub.question_producer')"
+      />
+      <UFormField
+        :label="$t('indd_to_epub.producer_label')"
+        :hint="$t('indd_to_epub.producer_optional')"
+        :help="$t('indd_to_epub.producer_help')"
+        class="max-w-lg"
+      >
+        <UInput
+          v-model="meta.producer"
+          :disabled="disabled"
+          class="w-full"
+        />
       </UFormField>
     </section>
 
@@ -157,7 +177,7 @@ const { questions, headings, wording, disabled } = defineProps<{
 }>()
 const meta = defineModel<BookMeta>('meta', { required: true })
 const emit = defineEmits<{ files: [] }>()
-const { named, namesAsked, versions, navLevel, usualNavLevel, isSignedInNav, printedLevel, isNavUnsure, jacketChosen, jacketTexts } = questions
+const { named, namesAsked, versions, navLevel, usualNavLevel, isSignedInNav, printedLevel, isNavUnsure, jacketChosen, jacketTexts, isMatched } = questions
 const { rows, main, navLevels, splitLevels, splitOffered } = headings
 const hasSections = computed(() => rows.value.some(row => row.checked && isWithinChapter(row)))
 

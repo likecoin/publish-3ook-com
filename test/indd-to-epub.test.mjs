@@ -4,11 +4,18 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, confirmedTitles, detectStructure, isPdfRefused, keptEdits, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { addedRows, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isUnlisted, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { addedRows, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isUnlisted, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, stageShown, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
   assert.equal(isPdfFileName('book.pdf.zip'), false)
+})
+
+test('stageShown goes on to the next stage once all of one are done', () => {
+  assert.deepEqual(stageShown({ stage: 'cut-plates', done: 85, total: 86 }), { stage: 'cut-plates', count: { done: 85, total: 86 } })
+  assert.deepEqual(stageShown({ stage: 'cut-plates', done: 86, total: 86 }), { stage: 'write', count: null })
+  assert.deepEqual(stageShown({ stage: 'read-texts', done: 3, total: 3 }), { stage: 'read-signs', count: null })
+  assert.deepEqual(stageShown({ stage: 'write' }), { stage: 'write', count: null })
 })
 
 const lines = n => Array.from({ length: n }, (_, index) => ({ index, text: `第${index}行` }))
@@ -149,6 +156,7 @@ test('isPdfRefused tells a bad PDF from what else can fail on the way', () => {
 
 test('cleanMeta drops the fields left empty', () => {
   assert.deepEqual(cleanMeta({ title: ' 書 ', author: '甲', publisher: ' ', tags: ['a'] }), { title: '書', author: '甲', tags: ['a'] })
+  assert.deepEqual(cleanMeta({ title: '書', author: '甲', producer: '  ' }), { title: '書', author: '甲' })
 })
 
 // Shows each page to a made-up AI, which answers or throws as `ask` says.

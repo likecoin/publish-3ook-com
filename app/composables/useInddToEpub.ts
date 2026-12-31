@@ -14,6 +14,7 @@ import { isBetter, isInPlace, pagesToRead, pairedItems, unevenPairs, unpairedIte
 import type { PageRange } from '~/utils/inddRanges'
 import { pagesIn } from '~/utils/inddRanges'
 import { ONE_FILE, nameItemPages, stemOf } from '~/utils/inddFiles'
+import { stageShown } from '~/utils/inddToEpub'
 import { getPdfDocument, pdfSource } from '~/utils/pdf'
 import { createPdfQueue, guardedPdf } from '~/utils/pdfQueue'
 
@@ -126,8 +127,9 @@ export function useInddToEpub() {
     finally { progress.value = '' }
   }
 
-  function showStage({ stage, done, total }: IdmlProgress) {
-    work.show($t(`indd_to_epub.stage_${stage.replaceAll('-', '_')}`), total === undefined ? null : { done: done ?? 0, total })
+  function showStage(one: IdmlProgress) {
+    const { stage, count } = stageShown(one)
+    work.show($t(`indd_to_epub.stage_${stage.replaceAll('-', '_')}`), count)
   }
 
   /** Does something the page waits for, which `cancel` can stop. */

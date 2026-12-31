@@ -123,8 +123,11 @@ export function useInddQuestions(book: Ref<IdmlBook | null>, meta: Ref<BookMeta>
   /** Whether the levels are told only by how the titles are set. */
   const areLevelsUnsure = computed(() => !printedLevel.value && new Set(groups.value.map(({ given }) => given)).size > 1)
 
-  /** Whether any answer is in doubt, without which none is asked. */
+  /** Whether any answer is in doubt, without which one can go right on. */
   const isAnyUnsure = computed(() => named.value.some(one => one.isSame === false || ('isFound' in one && one.isFound)) || !!versions.value.length || isNavUnsure.value || areLevelsUnsure.value || groups.value.some(({ isInferred }) => isInferred) || !!jacketTexts.value.length)
+  /** Whether all is as the files have it, the levels and how deep the contents go too, and nothing is left to look over. */
+  const isMatched = computed(() => !isAnyUnsure.value && !!named.value.length && named.value.every(({ isSame }) => isSame)
+    && !!printedLevel.value && navLevel.value === usualNavLevel.value && groups.value.every(({ level, given }) => level === given))
 
-  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, usualNavLevel, isSignedInNav, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isAnyUnsure }
+  return { groups, setGroupLevel, notesOf, areLevelsUnsure, parts, pageNameOf, printedLevel, navLevel, usualNavLevel, isSignedInNav, isNavUnsure, named, namesAsked, publisherFilled, jacket, jacketChosen, jacketTexts, jacketUnsaid, versions, isMatched }
 }

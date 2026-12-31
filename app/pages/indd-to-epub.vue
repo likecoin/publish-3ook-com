@@ -452,7 +452,7 @@ import { useDocumentVisibility, useEventListener } from '@vueuse/core'
 import type { ReportItem } from '@likecoin/docx-to-epub'
 import { InddPdfError } from '~/composables/useInddToEpub'
 import type { InddFailure as Failure } from '~/composables/useInddFailure'
-import { COVER_ACCEPT, blockingItems, coverMediaType, groupReport } from '~/utils/docxToEpub'
+import { COVER_ACCEPT, blockingItems, chosenCover, groupReport } from '~/utils/docxToEpub'
 import { PDF_FILE_MISSING } from '~/utils/indd-convert'
 import { withoutDoubles } from '~/utils/idmlFile'
 import { nameItemPages } from '~/utils/inddFiles'
@@ -522,17 +522,15 @@ const uploads = computed(() => [
 const isAccepted = {
   indd: (file: File) => isBookFileName(file.name),
   pdf: (file: File) => isPdfFileName(file.name),
-  cover: (file: File) => !!coverMediaType(file),
 }
-const REJECTED_KEYS = { indd: 'indd_to_epub.indd_rejected', pdf: 'indd_to_epub.pdf_rejected', cover: 'docx_to_epub.cover_rejected' } as const
+const REJECTED_KEYS = { indd: 'indd_to_epub.indd_rejected', pdf: 'indd_to_epub.pdf_rejected' } as const
 
 // The dropzone ignores `accept`, so other files dropped on it are refused here.
 function selectFile(key: UploadKey, value: File | File[] | null | undefined) {
   if (key === 'cover') {
-    const file = value as File | null | undefined
-    const isRefused = !!file && !isAccepted.cover(file)
-    errors.cover = isRefused ? $t(REJECTED_KEYS.cover) : ''
-    cover.value = file && !isRefused ? file : null
+    const chosen = chosenCover(value as File | null | undefined, $t)
+    errors.cover = chosen.error
+    cover.value = chosen.file
     return
   }
   const chosen = (value ?? []) as File[]
@@ -663,9 +661,7 @@ const goNext = () => during(async () => {
   }
   // Recheck after the await: a run whose inputs changed discards its result, and a required field may now be empty.
   const isStepDone = canGoNext.value && (step.value !== 1 || !!book.value) && (step.value !== 3 || !!result.value)
-  // With no answer in doubt the questions are passed over; the next step tells of the levels, with a way back.
-  const next = step.value === 1 && !questions.isAnyUnsure.value ? 3 : step.value + 1
-  if (isStepDone && next <= 5) { step.value = next as Step }
+  if (isStepDone && step.value < 5) { step.value = (step.value + 1) as Step }
 })
 
 // Signing for permission can outlast the start of a build, which new titles would throw away.
