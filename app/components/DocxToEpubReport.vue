@@ -58,8 +58,23 @@
               class="text-xs text-muted"
               v-text="positionOf(item)"
             />
+            <details
+              v-if="linesOf(item) > OPEN_LINES"
+              class="mt-1 text-xs"
+              :class="FLAGGED_STYLES[level].detail"
+            >
+              <summary
+                class="cursor-pointer w-fit"
+                v-text="$t('docx_to_epub.report_lines', { n: linesOf(item) })"
+              />
+              <p
+                class="mt-1 max-h-80 overflow-y-auto break-words whitespace-pre-line"
+                tabindex="0"
+                v-text="said(item).detail"
+              />
+            </details>
             <p
-              v-if="item.detail"
+              v-else-if="item.detail"
               class="mt-1 text-xs break-words whitespace-pre-line"
               :class="FLAGGED_STYLES[level].detail"
               v-text="said(item).detail"
@@ -148,6 +163,10 @@ const FLAGGED_STYLES = {
     detail: 'text-muted',
   },
 } as const
+
+/** Details of more lines than this are folded, as some books have over a hundred. */
+const OPEN_LINES = 10
+const linesOf = ({ detail }: ReportItem) => detail?.split('\n').length ?? 0
 
 const groups = computed(() => groupReport(report))
 const byCode = computed(() => ({

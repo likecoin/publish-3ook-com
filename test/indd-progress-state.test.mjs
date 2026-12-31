@@ -132,6 +132,18 @@ test('leave taken back stops the sending and keeps the answers', async (t) => {
   assert.equal(sent.length, length)
 })
 
+test('once all of a stage are done, the next one is told of, with no count', async (t) => {
+  const book = await start(t, { hasConsent: false })
+  const shown = []
+  const stop = vue.watch([book.work.text, book.work.count], ([text, count]) => shown.push([text, count && `${count.done}/${count.total}`].filter(Boolean).join(' ')), { flush: 'sync' })
+  t.after(stop)
+  await book.runRead()
+  const from = shown.indexOf('indd_to_epub.stage_read_texts 2/3')
+  assert.ok(from >= 0)
+  assert.equal(shown[from + 1], 'indd_to_epub.stage_read_signs')
+  assert.ok(!shown.some(one => one.endsWith('3/3')))
+})
+
 test('reading that is cancelled leaves the files, and can be begun again', async (t) => {
   const book = await start(t)
   const reading = book.runRead()

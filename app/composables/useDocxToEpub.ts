@@ -2,6 +2,7 @@ import type { AnalyzeResult, BookMeta, BuildResult, ParaInfo, StructureLabel, Ta
 import { chunkParagraphs } from '@likecoin/docx-to-epub/rules'
 import { version } from '@likecoin/docx-to-epub/package.json'
 import type { ReviewFile } from '~/utils/docxReview'
+import { filesWithContent } from '~/utils/docxReview'
 import type { AiFailure, BuildChoices, DocxPart, HeadingCandidate } from '~/utils/docxToEpub'
 import {
   articleSections,
@@ -498,13 +499,13 @@ export function useDocxToEpub() {
       review = {
         sources,
         details,
-        files: [
+        files: filesWithContent([
           ...manuscripts.map(file => ({ kind: 'docx' as const, name: file.name, data: file })),
           ...(cover.value ? [{ kind: 'cover' as const, name: cover.value.name, data: cover.value }] : []),
           ...chosenPdfs.map(file => ({ kind: 'pdf' as const, name: file.name, data: file })),
           ...(built ? [{ kind: 'epub' as const, name: fileName.value, data: new Blob([built.epub as Uint8Array<ArrayBuffer>]) }] : []),
           { kind: 'details' as const, name: $t('docx_to_epub.review_details_name'), data: new Blob([details]) },
-        ],
+        ]),
       }
     }
     return review!.files

@@ -13,9 +13,11 @@ import {
   canDownload,
   canDownloadPreview,
   chapterGaps,
+  chosenCover,
   confirmItems,
   countAiHeadings,
   coverMediaType,
+  coverProblem,
   createGeneration,
   cutToUtf16Length,
   groupByCode,
@@ -389,6 +391,20 @@ test('coverMediaType goes by extension and refuses other formats', () => {
   assert.equal(coverMediaType(file('a.png')), 'image/png')
   assert.equal(coverMediaType(file('a.heic')), null)
   assert.equal(coverMediaType(file('a.webp')), null)
+})
+
+test('coverProblem refuses an empty file, and names the format first', () => {
+  assert.equal(coverProblem({ name: 'a.jpg', size: 1 }), null)
+  assert.equal(coverProblem({ name: 'a.jpg', size: 0 }), 'empty')
+  assert.equal(coverProblem({ name: 'a.heic', size: 0 }), 'rejected')
+})
+
+test('chosenCover gives the file, or what to say of one that cannot be used', () => {
+  const say = (key, { file }) => `${key} ${file}`
+  const good = { name: 'a.jpg', size: 1 }
+  assert.deepEqual(chosenCover(good, say), { file: good, error: '' })
+  assert.deepEqual(chosenCover({ name: 'a.jpg', size: 0 }, say), { file: null, error: 'docx_to_epub.cover_empty a.jpg' })
+  assert.deepEqual(chosenCover(null, say), { file: null, error: '' })
 })
 
 test('detectStructure discards all labels when any batch fails', async () => {

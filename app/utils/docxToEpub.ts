@@ -624,6 +624,18 @@ export function coverMediaType(file: File): 'image/jpeg' | 'image/png' | null {
   return null
 }
 
+/** Why a file cannot be the cover; `docx_to_epub.cover_*` has the words for each. */
+export function coverProblem(file: File): 'rejected' | 'empty' | null {
+  if (!coverMediaType(file)) { return 'rejected' }
+  return file.size ? null : 'empty'
+}
+
+/** What comes of choosing a cover: the file where it can be one, or else what to say of it. */
+export function chosenCover(file: File | null | undefined, say: (key: string, named: { file: string }) => string): { file: File | null, error: string } {
+  const problem = file ? coverProblem(file) : null
+  return file && problem ? { file: null, error: say(`docx_to_epub.cover_${problem}`, { file: file.name }) } : { file: file ?? null, error: '' }
+}
+
 // Lets an async run tell whether its inputs changed while it awaited, so a late result never lands on newer inputs.
 export function createGeneration() {
   let current = 0

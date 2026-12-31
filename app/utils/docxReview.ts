@@ -14,12 +14,20 @@ const MB = 1024 * 1024
 export const REVIEW_LIMITS = { fileBytes: 300 * MB, totalBytes: 600 * MB, docx: 60 }
 export const REVIEW_MESSAGE_MAX = 5000
 
-export type ReviewProblem = 'file_size' | 'total_size' | 'file_count'
+export type ReviewProblem = 'file_size' | 'total_size' | 'file_count' | 'no_docx'
 
 export function reviewProblem(files: ReviewFile[]): ReviewProblem | null {
   if (files.some(({ data }) => data.size > REVIEW_LIMITS.fileBytes)) { return 'file_size' }
   if (files.reduce((sum, { data }) => sum + data.size, 0) > REVIEW_LIMITS.totalBytes) { return 'total_size' }
-  return files.filter(({ kind }) => kind === 'docx').length > REVIEW_LIMITS.docx ? 'file_count' : null
+  const docx = files.filter(({ kind }) => kind === 'docx').length
+  // There are no files at all until the form is opened.
+  if (files.length && !docx) { return 'no_docx' }
+  return docx > REVIEW_LIMITS.docx ? 'file_count' : null
+}
+
+/** Those with anything in them: the API turns down a whole request for one empty file, and an empty one tells the team nothing. */
+export function filesWithContent(files: ReviewFile[]): ReviewFile[] {
+  return files.filter(({ data }) => data.size > 0)
 }
 
 export function isEmail(text: string): boolean {

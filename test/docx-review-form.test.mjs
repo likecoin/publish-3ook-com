@@ -29,7 +29,7 @@ async function refusedForm(refused = refusal(403, 'INSUFFICIENT_PERMISSION')) {
   asked = []
   reply = refused
   signIn = Promise.withResolvers()
-  const files = [{ kind: 'details', name: 'made-up.json', data: new Blob(['{}']) }]
+  const files = [{ kind: 'docx', name: 'made-up.docx', data: new Blob(['x']) }, { kind: 'details', name: 'made-up.json', data: new Blob(['{}']) }]
   const form = await setupOf('components/DocxToEpubReview.vue', { title: '書', author: '甲', collect: () => files })
   await form.state.open()
   Object.assign(form.state, { message: '請看第一章', hasConsent: true })

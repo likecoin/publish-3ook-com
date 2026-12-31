@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FetchError } from 'ofetch'
 
-import { completeReview, isEmail, REVIEW_LIMITS, reviewFailureOf, reviewFileName, reviewProblem, UploadRefusedError, uploadResumable } from '../app/utils/docxReview.ts'
+import { completeReview, filesWithContent, isEmail, REVIEW_LIMITS, reviewFailureOf, reviewFileName, reviewProblem, UploadRefusedError, uploadResumable } from '../app/utils/docxReview.ts'
 
 const refused = (statusCode, data) => Object.assign(new FetchError('refused'), { statusCode, data })
 const sized = (kind, size) => ({ kind, name: kind, data: { size } })
@@ -14,6 +14,12 @@ test('names what is over the limits of a request', () => {
   assert.equal(reviewProblem([sized('docx', fileBytes), sized('epub', fileBytes), sized('details', 1)]), 'total_size')
   assert.equal(reviewProblem(Array.from({ length: docx + 1 }, () => sized('docx', 1))), 'file_count')
   assert.equal(reviewProblem([...Array.from({ length: docx }, () => sized('docx', 1)), sized('cover', 1)]), null)
+  assert.equal(reviewProblem([sized('cover', 1), sized('details', 1)]), 'no_docx')
+})
+
+test('hands over no empty file, but any other, whatever is in it', () => {
+  const files = [sized('docx', 1), sized('cover', 0), sized('pdf', 0), sized('pdf', 1), sized('details', 1)]
+  assert.deepEqual(filesWithContent(files), [files[0], files[3], files[4]])
 })
 
 test('knows an email address, and keeps the end of a long file name', () => {

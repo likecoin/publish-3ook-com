@@ -49,6 +49,43 @@ test('inEnglish tells of captions that may be of two pictures', () => {
   assert.equal(said(1).detail, 'PDF page 8「山谷與漁網」')
 })
 
+test('inEnglish tells of text that a shape covers in print', () => {
+  const left = inEnglish(item('covered-left-out', '有 3 段文字在印刷時被不透明的色塊完全蓋住，讀者看不見，沒有放入 EPUB，請核對；如需要保留，請自行補回', 'PDF 第 12 頁：舊版的河流資料'))
+  assert.match(left.message, /^3 paragraphs are wholly covered.*not in the EPUB/)
+  assert.equal(left.detail, 'PDF page 12: 舊版的河流資料')
+  assert.match(inEnglish(item('covered-unsure', '有 1 段文字可能被色塊蓋住，未能確定印刷時是否看得見，仍保留在 EPUB，請核對')).message, /^1 paragraphs may be covered.*kept in the EPUB/)
+})
+
+test('inEnglish tells of boxes before a title, and of subtitles', () => {
+  const moved = inEnglish(item('box-moved', '有 2 處文字框印在章名之前，已移到所屬的章名之後，框內文字和次序不變', 'PDF 第 12 頁「第一章　山谷」'))
+  assert.match(moved.message, /^Text boxes in 2 places.*moved after it/)
+  assert.equal(moved.detail, 'PDF page 12「第一章　山谷」')
+  assert.match(inEnglish(item('box-unsure', '有 1 處文字框印在章名之前，未能確定屬於哪一章，沒有移動，請核對')).message, /in 1 places.*not moved/)
+  assert.match(inEnglish(item('subtitles-joined', '有 3 個標題的正題和副題樣式不同，已合成一個標題。如果是兩個標題，請回到標題的步驟分開')).message, /^3 titles have a main title and a subtitle/)
+})
+
+test('inEnglish tells of marks of notes that stand alone, and of captions without a picture', () => {
+  const { message, detail } = inEnglish(item('note-mark-alone', '正文有 3 個註號找不到註釋，已照原樣保留，沒有連結，請核對', 'PDF 第 1 頁：➋，「細雨落在屋簷」之後\nPDF 第 4 頁：➌、➍，「山谷、河流，之後」之後'))
+  assert.match(message, /^3 marks of notes.*without links/)
+  assert.deepEqual(detail.split('\n'), ['PDF page 1: ➋, after 「細雨落在屋簷」', 'PDF page 4: ➌, ➍, after 「山谷、河流，之後」'])
+  const caption = inEnglish(item('caption-unbound', '有 2 條圖說找不到所屬的圖，已留在正文，請核對圖和圖說的位置', 'PDF 第 8 頁「圖 3 山谷」'))
+  assert.match(caption.message, /^2 captions have no picture/)
+  assert.equal(caption.detail, 'PDF page 8「圖 3 山谷」')
+})
+
+test('inEnglish tells of sentences in two where the PDF has no text to go by', () => {
+  const { message, detail } = inEnglish(item('sentence-unjoined', '有 2 處句子可能分成了兩段，PDF 的文字是圖形，未能確定，已照 INDD 保留，請核對', '「第一章 山谷」：「⋯⋯故事的主角出現」／「在村口的木橋旁邊。」\n章名未能確定：「⋯⋯燈火」／「亮了。」'))
+  assert.match(message, /^Sentences may be split.* in 2 places/)
+  assert.deepEqual(detail.split('\n'), ['「第一章 山谷」：「⋯⋯故事的主角出現」／「在村口的木橋旁邊。」', 'Chapter not known: 「⋯⋯燈火」／「亮了。」'])
+  assert.match(inEnglish(item('sentences-joined-unseen', '有 5 處句子分成兩段，前段的結尾不能獨立成句，已接回同一段（PDF 的文字是圖形，未能核對版面）')).message, /in 5 places are joined again/)
+})
+
+test('inEnglish tells of text whose ground was left out', () => {
+  const { message, detail } = inEnglish(item('text-ground-left', '有 2 處文字印在圖案或框線之上，文字已放入 EPUB，圖案沒有放入，請按頁碼核對', 'PDF 第 9 頁：「山谷的燈火」'))
+  assert.match(message, /^Text in 2 places.*the design is not/)
+  assert.equal(detail, 'PDF page 9: 「山谷的燈火」')
+})
+
 test('inEnglish tells of the texts of a jacket left out', () => {
   const { message, detail } = inEnglish(item('jacket-left-out', '書衣有 2 段文字，內頁沒有，也沒有放入 EPUB。如有作者簡介或內容簡介，請決定要不要補回', 'INDD 第 5 頁：「山谷的鐘聲，共 3 字⋯⋯」，共 120 字\nINDD 第 2#6 頁（書衣稱為「作者簡介」）：「漁人」，共 8 字'))
   assert.match(message, /: 2\. If any is about the author/)

@@ -99,6 +99,7 @@
               <UFileUpload
                 v-model="coverModel"
                 :accept="COVER_ACCEPT"
+                reset
                 :disabled="isBusy"
                 icon="i-heroicons-photo"
                 :label="$t('docx_to_epub.cover_drop')"
@@ -585,7 +586,7 @@ import {
   COVER_ACCEPT,
   DOCX_ACCEPT,
   acceptedManuscripts,
-  coverMediaType,
+  chosenCover,
   blockingItems,
   groupReport,
   createGeneration,
@@ -735,8 +736,9 @@ const docxModel = computed({
 const coverModel = computed({
   get: () => cover.value,
   set: (file: File | null | undefined) => {
-    coverError.value = file && !coverMediaType(file) ? $t('docx_to_epub.cover_rejected') : ''
-    cover.value = file && !coverError.value ? file : null
+    const chosen = chosenCover(file, $t)
+    coverError.value = chosen.error
+    cover.value = chosen.file
   },
 })
 
