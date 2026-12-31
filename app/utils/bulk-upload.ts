@@ -333,6 +333,7 @@ export function serializeBook(book: BulkUploadBook): SerializedBulkUploadBook {
     coverImageFilename: book.coverImageFilename,
     pdfFilename: book.pdfFilename,
     epubFilename: book.epubFilename,
+    fileNamespace: book.fileNamespace,
     editionName: book.editionName,
     editionDescription: book.editionDescription,
     isAutoDeliver: book.isAutoDeliver,

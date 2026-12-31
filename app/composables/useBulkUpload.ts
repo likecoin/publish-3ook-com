@@ -7,7 +7,7 @@ import { shouldEnableCustomMessagePage } from '~/utils/listing'
 import { detectEbookType } from '~/utils/ebookType'
 import { buildIscnLinksFromFileRecords } from '~/utils/iscnLinks'
 import { getRecordContentUri, isBulkCoverUploaded } from '~/utils/contentUri'
-import { isBulkEbookUploadedInApp } from '~/utils/arweave'
+import { isBulkEbookUploadedInApp, readUploadBlob } from '~/utils/arweave'
 import { getApiErrorMessage, isBatchFatalApiError } from '~/utils/apiError'
 import { resolveShortDescription } from '~/utils/description'
 import { MAX_DESCRIPTION_LENGTH } from '~/constant'
@@ -132,7 +132,7 @@ export function useBulkUpload() {
       // first ZIP entry, never more. Reading the whole file here would cost a
       // second full read of a 200MB ebook and pin it for the whole upload —
       // the uploader hashes from its own single read.
-      const detectedType = detectEbookType(await ebookFile.slice(0, 512).arrayBuffer())
+      const detectedType = detectEbookType(await readUploadBlob(ebookFile.slice(0, 512)))
       if (!detectedType) {
         throw new Error(`File ${ebookFile.name} is not a valid PDF or EPUB`)
       }

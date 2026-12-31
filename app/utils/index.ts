@@ -140,31 +140,6 @@ export function getCoverThumbnailURL(cover: string | undefined, { width }: { wid
   return cover ? getImageResizeURL(parseImageURLFromMetadata(cover), { width }) : ''
 }
 
-export function fileToArrayBuffer(file: Blob): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-
-    reader.onload = () => {
-      const result = reader.result
-      if (!result) {
-        reject(new Error('Failed to read file: Empty result'))
-        return
-      }
-      if (!(result instanceof ArrayBuffer)) {
-        reject(new Error('Failed to read file: Expected ArrayBuffer'))
-        return
-      }
-      resolve(result)
-    }
-
-    reader.onerror = () => {
-      reject(new Error('Failed to read file: ' + reader.error?.message))
-    }
-
-    reader.readAsArrayBuffer(file)
-  })
-}
-
 export function fileToDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

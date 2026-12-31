@@ -157,8 +157,13 @@ function createDraftFileStore(storeName: string) {
     return result !== null
   }
 
-  function saveDraftFile(key: string, blob: Blob): Promise<boolean> {
-    return saveDraftFiles([[key, blob]])
+  // The stored copies are disk-backed but owned by the browser, so a flow can swap them in for the
+  // picked files: cloud sync or a re-save can then no longer make Chrome refuse to read them.
+  // Read back in a second transaction, since only a committed write is the browser's own copy.
+  async function saveAndReloadDraftFiles(entries: [string, Blob][]): Promise<Map<string, Blob> | null> {
+    if (!await saveDraftFiles(entries)) { return null }
+    const stored = await loadDraftFiles(entries.map(([key, blob]) => ({ key, expectedSize: blob.size })))
+    return entries.every(([key]) => stored.has(key)) ? stored : null
   }
 
   // Drops files the draft no longer refers to. Without this a file the author
@@ -207,7 +212,7 @@ function createDraftFileStore(storeName: string) {
     await runTransaction(storeName, 'readwrite', store => [store.clear()])
   }
 
-  return { saveDraftFile, saveDraftFiles, deleteDraftFiles, loadDraftFiles, clearDraftFiles }
+  return { saveAndReloadDraftFiles, deleteDraftFiles, loadDraftFiles, clearDraftFiles }
 }
 
 export const draftFileStore = createDraftFileStore(WIZARD_STORE_NAME)

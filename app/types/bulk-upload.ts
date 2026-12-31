@@ -86,6 +86,8 @@ export interface BulkUploadBook {
   coverImageFilename: string
   pdfFilename?: string
   epubFilename?: string
+  // Prefixes this book's keys in the bulk file store; absent until files are picked.
+  fileNamespace?: string
   editionName: string
   editionDescription?: string
   isAutoDeliver: boolean
@@ -149,6 +151,8 @@ export interface SerializedBulkUploadBook {
   coverImageFilename: string
   pdfFilename?: string
   epubFilename?: string
+  // Prefixes this book's keys in the bulk file store; absent until files are picked.
+  fileNamespace?: string
   editionName: string
   editionDescription?: string
   isAutoDeliver: boolean
