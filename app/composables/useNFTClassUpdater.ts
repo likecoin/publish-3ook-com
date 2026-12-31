@@ -64,6 +64,8 @@ export function useNFTClassUpdater() {
     // Shared with the bookstore-drift comparison, which reads the tags this
     // produces: parsed the same way, they dedupe the same way.
     const tags = parseBookKeywords(metadata.keywords)
+    const genres = resolveBookGenres(metadata)
+    const contributors = resolveBookContributors(metadata)
     return {
       ...metadata,
       type: metadata['@type'] || 'Book',
@@ -90,7 +92,9 @@ export function useNFTClassUpdater() {
       bookInfoUrl: metadata.url || '',
       tags,
       coverUrl: metadata.thumbnailUrl || metadata.image || '',
-      genre: metadata.genre || '',
+      genre: genres[0] || '',
+      genres,
+      contributors,
     }
   }
 

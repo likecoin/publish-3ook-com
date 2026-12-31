@@ -97,9 +97,9 @@ import {
   getStoreSourcedFields,
   type StoreMetadataDriftField,
 } from '~/utils/store-metadata-drift'
-import { MAX_DESCRIPTION_LENGTH, MAX_BOOK_KEYWORDS, BOOK_CATEGORY_VALUES } from '~/constant'
+import { MAX_DESCRIPTION_LENGTH, MAX_BOOK_KEYWORDS, BOOK_CATEGORIES, BOOK_CATEGORY_VALUES } from '~/constant'
 
-const { t: $t } = useI18n()
+const { t: $t, locale } = useI18n()
 
 const bookstoreApiStore = useBookstoreApiStore()
 const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
@@ -141,12 +141,13 @@ const readOnlyRows = computed(() => [
   { label: $t('iscn_form.subtitle'), value: iscnFormData.value.alternativeHeadline },
   { label: $t('common.description'), value: descriptionFull.value },
   { label: $t('iscn_form.description_short'), value: iscnFormData.value.description },
-  { label: $t('iscn_form.author_name'), value: iscnFormData.value.author.name },
+  { label: $t('iscn_form.author_name'), value: resolveBookAuthorSummary(iscnFormData.value).name },
+  { label: $t('iscn_form.other_contributors'), value: listOtherBookContributors(iscnFormData.value, role => $t(`iscn_form.contributor_role_${role}`)) },
   { label: $t('form.publisher'), value: iscnFormData.value.publisher.name },
   { label: $t('form.isbn'), value: iscnFormData.value.isbn },
   { label: $t('form.publication_date'), value: iscnFormData.value.publicationDate },
   { label: $t('form.language'), value: iscnFormData.value.language },
-  { label: $t('form.genre'), value: iscnFormData.value.genre },
+  { label: $t('form.genre'), value: iscnFormData.value.genres.map(genre => getBookCategoryLabel(genre, BOOK_CATEGORIES, locale.value)).join('、') },
   { label: $t('iscn_form.license'), value: iscnFormData.value.license },
   { label: $t('form.cover_image'), value: iscnFormData.value.coverUrl, mono: true },
   { label: $t('form.table_of_content'), value: tableOfContents.value },
@@ -214,6 +215,8 @@ function copyFieldValue(value: string | string[] | undefined) {
 function writeFormField(field: StoreMetadataDriftField, value: string | string[] | undefined) {
   if (field === 'tags') { iscnFormData.value.tags = Array.isArray(value) ? value : [] }
   else { iscnFormData.value[field] = typeof value === 'string' ? value : '' }
+  // The store only knows a primary, so the rest of the list stays the author's.
+  if (field === 'genre') { iscnFormData.value.genres = resolveBookGenres(iscnFormData.value) }
 }
 
 // The conflict cases: the author asked for the store's value, so it is staged
@@ -376,9 +379,9 @@ async function saveChain(): Promise<boolean> {
   // On chain now, so no longer the store's proposal.
   stagedStoreMetadata.value = {}
   chainBaselineForStagedFields.value = {}
-  // Same point the wizard records it: a genre written on chain, not one
+  // Same point the wizard records them: genres written on chain, not ones
   // browsed past. A settings-only save never reaches here.
-  rememberRecentGenre(wallet.value || '', iscnFormData.value.genre)
+  rememberRecentGenres(wallet.value || '', iscnFormData.value.genres)
   // What was just signed is the chain truth now, for this snapshot as much as
   // for the form's baseline — a later remount must not restore the pre-save one.
   chainFormSnapshot.value = JSON.stringify(iscnFormData.value)

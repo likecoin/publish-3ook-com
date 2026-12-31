@@ -65,7 +65,7 @@
       :prices="editedPrices"
       :title="iscnFormData.title"
       :subtitle="iscnFormData.alternativeHeadline"
-      :author-name="iscnFormData.author.name"
+      :author-name="resolveBookAuthorSummary(iscnFormData).name"
       :cover-image-src="coverImageSrc"
       :is-preview-enabled="isPreviewEnabled"
       :preview-percentage="previewPercentage"

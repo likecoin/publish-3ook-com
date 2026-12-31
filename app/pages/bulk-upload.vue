@@ -344,11 +344,11 @@
           </template>
         </UAlert>
         <UAlert
-          v-else-if="hasUnfilledGenres"
+          v-else-if="missingGenreCount"
           icon="i-heroicons-exclamation-triangle"
           color="warning"
           variant="soft"
-          :title="$t('bulk_upload.genre_suggest_incomplete')"
+          :title="$t('bulk_upload.genre_missing', { count: missingGenreCount })"
         />
 
         <UTable
@@ -379,9 +379,12 @@
               class="flex items-center gap-1"
             >
               <USelectMenu
-                :model-value="row.original.genre || GENRE_NONE_VALUE"
+                :model-value="row.original.genre"
                 value-key="value"
                 :items="genreOptions"
+                :placeholder="$t('iscn_form.select_genre')"
+                :highlight="!row.original.genre && !isSuggestingGenres"
+                color="error"
                 size="xs"
                 class="min-w-32"
                 :loading="row.original.id === suggestingGenreBookId"
@@ -437,7 +440,7 @@
           <UButton
             :label="$t('bulk_upload.start_upload')"
             color="primary"
-            :disabled="isEvaluatingQuota || isQuotaInsufficient || isSuggestingGenres"
+            :disabled="isEvaluatingQuota || isQuotaInsufficient || isSuggestingGenres || missingGenreCount > 0"
             :loading="isEvaluatingQuota"
             @click="startProcessing"
           />
@@ -625,7 +628,6 @@ const {
   suggestingBookId: suggestingGenreBookId,
   totalCount: genreSuggestTotalCount,
   doneCount: genreSuggestDoneCount,
-  hasUnfilledBooks: hasUnfilledGenres,
   suggestGenres,
   stopSuggesting: stopSuggestingGenres,
 } = useBulkUploadGenreSuggest(books)
@@ -660,25 +662,20 @@ function formatPriceCell(book: BulkUploadBook): string {
   return `${base} (${overrides.join(', ')})`
 }
 
-function getBookCategoryLabel(genre: string): string {
-  const category = BOOK_CATEGORIES.find(entry => entry.value === genre)
-  return category ? getBookCategoryName(category, locale.value) : genre
-}
+const genreOptions = computed(() => BOOK_CATEGORIES.map(category => ({
+  label: getBookCategoryName(category, locale.value),
+  value: category.value as string,
+})))
 
-// Reka UI's SelectItem rejects an empty-string value, so "none" needs a sentinel.
-const GENRE_NONE_VALUE = '__none__'
-const genreOptions = computed(() => [
-  { label: $t('iscn_form.genre_none'), value: GENRE_NONE_VALUE },
-  ...BOOK_CATEGORIES.map(category => ({
-    label: getBookCategoryName(category, locale.value),
-    value: category.value as string,
-  })),
-])
+// A category is required. A book whose class already exists has its metadata
+// on chain, so there is nothing left here to hold the upload for.
+const missingGenreCount = computed(() =>
+  books.value.filter(book => !book.classId && !book.genre).length)
 
 function setBookGenre(bookId: string, value: string) {
   const book = books.value.find(entry => entry.id === bookId)
   if (!book) { return }
-  book.genre = value === GENRE_NONE_VALUE ? undefined : value
+  book.genre = value
   book.genreSource = 'manual'
 }
 
@@ -692,7 +689,7 @@ const reviewData = computed(() =>
     editionName: book.editionName,
     language: book.language,
     genre: book.genre,
-    genreLabel: book.genre ? getBookCategoryLabel(book.genre) : '',
+    genreLabel: book.genre ? getBookCategoryLabel(book.genre, BOOK_CATEGORIES, locale.value) : '',
     // Once the NFT class exists, its genre is already on chain.
     isGenreEditable: !book.classId && book.genreSource !== 'csv',
     isGenreSuggested: book.genreSource === 'ai',
@@ -785,6 +782,11 @@ async function goToReview() {
 }
 
 async function startProcessing() {
+  // Resume and retry come here without passing the review table's button.
+  if (missingGenreCount.value) {
+    showErrorToast($t('bulk_upload.genre_missing', { count: missingGenreCount.value }))
+    return
+  }
   // Resumed sessions can skip goToReview — re-evaluate here.
   await evaluateArweaveQuota()
   if (isQuotaInsufficient.value) {

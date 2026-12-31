@@ -452,7 +452,12 @@ function resumeDraft() {
     epubMetadata.value = session.epubMetadata
     hydrateCoverPreview()
     encryptEbook.value = session.encryptEbook
-    iscnFormData.value = session.iscnFormData
+    // A draft from before the lists has `genre` and `author` alone.
+    iscnFormData.value = {
+      ...session.iscnFormData,
+      genres: resolveBookGenres(session.iscnFormData),
+      contributors: resolveBookContributors(session.iscnFormData),
+    }
     // A draft from before the flag existed may already hold a suggestion, so it is not asked again.
     shouldAutoSuggestMetadata.value = session.shouldAutoSuggestMetadata ?? false
     const draft = { ...createDefaultListingDraft(), ...session.listingDraft }
@@ -750,6 +755,11 @@ function seedDetailsFromMetadata() {
     title: meta.title || '',
     publicationDate: new Date().toISOString().split('T')[0] || '',
     author: { name: meta.author ?? '', description: '' },
+    // Ahead of anyone already listed, who would otherwise hide the file's author.
+    contributors: [
+      ...resolveBookContributors({ author: meta.author }),
+      ...resolveBookContributors({ contributors: iscnFormData.value.contributors }),
+    ],
     language: formatLanguage(meta.language || 'zh'),
     tags,
   }
@@ -859,9 +869,9 @@ async function handlePublish() {
   if (result) {
     lastStepStatus.value = BookUploadStatus.COMPLETED
     clearPublishDraft()
-    // Here rather than at the picker: this is the point where a genre is known
-    // to have been committed, not merely browsed past.
-    rememberRecentGenre(wallet.value || '', iscnFormData.value.genre)
+    // Here rather than at the picker: this is the point where the genres are
+    // known to have been committed, not merely browsed past.
+    rememberRecentGenres(wallet.value || '', resolveBookGenres(iscnFormData.value))
     useLogEvent('book_listing_created', {
       class_id: result.classId,
       is_encrypted: encryptEbook.value,

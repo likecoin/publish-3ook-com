@@ -228,6 +228,7 @@ export function useBulkUpload() {
         name: book.authorName,
         description: book.authorDescription || '',
       },
+      contributors: [],
       license: 'All Rights Reserved',
       customLicense: '',
       contentFingerprints,
@@ -237,6 +238,7 @@ export function useBulkUpload() {
       tags: book.tags,
       coverUrl,
       genre: book.genre || '',
+      genres: resolveBookGenres(book),
     })
 
     const { classId } = await createNFTClass({ iscnFormData })

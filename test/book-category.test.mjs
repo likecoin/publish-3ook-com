@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { BOOK_CATEGORIES } from '../app/constant/bookCategories.ts'
-import { getBookCategoryName, resolveBookCategory } from '../app/utils/bookCategory.ts'
+import { getBookCategoryName, resolveBookCategory, resolveBookGenres } from '../app/utils/bookCategory.ts'
 
 const resolve = input => resolveBookCategory(input, BOOK_CATEGORIES)
 
@@ -52,4 +52,37 @@ test('every name maps back to exactly one category', () => {
     assert.equal(resolve(category.value), category.value)
     assert.equal(resolve(category.zh), category.value)
   }
+})
+
+const genresOf = (genre, genres) => resolveBookGenres({ genre, genres }, 3)
+
+test('a book from before multiple categories has its one genre as the list', () => {
+  assert.deepEqual(genresOf('Fiction', undefined), ['Fiction'])
+  assert.deepEqual(genresOf('', undefined), [])
+  assert.deepEqual(genresOf(undefined, 'Fiction'), [])
+})
+
+test('the list is trimmed, deduped and capped', () => {
+  assert.deepEqual(
+    genresOf('Fiction', ['Fiction', ' History ', 'Fiction', '', 7, 'Poetry', 'Travel']),
+    ['Fiction', 'History', 'Poetry'],
+  )
+})
+
+test('a primary written on its own replaces the first entry', () => {
+  assert.deepEqual(genresOf('Travel', ['Fiction', 'History']), ['Travel', 'History'])
+  assert.deepEqual(genresOf('Travel', []), ['Travel'])
+})
+
+// Staging a store genre and then putting the chain's back must be a round trip.
+test('a primary already in the list swaps places, so undoing it restores the order', () => {
+  const chain = ['Fiction', 'History', 'Poetry']
+  assert.deepEqual(genresOf('Poetry', chain), ['Poetry', 'History', 'Fiction'])
+  assert.deepEqual(genresOf('Fiction', chain), chain)
+})
+
+test('the input list is left untouched', () => {
+  const genres = ['Fiction', 'History']
+  genresOf('History', genres)
+  assert.deepEqual(genres, ['Fiction', 'History'])
 })
