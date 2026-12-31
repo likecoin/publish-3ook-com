@@ -297,7 +297,7 @@ export function useInddToEpub() {
     if (!result.value) { confirmed.value = new Set() }
     const leftOut = isInFiles.value ? leftOutItems({ ...files.leftOutOf(pairPages.retold), hasCover: !!coverFile }) : []
     const { uneven } = pairPages
-    const ofPages = [...unpairedItems(uneven, read, built.report), ...pairedItems(uneven)]
+    const ofPages = [...unpairedItems(uneven, read, built.report), ...pairedItems(uneven, read)]
     result.value = { ...built, report: [...leftOut, ...ofPages, ...built.report] }
     builtChoices.value = chosen
   }
