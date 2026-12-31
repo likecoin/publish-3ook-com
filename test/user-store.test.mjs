@@ -14,9 +14,9 @@ Object.assign(globalThis, {
   watch,
   defineStore,
   storeToRefs,
-  getApiErrorCode: () => undefined,
-  useLikeCoApiFetch: () => async () => ({}),
-  useBookstoreApiStore: defineStore('bookstore-api', () => ({
+  getAPIErrorCode: () => undefined,
+  useLikeCoAPIFetch: () => async () => ({}),
+  useBookstoreAPIStore: defineStore('bookstore-api', () => ({
     isAuthenticated: ref(false),
     wallet: ref('0xabc'),
   })),
@@ -37,8 +37,8 @@ test('refetches the profile uncached on sign-in, even when one is already stored
   cachedLikerInfo = { user: 'alice', displayName: 'Old name' }
 
   useUserStore()
-  const bookstoreApiStore = globalThis.useBookstoreApiStore()
-  bookstoreApiStore.isAuthenticated = true
+  const bookstoreAPIStore = globalThis.useBookstoreAPIStore()
+  bookstoreAPIStore.isAuthenticated = true
   await nextTick()
 
   assert.deepEqual(likerFetchCalls, [{ wallet: '0xabc', options: { nocache: true } }])

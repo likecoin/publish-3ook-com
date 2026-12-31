@@ -5,7 +5,7 @@ const PROTECTED_LINK_PATH = '/arweave/v2/link/'
 
 // The on-chain reference for a record: ar:// when Arweave stored it, else the
 // permanent public link of a file the server kept in GCS only.
-export function getRecordContentUri(record: UploadResult): string {
+export function getRecordContentURI(record: UploadResult): string {
   if (record.arweaveId) { return `ar://${record.arweaveId}` }
   return record.arweaveLink || ''
 }
@@ -42,16 +42,16 @@ type BulkEbookResult = {
 
 // Encrypted ebooks are only reachable via their keyed link; otherwise the
 // ar:// id outranks the link.
-export function getEbookContentUri(record: { arweaveId?: string, arweaveKey?: string, arweaveLink?: string }): string {
+export function getEbookContentURI(record: { arweaveId?: string, arweaveKey?: string, arweaveLink?: string }): string {
   if (record.arweaveKey && record.arweaveLink) { return record.arweaveLink }
-  return getRecordContentUri(record)
+  return getRecordContentURI(record)
 }
 
 // A result counts only if the URL it publishes on-chain matches the DRM mode:
 // protected or legacy keyed for DRM, public otherwise. A public file is never
 // access-controlled by hiding its link.
 export function isBulkEbookUploaded(book: BulkEbookResult, trustedOrigins?: TrustedOrigins): boolean {
-  const url = getEbookContentUri({
+  const url = getEbookContentURI({
     arweaveId: book.bookArweaveId,
     arweaveKey: book.bookArweaveKey,
     arweaveLink: book.bookArweaveLink,
@@ -77,7 +77,7 @@ export function hasOpenTierResult(record: UploadResult, trustedOrigins?: Trusted
 
 // A cover link ends up on-chain and cannot be corrected, so a resumed CSV cell
 // must be a real https URL before it is trusted.
-export function isHttpsUrl(value?: string): boolean {
+export function isHTTPSURL(value?: string): boolean {
   try {
     return new URL((value || '').trim()).protocol === 'https:'
   }

@@ -20,7 +20,7 @@
         :editor-id="editorId"
         :placeholder="$t('new_nft_book.edition_example')"
         :toolbars="toolbarOptions"
-        :sanitize="sanitizeHtml"
+        :sanitize="sanitizeHTML"
         :style="{ height: '200px', width: '100%', marginTop: '0px' }"
       />
     </template>
@@ -31,7 +31,7 @@
 import { MdEditor, config, type ToolbarNames } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 
-import { sanitizeHtml } from '~/utils/newClass'
+import { sanitizeHTML } from '~/utils/newClass'
 
 // Disallow raw HTML and code fences in the markdown parser.
 config({

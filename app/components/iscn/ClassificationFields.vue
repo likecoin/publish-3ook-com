@@ -149,9 +149,9 @@ const formData = defineModel<ISCNFormData>({ required: true })
 
 const hasSuggested = defineModel<boolean>('hasSuggested', { default: false })
 
-const prefilledHint = useIscnPrefilledHint(() => prefilledFields)
+const prefilledHint = useISCNPrefilledHint(() => prefilledFields)
 
-const storeHint = useIscnStoreHint(() => storeSourcedFields)
+const storeHint = useISCNStoreHint(() => storeSourcedFields)
 
 // Reka UI's SelectItem rejects an empty-string value (it is reserved for the
 // cleared state), so the reset option uses a sentinel mapped back to '' below.

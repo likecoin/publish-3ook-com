@@ -15,7 +15,7 @@
           class="flex-1"
         >
           <UInput
-            v-model="inputUrl"
+            v-model="inputURL"
             :placeholder="$t('preview_book.input_placeholder')"
             class="font-mono"
           />
@@ -23,7 +23,7 @@
         <UButton
           :label="$t('preview_book.load')"
           :loading="isLoading"
-          :disabled="!inputUrl || isLoading"
+          :disabled="!inputURL || isLoading"
           @click="loadBook"
         />
       </div>
@@ -58,8 +58,8 @@
       />
 
       <img
-        v-if="imageObjectUrl"
-        :src="imageObjectUrl"
+        v-if="imageObjectURL"
+        :src="imageObjectURL"
         :alt="$t('preview_book.title')"
         class="max-w-full max-h-[70vh] border rounded-lg object-contain"
       >
@@ -72,7 +72,7 @@
       />
 
       <div
-        v-if="isPdfLoaded"
+        v-if="isPDFLoaded"
         class="w-full border rounded-lg overflow-auto bg-gray-100 flex justify-center"
         style="height: 70vh"
       >
@@ -83,7 +83,7 @@
       </div>
 
       <div
-        v-if="isBookLoaded || isPdfLoaded"
+        v-if="isBookLoaded || isPDFLoaded"
         class="flex justify-center gap-4 items-center"
       >
         <UButton
@@ -93,7 +93,7 @@
           @click="prevPage"
         />
         <span
-          v-if="isPdfLoaded"
+          v-if="isPDFLoaded"
           class="text-sm text-gray-500"
         >
           {{ pdfCurrentPage }} / {{ pdfTotalPages }}
@@ -113,11 +113,11 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useObjectUrl } from '@vueuse/core'
 import { BookFileFetchError } from '~/composables/useBookFileFetch'
-import { getPdfDocument } from '~/utils/pdf'
+import { getPDFDocument } from '~/utils/pdf'
 
 type DetectedFileType = 'PNG' | 'JPEG' | 'GIF' | 'WebP' | 'BMP' | 'PDF' | 'EPUB' | null
 
-const downloadMimeMap: Record<Exclude<DetectedFileType, null>, string> = {
+const downloadMIMEMap: Record<Exclude<DetectedFileType, null>, string> = {
   PNG: 'image/png',
   JPEG: 'image/jpeg',
   GIF: 'image/gif',
@@ -142,7 +142,7 @@ const { fetchBookFile } = useBookFileFetch()
 
 // Read the raw query string so an unencoded inner URL (e.g. ?url=https://host/path?a=b&key=c)
 // is not truncated at the first `&`, which is how route.query.url would parse it.
-function getInitialInputUrl(): string {
+function getInitialInputURL(): string {
   if (import.meta.client && window.location.search) {
     const match = window.location.search.match(/[?&]url=(.*)$/s)
     if (match?.[1]) {
@@ -153,19 +153,19 @@ function getInitialInputUrl(): string {
   return (route.query.url as string) || ''
 }
 
-const inputUrl = ref(getInitialInputUrl())
+const inputURL = ref(getInitialInputURL())
 const isLoading = ref(false)
 const isBookLoaded = ref(false)
 const errorMessage = ref('')
 const detectedType = ref('')
 const viewerRef = ref<HTMLElement | null>(null)
 const pdfCanvasRef = ref<HTMLCanvasElement | null>(null)
-const isPdfLoaded = ref(false)
+const isPDFLoaded = ref(false)
 const pdfCurrentPage = ref(1)
 const pdfTotalPages = ref(0)
 const imageBlob = shallowRef<Blob | null>(null)
 const fileBlob = shallowRef<Blob | null>(null)
-const imageObjectUrl = useObjectUrl(imageBlob)
+const imageObjectURL = useObjectUrl(imageBlob)
 const downloadFilename = ref('')
 
 let rendition: { display: () => Promise<unknown>, prev: () => void, next: () => void, destroy: () => void } | null = null
@@ -189,7 +189,7 @@ function detectFileType(buffer: ArrayBuffer): DetectedFileType {
   return null
 }
 
-async function renderPdfPage(pageNum: number) {
+async function renderPDFPage(pageNum: number) {
   if (!pdfDocument || !pdfCanvasRef.value) { return }
   const page = await pdfDocument.getPage(pageNum)
   const scale = 1.5
@@ -225,13 +225,13 @@ async function loadBook() {
   if (pdfDocument) {
     pdfDocument.destroy()
     pdfDocument = null
-    isPdfLoaded.value = false
+    isPDFLoaded.value = false
   }
 
   try {
     let arrayBuffer: ArrayBuffer
     try {
-      arrayBuffer = await (await fetchBookFile(inputUrl.value)).arrayBuffer()
+      arrayBuffer = await (await fetchBookFile(inputURL.value)).arrayBuffer()
     }
     catch (err) {
       errorMessage.value = $t(err instanceof BookFileFetchError ? err.i18nKey : 'preview_book.error_resolve')
@@ -242,7 +242,7 @@ async function loadBook() {
     detectedType.value = fileType || ''
 
     if (fileType) {
-      const blob = new Blob([arrayBuffer], { type: downloadMimeMap[fileType] })
+      const blob = new Blob([arrayBuffer], { type: downloadMIMEMap[fileType] })
       fileBlob.value = blob
       downloadFilename.value = `book.${downloadExtMap[fileType]}`
     }
@@ -258,12 +258,12 @@ async function loadBook() {
 
       case 'PDF':
         try {
-          pdfDocument = await getPdfDocument(arrayBuffer)
+          pdfDocument = await getPDFDocument(arrayBuffer)
           pdfTotalPages.value = pdfDocument.numPages
           pdfCurrentPage.value = 1
-          isPdfLoaded.value = true
+          isPDFLoaded.value = true
           await nextTick()
-          await renderPdfPage(1)
+          await renderPDFPage(1)
         }
         catch {
           errorMessage.value = $t('preview_book.error_render_pdf')
@@ -294,18 +294,18 @@ async function loadBook() {
 }
 
 function prevPage() {
-  if (isPdfLoaded.value && pdfCurrentPage.value > 1) {
+  if (isPDFLoaded.value && pdfCurrentPage.value > 1) {
     pdfCurrentPage.value--
-    renderPdfPage(pdfCurrentPage.value)
+    renderPDFPage(pdfCurrentPage.value)
     return
   }
   rendition?.prev()
 }
 
 function nextPage() {
-  if (isPdfLoaded.value && pdfCurrentPage.value < pdfTotalPages.value) {
+  if (isPDFLoaded.value && pdfCurrentPage.value < pdfTotalPages.value) {
     pdfCurrentPage.value++
-    renderPdfPage(pdfCurrentPage.value)
+    renderPDFPage(pdfCurrentPage.value)
     return
   }
   rendition?.next()
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
 })
 
 onMounted(() => {
-  if (inputUrl.value) {
+  if (inputURL.value) {
     loadBook()
   }
 })

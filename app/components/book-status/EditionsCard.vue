@@ -166,7 +166,7 @@ import { MAX_EDITION_COUNT, STOCK_BALANCE_UNKNOWN } from '~/constant'
 
 const { t: $t } = useI18n()
 
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 const { showSuccessToast } = useToastComposable()
 
 const { classId, stockBalance = 0, locked = false, canAddEdition = false, hasExistingSignatureImage = false, isMerch = false } = defineProps<{

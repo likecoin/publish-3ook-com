@@ -1,6 +1,6 @@
 // An edition's money conversions, kept free of runtime imports so
 // test/listing-price.test.mjs can run them under `node --test` without Nuxt's
-// aliases — listing.ts cannot, as it reaches dompurify through escapeHtml.
+// aliases — listing.ts cannot, as it reaches dompurify through escapeHTML.
 import type { BookPriceInDecimalByCurrency } from '~/types/book'
 
 // What the listing doc holds: exact amounts in cents, per currency.

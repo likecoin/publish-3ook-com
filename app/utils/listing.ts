@@ -1,6 +1,6 @@
 import type { FormError } from '#ui/types'
 import { MINIMAL_PRICE, DEFAULT_PRICE_STRING, DEFAULT_STOCK } from '~/constant'
-import { escapeHtml } from '~/utils/newClass'
+import { escapeHTML } from '~/utils/newClass'
 import {
   isBlank,
   toPriceCents,
@@ -98,12 +98,12 @@ export function mapPriceFormItemsToPayload(prices: PriceFormItem[]): MappedPrice
     const usdValue = getPriceItemUSDValue(p)
     const mapped: MappedPrice = {
       name: {
-        en: escapeHtml(p.name),
-        zh: escapeHtml(p.name),
+        en: escapeHTML(p.name),
+        zh: escapeHTML(p.name),
       },
       description: {
-        en: escapeHtml(p.description),
-        zh: escapeHtml(p.description),
+        en: escapeHTML(p.description),
+        zh: escapeHTML(p.description),
       },
       priceInDecimal: toPriceCents(usdValue),
       price: usdValue,

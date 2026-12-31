@@ -59,9 +59,9 @@ export function downloadFile({ data, fileName, fileType }: { data: Record<string
   }
 
   const fileBlob = new Blob([fileData], { type: mimeType })
-  const fileUrl = URL.createObjectURL(fileBlob)
+  const fileURL = URL.createObjectURL(fileBlob)
   const fileLink = document.createElement('a')
-  fileLink.href = fileUrl
+  fileLink.href = fileURL
   fileLink.download = fileName
   fileLink.style.display = 'none'
 

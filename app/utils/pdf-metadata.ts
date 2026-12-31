@@ -54,7 +54,7 @@ function normalizeValue(raw?: string): string {
  * name the file after the book at least as often as exporters copy the filename
  * in, and the identifier rule below already catches what that would have.
  */
-export function sanitizePdfTitle(raw?: string): string {
+export function sanitizePDFTitle(raw?: string): string {
   const normalized = normalizeValue(raw)
   if (!normalized) { return '' }
 
@@ -83,7 +83,7 @@ export function sanitizePdfTitle(raw?: string): string {
  * the export. A real name belonging to the wrong person cannot be detected
  * from the file — the prefilled-from-file hint is what catches those.
  */
-export function sanitizePdfAuthor(raw?: string): string {
+export function sanitizePDFAuthor(raw?: string): string {
   const author = normalizeValue(raw)
   if (!author) { return '' }
   if (author.length < 2 || author.length > MAX_AUTHOR_LENGTH) { return '' }

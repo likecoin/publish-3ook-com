@@ -4,10 +4,10 @@ export interface BookUserProfile {
 }
 
 export const useUserStore = defineStore('user', () => {
-  const apiFetch = useLikeCoApiFetch()
+  const apiFetch = useLikeCoAPIFetch()
 
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { isAuthenticated, wallet } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { isAuthenticated, wallet } = storeToRefs(bookstoreAPIStore)
   const likerStore = useLikerStore()
 
   const bookUser = ref<BookUserProfile | null>(null)
@@ -34,7 +34,7 @@ export const useUserStore = defineStore('user', () => {
       return user
     }
     catch (e: unknown) {
-      if (getApiErrorCode(e) !== 'USER_NOT_FOUND') {
+      if (getAPIErrorCode(e) !== 'USER_NOT_FOUND') {
         // eslint-disable-next-line no-console
         console.error(e)
       }

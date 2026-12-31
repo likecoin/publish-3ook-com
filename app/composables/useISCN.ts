@@ -1,9 +1,9 @@
 import { sha256, toHex, fromHex, stringToHex } from 'viem'
-import { getApiEndpoints } from '~/constant/api'
+import { getAPIEndpoints } from '~/constant/api'
 import type { ISCNFormData, ClassMetadata } from '~/types/iscn'
 import { normalizePublicationDate } from '~/utils/publicationDate'
 
-const getFileMimeType = (fileType: string): string => {
+const getFileMIMEType = (fileType: string): string => {
   switch (fileType) {
     case 'epub':
       return 'application/epub+zip'
@@ -14,7 +14,7 @@ const getFileMimeType = (fileType: string): string => {
   }
 }
 
-export const getFileTypeFromMime = (fileType: string): string => {
+export const getFileTypeFromMIME = (fileType: string): string => {
   switch (fileType) {
     case 'application/epub+zip':
       return 'epub'
@@ -34,7 +34,7 @@ export function useISCN({
   iscnChainData?: Ref<ClassMetadata>
 }) {
   const formattedPotentialActionList = computed(() => {
-    const apiEndpoints = getApiEndpoints()
+    const apiEndpoints = getAPIEndpoints()
     const arweaveLinkEndpoint = apiEndpoints.API_GET_ARWEAVE_V2_LINK
     if (!iscnFormData.value.downloadableUrls?.length) {
       return undefined
@@ -45,7 +45,7 @@ export function useISCN({
         const isEncrypted = urlObj.url?.startsWith(arweaveLinkEndpoint) || urlObj.url?.includes('?key=')
         return {
           '@type': 'EntryPoint',
-          'contentType': getFileMimeType(urlObj.type),
+          'contentType': getFileMIMEType(urlObj.type),
           'url': urlObj.url,
           'name': urlObj.fileName,
           'encodingType': isEncrypted ? 'aes256gcm' : undefined,
@@ -54,7 +54,7 @@ export function useISCN({
     }
   })
 
-  const existingIscnData = computed<ClassMetadata>(() => iscnChainData?.value || {})
+  const existingISCNData = computed<ClassMetadata>(() => iscnChainData?.value || {})
 
   const getAttributes = (data: ISCNFormData) => {
     const attributes = []
@@ -82,7 +82,7 @@ export function useISCN({
   }
 
   const payload = computed(() => ({
-    ...existingIscnData.value,
+    ...existingISCNData.value,
     '@type': iscnFormData.value.type,
     'name': iscnFormData.value.title,
     'description': iscnFormData.value.description,
@@ -107,7 +107,7 @@ export function useISCN({
     'genre': iscnFormData.value.genre || undefined,
     // Actively remove legacy fields from existing metadata on update; they now
     // live in the store listing (descriptionFull) or are deprecated (hasPart).
-    // Spreading existingIscnData would otherwise re-inject them.
+    // Spreading existingISCNData would otherwise re-inject them.
     'descriptionFull': undefined,
     'hasPart': undefined,
     'potentialAction': formattedPotentialActionList.value,
@@ -133,8 +133,8 @@ export function useISCN({
   }
 
   return {
-    getFileMimeType,
-    getFileTypeFromMime,
+    getFileMIMEType,
+    getFileTypeFromMIME,
     payload,
     computeISCNSalt,
   }

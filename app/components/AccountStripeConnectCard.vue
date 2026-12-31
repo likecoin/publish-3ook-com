@@ -61,10 +61,10 @@ import { whenever } from '@vueuse/core'
 
 const { t: $t } = useI18n()
 
-const apiFetch = useLikeCoApiFetch()
-const bookstoreApiStore = useBookstoreApiStore()
+const apiFetch = useLikeCoAPIFetch()
+const bookstoreAPIStore = useBookstoreAPIStore()
 const stripeStore = useStripeStore()
-const { wallet } = storeToRefs(bookstoreApiStore)
+const { wallet } = storeToRefs(bookstoreAPIStore)
 const { getStripeConnectStatusByWallet } = storeToRefs(stripeStore)
 
 const { showErrorToast } = useToastComposable()

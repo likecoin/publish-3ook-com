@@ -3,6 +3,6 @@ export type { BookPriceInDecimalByCurrency, BookListingStatus, ProductType, Clas
 export type { AffiliationLink, PurchaseItem, ShippingDetails } from './purchase'
 export type { CommissionRow, PayoutRow, PayoutData, PayoutItemDetail, SubscriptionAffiliateRow, SubscriptionAffiliateReport } from './payout'
 export type { PlusReadingReportEntry, PlusReadingReport, PlusReadingStatsEntry, PlusReadingStats } from './plus-reading'
-export type { FileRecord, EpubMetadata, EpubSpineItem, ArweaveEstimate } from './upload'
+export type { FileRecord, EPUBMetadata, EPUBSpineItem, ArweaveEstimate } from './upload'
 export type { BulkUploadCSVRow, BulkUploadBook, SerializedBulkUploadBook, BulkUploadSession, BulkUploadValidationError, ValidatedProgressFields } from './bulk-upload'
 export { BookUploadStatus } from './bulk-upload'

@@ -4,7 +4,7 @@ const CSV_HEADER = 'key,url'
 
 // Shared paste-or-upload `key,url` CSV input for the batch QR-code and
 // short-link pages. Parse errors throw; callers toast with their own copy.
-export function useCsvKeyUrlInput(options: { sessionKey?: string, onLoaded?: () => void } = {}) {
+export function useCSVKeyURLInput(options: { sessionKey?: string, onLoaded?: () => void } = {}) {
   const { consumeBatchInput } = useBatchLinkHandoff()
 
   const csvInput = ref('')
@@ -27,7 +27,7 @@ example02,https://example02.com`
     reader.readAsText(file)
   }
 
-  function parseKeyUrlCsv(): { key: string, url: string }[] {
+  function parseKeyURLCSV(): { key: string, url: string }[] {
     let input = csvInput.value
     if (!input.includes(CSV_HEADER)) {
       input = `${CSV_HEADER}\n${input}`
@@ -52,6 +52,6 @@ example02,https://example02.com`
     csvInput,
     csvInputPlaceholder,
     handleFileChange,
-    parseKeyUrlCsv,
+    parseKeyURLCSV,
   }
 }

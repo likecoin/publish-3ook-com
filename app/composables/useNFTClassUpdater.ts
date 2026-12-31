@@ -3,13 +3,13 @@ import { DEFAULT_MAX_SUPPLY } from '~/constant'
 import type { ClassMetadata, ISCNFormData, ISCNRegisterPayload } from '~/types/iscn'
 import { formatISCNTxPayload, buildBookClassMetadata } from '~/utils/iscn'
 import { parseBookKeywords } from '~/utils/store-metadata-drift'
-import { getFileTypeFromMime } from '~/composables/useISCN'
+import { getFileTypeFromMIME } from '~/composables/useISCN'
 
 // Loads on-chain class metadata into the shared ISCNForm shape and saves
 // edits back via the class `update` tx. Shared by the status page's unified
 // edit mode and the wizard's legacy-link resume.
 export function useNFTClassUpdater() {
-  const nftStore = useNftStore()
+  const nftStore = useNFTStore()
   const walletStore = useWalletStore()
   const { wallet } = storeToRefs(walletStore)
   const { validateWalletConsistency } = walletStore
@@ -20,9 +20,9 @@ export function useNFTClassUpdater() {
     waitForTransactionReceipt,
   } = useNFTContractWriter()
   const { getNFTClassConfig } = useNFTContractReader()
-  const { refreshBookMetadata } = useBookstoreApiStore()
+  const { refreshBookMetadata } = useBookstoreAPIStore()
 
-  function parseDownloadableUrl(url: string) {
+  function parseDownloadableURL(url: string) {
     try {
       const urlObj = new URL(url)
       const rawName = urlObj.searchParams.get('name') || ''
@@ -53,13 +53,13 @@ export function useNFTClassUpdater() {
     }]
     if (metadata.potentialAction?.target && Array.isArray(metadata.potentialAction.target)) {
       downloadableUrls = metadata.potentialAction.target.map((target: { contentType: string, url?: string, name?: string }) => ({
-        type: getFileTypeFromMime(target.contentType),
+        type: getFileTypeFromMIME(target.contentType),
         url: target.url || '',
         fileName: target.name || '',
       }))
     }
     else if (metadata.sameAs && Array.isArray(metadata.sameAs)) {
-      downloadableUrls = metadata.sameAs.map(parseDownloadableUrl)
+      downloadableUrls = metadata.sameAs.map(parseDownloadableURL)
     }
     // Shared with the bookstore-drift comparison, which reads the tags this
     // produces: parsed the same way, they dedupe the same way.

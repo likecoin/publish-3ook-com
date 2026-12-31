@@ -1,4 +1,4 @@
-export function getApiEndpoints() {
+export function getAPIEndpoints() {
   const { LIKE_CO_API } = useRuntimeConfig().public
 
   return {

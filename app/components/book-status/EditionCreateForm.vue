@@ -74,8 +74,8 @@ import type { PriceFormItem } from '~/types/publish'
 import { mapPriceFormItemsToPayload, createDefaultPriceFormItem } from '~/utils/listing'
 
 const { t: $t } = useI18n()
-const bookstoreApiStore = useBookstoreApiStore()
-const { addEditionPrice, uploadSignImages } = bookstoreApiStore
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { addEditionPrice, uploadSignImages } = bookstoreAPIStore
 const { showErrorToast } = useToastComposable()
 
 const { classId, editionIndex, existingNames = [], seedPricing = {}, hasExistingSignatureImage = false } = defineProps<{
@@ -125,7 +125,7 @@ async function onSubmit() {
   catch (err) {
     // eslint-disable-next-line no-console
     console.error(err)
-    error.value = getApiErrorMessage(err, $t)
+    error.value = getAPIErrorMessage(err, $t)
     showErrorToast(err)
   }
   finally {

@@ -18,7 +18,7 @@
       </UProgress>
 
       <UCard
-        v-if="bookstoreApiStore.isAuthenticated"
+        v-if="bookstoreAPIStore.isAuthenticated"
         :ui="{
           body: 'space-y-6',
           footer: 'flex justify-center gap-2',
@@ -111,7 +111,7 @@
           :label="$t('form.nft_id_label')"
           class="mb-4"
           :error="nftIdError || validationError || false"
-          :help="isNftIdConfirmed && isSingleQuantity ? $t('button.confirmed') : undefined"
+          :help="isNFTIdConfirmed && isSingleQuantity ? $t('button.confirmed') : undefined"
           :ui="{ description: 'text-gray-400 dark:text-gray-600', help: 'text-green-500' }"
         >
           <div class="flex flex-wrap items-center justify-center gap-2 w-full">
@@ -138,7 +138,7 @@
             <UButton
               v-if="isSingleQuantity"
               :label="$t('button.confirm_nft_id')"
-              :disabled="isLoading || isVerifyingNFTId || !hasValidNftInput"
+              :disabled="isLoading || isVerifyingNFTId || !hasValidNFTInput"
               variant="outline"
               :loading="isVerifyingNFTId"
               color="primary"
@@ -198,16 +198,16 @@ import { parseImageURLFromMetadata } from '~/utils'
 import { AUTHOR_MESSAGE_LIMIT } from '~/constant'
 import { LIKE_NFT_CLASS_ABI } from '~/contracts/likeNFT'
 
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 
 const store = useWalletStore()
 const { wallet } = storeToRefs(store)
 const { validateWalletConsistency } = store
 
-const bookstoreApiStore = useBookstoreApiStore()
-const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
 
-const nftStore = useNftStore()
+const nftStore = useNFTStore()
 const { lazyFetchClassMetadataById } = nftStore
 
 const route = useRoute()
@@ -231,7 +231,7 @@ const nftIdInput = ref([] as string[])
 const nftIds = ref([] as number[])
 const isVerifyingNFTId = ref(false)
 const nftIdError = ref<string | false>(false)
-const isNftIdConfirmed = ref(false)
+const isNFTIdConfirmed = ref(false)
 const nftIdInputRef = ref<string[] | undefined>(undefined)
 
 interface OrderInfo {
@@ -252,8 +252,8 @@ const showRestockModal = ref(false)
 const validationError = ref('')
 
 const { NFT_ITEM_URL } = useRuntimeConfig().public
-const hasValidNftInput = computed(() => nftIdInput.value.some(id => id.trim() !== ''))
-const isSendButtonDisabled = computed(() => isLoading.value || isVerifyingNFTId.value || !!nftIdError.value || isLimitReached.value || !isNftIdConfirmed.value)
+const hasValidNFTInput = computed(() => nftIdInput.value.some(id => id.trim() !== ''))
+const isSendButtonDisabled = computed(() => isLoading.value || isVerifyingNFTId.value || !!nftIdError.value || isLimitReached.value || !isNFTIdConfirmed.value)
 const isSingleQuantity = computed(() => orderInfo.value.quantity === 1)
 
 const nftClassName = computed(() => nftStore.getClassMetadataById(classId.value as string)?.name)
@@ -262,7 +262,7 @@ whenever(isLoading, () => { error.value = { message: '', actions: [] } })
 
 watch(nftIdInput, (_, oldVal) => {
   if (oldVal && oldVal.length > 0 && isSingleQuantity.value) {
-    isNftIdConfirmed.value = false
+    isNFTIdConfirmed.value = false
     validationError.value = ''
     nftIdError.value = false
   }
@@ -276,7 +276,7 @@ onMounted(async () => {
 })
 
 async function handleConfirmNFTId() {
-  if (!hasValidNftInput.value) { return }
+  if (!hasValidNFTInput.value) { return }
 
   try {
     validationError.value = ''
@@ -290,15 +290,15 @@ async function handleConfirmNFTId() {
       return
     }
 
-    const firstNftId = nftIds.value[0]
-    if (!firstNftId) {
+    const firstNFTId = nftIds.value[0]
+    if (!firstNFTId) {
       validationError.value = $t('error.invalid_nft_id')
       return
     }
 
     const [metadata, ownerResult] = await Promise.all([
       fetchNFTMetadata(),
-      getNFTOwner(classId.value, firstNftId),
+      getNFTOwner(classId.value, firstNFTId),
     ])
     const owner = ownerResult as string
     if (!metadata || owner !== sessionWallet.value) {
@@ -307,12 +307,12 @@ async function handleConfirmNFTId() {
       return
     }
 
-    isNftIdConfirmed.value = true
+    isNFTIdConfirmed.value = true
   }
   catch (err) {
     validationError.value = (err as Error).message
     nftIds.value = []
-    isNftIdConfirmed.value = false
+    isNFTIdConfirmed.value = false
   }
 }
 
@@ -384,7 +384,7 @@ async function fetchNextNFTId(_count = 1) {
 
     nftIds.value = collected
     nftIdInput.value = collected.map(String)
-    isNftIdConfirmed.value = true
+    isNFTIdConfirmed.value = true
 
     await fetchNFTMetadata()
   }
@@ -422,10 +422,10 @@ async function onSendNFTStart() {
     if (!wallet.value) { return }
     if (nftIds.value) {
       const owners = await Promise.all(nftIds.value.map((nftId: number) => getNFTOwner(classId.value, nftId)))
-      const mismatchNftIdIndex = owners.findIndex(owner => owner !== ownerWallet.value)
-      if (mismatchNftIdIndex >= 0) {
-        const mismatchNftId = nftIds.value[mismatchNftIdIndex]
-        throw new Error(`NFT classId: ${classId.value} nftId:${mismatchNftId} is not owned by sender!`)
+      const mismatchNFTIdIndex = owners.findIndex(owner => owner !== ownerWallet.value)
+      if (mismatchNFTIdIndex >= 0) {
+        const mismatchNFTId = nftIds.value[mismatchNFTIdIndex]
+        throw new Error(`NFT classId: ${classId.value} nftId:${mismatchNFTId} is not owned by sender!`)
       }
     }
     else {

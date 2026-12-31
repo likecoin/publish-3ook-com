@@ -71,7 +71,7 @@
 <script setup lang="ts">
 import { whenever } from '@vueuse/core'
 
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 
 const localeRoute = useLocaleRoute()
 

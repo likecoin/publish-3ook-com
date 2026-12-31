@@ -1,7 +1,7 @@
 import type { ClassMetadata } from '~/types/iscn'
 import type { ProductData } from '~/types'
 
-export const useNftStore = defineStore('nft', () => {
+export const useNFTStore = defineStore('nft', () => {
   const { LIKE_CO_API } = useRuntimeConfig().public
   const classMetadataByIdMap = ref({} as Record<string, ClassMetadata | null>)
   const classListingInfoByIdMap = ref({} as Record<string, Record<string, unknown>>)

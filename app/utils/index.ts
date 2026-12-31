@@ -165,7 +165,7 @@ export function fileToArrayBuffer(file: Blob): Promise<ArrayBuffer> {
   })
 }
 
-export function fileToDataUrl(file: Blob): Promise<string> {
+export function fileToDataURL(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
 

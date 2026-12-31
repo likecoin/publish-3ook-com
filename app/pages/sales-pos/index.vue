@@ -135,7 +135,7 @@
                 <UFormField :label="$t('sales_pos.checkout_url')">
                   <div class="flex items-center gap-2">
                     <UInput
-                      v-model="checkoutUrl"
+                      v-model="checkoutURL"
                       class="grow font-mono"
                       readonly
                     />
@@ -143,7 +143,7 @@
                       icon="i-heroicons-clipboard-document"
                       variant="soft"
                       color="neutral"
-                      @click="copyCartUrl"
+                      @click="copyCartURL"
                     />
                   </div>
                 </UFormField>
@@ -152,7 +152,7 @@
                   <UButton
                     :label="$t('sales_pos.view_cart')"
                     size="lg"
-                    @click="goToCartUrl"
+                    @click="goToCartURL"
                   />
 
                   <UButton
@@ -168,7 +168,7 @@
                   >
                     <template #body>
                       <QRCodeGenerator
-                        :data="checkoutUrl"
+                        :data="checkoutURL"
                         mode="readonly"
                         file-name="likerland_checkout"
                         :width="280"
@@ -308,7 +308,7 @@ const route = useRoute()
 const toast = useToast()
 const { showSuccessToast } = useToastComposable()
 const { BOOK3_URL } = useRuntimeConfig().public
-const nftStore = useNftStore()
+const nftStore = useNFTStore()
 
 const { lazyFetchClassMetadataById, lazyFetchClassListingInfoById } = nftStore
 
@@ -432,7 +432,7 @@ watch(saleItemTableRows, (rows) => {
   }
 })
 
-const checkoutUrl = computed(() => {
+const checkoutURL = computed(() => {
   const params = new URLSearchParams({
     utm_source: 'direct-checkout',
     utm_medium: 'pos',
@@ -545,12 +545,12 @@ function clearAllCoupons() {
   }
 }
 
-function copyCartUrl() {
-  copyToClipboard(checkoutUrl.value)
+function copyCartURL() {
+  copyToClipboard(checkoutURL.value)
 }
 
-function goToCartUrl() {
-  window.open(checkoutUrl.value)
+function goToCartURL() {
+  window.open(checkoutURL.value)
 }
 
 function generateQRCode() {

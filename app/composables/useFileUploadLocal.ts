@@ -14,7 +14,7 @@ export const useFileUploadLocal = () => {
     }
   }
 
-  const stripHtmlTags = (html: string) => {
+  const stripHTMLTags = (html: string) => {
     if (!html) { return '' }
     return html.replace(/<[^>]*>/g, '').trim()
   }
@@ -27,5 +27,5 @@ export const useFileUploadLocal = () => {
     return normalizedLang
   }
 
-  return { getFileType, stripHtmlTags, formatLanguage }
+  return { getFileType, stripHTMLTags, formatLanguage }
 }

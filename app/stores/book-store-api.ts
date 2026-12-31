@@ -1,7 +1,7 @@
 import type { AuthResponse, BookListingItem, BookListingResponse } from '~/utils/api'
 
-export const useBookstoreApiStore = defineStore('book-api', () => {
-  const apiFetch = useLikeCoApiFetch()
+export const useBookstoreAPIStore = defineStore('book-api', () => {
+  const apiFetch = useLikeCoAPIFetch()
   const token = ref('')
   const sessionWallet = ref('')
   const intercomToken = ref('')
@@ -29,7 +29,7 @@ export const useBookstoreApiStore = defineStore('book-api', () => {
   // from 3ook.com, are valid but cannot write the Liker profile.
   const canEditProfile = computed(() => {
     if (!isAuthenticated.value) { return false }
-    return checkJwtTokenPermission(token.value, PROFILE_WRITE_PERMISSION)
+    return checkJWTTokenPermission(token.value, PROFILE_WRITE_PERMISSION)
   })
 
   function clearSession() {
@@ -54,7 +54,7 @@ export const useBookstoreApiStore = defineStore('book-api', () => {
 
       const { token: sessionToken, wallet, intercomToken: sessionIntercomToken } = session
 
-      if (!checkJwtTokenValidity(sessionToken)) {
+      if (!checkJWTTokenValidity(sessionToken)) {
         throw new Error('INVALID_TOKEN')
       }
 

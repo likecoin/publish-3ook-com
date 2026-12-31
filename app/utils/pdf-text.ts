@@ -40,7 +40,7 @@ export const PDF_TEXT_SAMPLE_PAGES = 8
  * a short book's sample does not lean on its last page — often a blank or a
  * colophon, which would read as a scan.
  */
-export function samplePdfPageNumbers(
+export function samplePDFPageNumbers(
   pageCount: number,
   sampleSize: number = PDF_TEXT_SAMPLE_PAGES,
 ): number[] {

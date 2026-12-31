@@ -3436,6 +3436,11 @@
     vue-i18n "^11.1.11"
     vue-router "^5.0.4"
 
+"@nwingt/acrocase@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.npmjs.org/@nwingt/acrocase/-/acrocase-0.2.0.tgz#f2add6053fa37a8a553e76d827715804d360c917"
+  integrity sha512-/gpJ1mVW7FZzMRaG2Yx6SYsaTC5EckMvSj8XGVZxZ+8n0D8NKUL684CnTaYVFcmb3G1Hm5e9zGrCc4nKRSauKw==
+
 "@opentelemetry/api-logs@0.207.0":
   version "0.207.0"
   resolved "https://registry.yarnpkg.com/@opentelemetry/api-logs/-/api-logs-0.207.0.tgz#ae991c51eedda55af037a3e6fc1ebdb12b289f49"

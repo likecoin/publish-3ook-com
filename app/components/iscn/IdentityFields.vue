@@ -131,8 +131,8 @@ const formData = defineModel<ISCNFormData>({ required: true })
 
 const descriptionFull = defineModel<string>('descriptionFull')
 
-const prefilledHint = useIscnPrefilledHint(() => prefilledFields)
-const storeHint = useIscnStoreHint(() => storeSourcedFields)
+const prefilledHint = useISCNPrefilledHint(() => prefilledFields)
+const storeHint = useISCNStoreHint(() => storeSourcedFields)
 
 // What the catalog line becomes when it is not written by hand. ISCNForm
 // resolves the same value at submit, so this is a readout, not the source.

@@ -2,10 +2,10 @@
 // Zero-dependency Chrome DevTools Protocol driver for the Nuxt dev server.
 // Uses Node's native WebSocket (Node >= 24; see package.json engines), so no Playwright/Puppeteer install.
 //
-//   node driver.mjs smoke [baseUrl]
-//   node driver.mjs shot <route> [outFile] [baseUrl]
-//   node driver.mjs eval <route> '<js expression>' [baseUrl]
-//   node driver.mjs repl [baseUrl]        # stdin: goto/shot/eval/click/type/text/quit
+//   node driver.mjs smoke [baseURL]
+//   node driver.mjs shot <route> [outFile] [baseURL]
+//   node driver.mjs eval <route> '<js expression>' [baseURL]
+//   node driver.mjs repl [baseURL]        # stdin: goto/shot/eval/click/type/text/quit
 //
 // Screenshots land in .claude/skills/run-publish-3ook-com/shots/.
 

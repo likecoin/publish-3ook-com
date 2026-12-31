@@ -5,15 +5,15 @@ import type { PublishFileRecordWithBlob } from '~/types/publish'
 import { createBookTokenMetadataBuilder, shouldHideDownload } from '~/utils/iscn'
 import { shouldEnableCustomMessagePage } from '~/utils/listing'
 import { detectEbookType } from '~/utils/ebookType'
-import { buildIscnLinksFromFileRecords } from '~/utils/iscnLinks'
-import { getRecordContentUri, isBulkCoverUploaded } from '~/utils/contentUri'
+import { buildISCNLinksFromFileRecords } from '~/utils/iscnLinks'
+import { getRecordContentURI, isBulkCoverUploaded } from '~/utils/contentUri'
 import { isBulkEbookUploadedInApp } from '~/utils/arweave'
-import { getApiErrorMessage, isBatchFatalApiError } from '~/utils/apiError'
+import { getAPIErrorMessage, isBatchFatalAPIError } from '~/utils/apiError'
 import { resolveShortDescription } from '~/utils/description'
 import { MAX_DESCRIPTION_LENGTH } from '~/constant'
 
 // isBatchFatal marks a failure whose cause dooms every remaining book, not just
-// this one. See isBatchFatalApiError.
+// this one. See isBatchFatalAPIError.
 interface ProcessBookResult {
   success: boolean
   isBatchFatal?: boolean
@@ -28,10 +28,10 @@ interface ProcessingCallbacks {
 export function useBulkUpload() {
   const { t: $t } = useI18n()
   const walletStore = useWalletStore()
-  const bookstoreApiStore = useBookstoreApiStore()
+  const bookstoreAPIStore = useBookstoreAPIStore()
   const { wallet } = storeToRefs(walletStore)
   const { validateWalletConsistency } = walletStore
-  const { newBookListing } = bookstoreApiStore
+  const { newBookListing } = bookstoreAPIStore
   const { createNFTClass } = useNFTClassCreator()
   const {
     uploadFileRecordsToArweave,
@@ -85,11 +85,11 @@ export function useBulkUpload() {
       return { success: true }
     }
     catch (error: unknown) {
-      const errorMessage = getApiErrorMessage(error, $t)
+      const errorMessage = getAPIErrorMessage(error, $t)
       useLogEvent('bulk_upload_book_failed', { book_id: book.id, error: errorMessage })
       onError?.(book.id, errorMessage)
       onStatusChange?.(book.id, BookUploadStatus.FAILED, errorMessage)
-      return { success: false, isBatchFatal: isBatchFatalApiError(error) }
+      return { success: false, isBatchFatal: isBatchFatalAPIError(error) }
     }
     finally {
       isProcessing.value = false
@@ -191,7 +191,7 @@ export function useBulkUpload() {
     const ebookFile = book.epubFile || book.pdfFile
     const fileType = book.detectedFileType ?? (book.epubFilename ? 'epub' : 'pdf')
 
-    const { downloadableUrls, contentFingerprints, coverUrl } = buildIscnLinksFromFileRecords([
+    const { downloadableUrls, contentFingerprints, coverUrl } = buildISCNLinksFromFileRecords([
       {
         fileName: book.coverImageFilename,
         fileType: 'image/jpeg',
@@ -256,7 +256,7 @@ export function useBulkUpload() {
     }
 
     const buildTokenMetadata = createBookTokenMetadataBuilder({
-      image: getRecordContentUri({ arweaveId: book.coverArweaveId, arweaveLink: book.coverFileLink }),
+      image: getRecordContentURI({ arweaveId: book.coverArweaveId, arweaveLink: book.coverFileLink }),
       title: book.title,
       authorName: book.authorName,
       publisherName: book.publisher,

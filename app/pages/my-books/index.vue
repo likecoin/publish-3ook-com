@@ -69,7 +69,7 @@
               variant="ghost"
               :label="column.header"
               :trailing-icon="getSortIcon(column.accessorKey)"
-              :aria-label="getSortAriaLabel(column)"
+              :aria-label="getSortARIALabel(column)"
               @click="() => toggleSort(column.accessorKey)"
             />
           </template>
@@ -152,7 +152,7 @@
 
       <div class="mt-4 text-center text-sm text-gray-500 dark:text-gray-400">
         <ULink
-          :to="authorPromoFormUrl"
+          :to="authorPromoFormURL"
           target="_blank"
           class="underline"
         >
@@ -185,16 +185,16 @@ const route = useRoute()
 const localeRoute = useLocaleRoute()
 const { t: $t } = useI18n()
 const { BOOK3_URL } = useRuntimeConfig().public
-const bookstoreApiStore = useBookstoreApiStore()
-const nftStore = useNftStore()
-const { listingList: bookList, moderatedBookList, token, wallet } = storeToRefs(bookstoreApiStore)
+const bookstoreAPIStore = useBookstoreAPIStore()
+const nftStore = useNFTStore()
+const { listingList: bookList, moderatedBookList, token, wallet } = storeToRefs(bookstoreAPIStore)
 const likerStore = useLikerStore()
 const { getLikerInfoByWallet } = storeToRefs(likerStore)
 const stripeStore = useStripeStore()
 const { getStripeConnectStatusByWallet } = storeToRefs(stripeStore)
 const { getClassNameById } = storeToRefs(nftStore)
 const { lazyFetchClassNameById } = nftStore
-const { fetchBookListing, fetchModeratedBookList } = bookstoreApiStore
+const { fetchBookListing, fetchModeratedBookList } = bookstoreAPIStore
 
 // Books awaiting the author's action come first; a book that never sells still
 // needs looking at before one that is quietly selling. `draft` is pinned above
@@ -228,20 +228,20 @@ interface BookTableRow {
 const error = ref('')
 const isLoading = ref(false)
 
-const authorPromoFormUrl = computed(() => {
+const authorPromoFormURL = computed(() => {
   const likerInfo = getLikerInfoByWallet.value(wallet.value || '')
   const stripeStatus = getStripeConnectStatusByWallet.value(wallet.value || '')
   const likerId = likerInfo?.user || ''
   const evmWallet = wallet.value || ''
   const email = stripeStatus?.email || ''
-  const baseUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSdiV9jIUFcDjoFoLtz6KMmq1YRFjU7uXR7ka36JKhVespsP6w/viewform'
+  const baseURL = 'https://docs.google.com/forms/d/e/1FAIpQLSdiV9jIUFcDjoFoLtz6KMmq1YRFjU7uXR7ka36JKhVespsP6w/viewform'
   const params = new URLSearchParams({
     'usp': 'pp_url',
     'entry.1466422015': likerId,
     'entry.1252262934': evmWallet,
     'entry.1672981182': email,
   })
-  return `${baseUrl}?${params.toString()}`
+  return `${baseURL}?${params.toString()}`
 })
 
 useSeoMeta({
@@ -309,7 +309,7 @@ const tableRows = computed(() => {
 const draftSession = ref<PublishSession | null>(null)
 const draftCoverBlob = shallowRef<Blob | null>(null)
 // Revoked for us when the blob changes and when this page unmounts.
-const draftCoverBlobUrl = useObjectUrl(draftCoverBlob)
+const draftCoverBlobURL = useObjectUrl(draftCoverBlob)
 
 // The author's own cover outranks the one the EPUB supplied.
 const draftCoverRecords = computed(() => {
@@ -324,7 +324,7 @@ const draftCoverSrc = computed(() => {
   if (uploadedLink) {
     return getImageResizeURL(parseImageURLFromMetadata(uploadedLink), { width: 100 })
   }
-  return draftCoverBlobUrl.value
+  return draftCoverBlobURL.value
 })
 
 const draftRow = computed<BookTableRow | null>(() => {
@@ -380,7 +380,7 @@ const {
   toggleSort,
   setPage,
   getSortIcon,
-  getSortAriaLabel,
+  getSortARIALabel,
 } = usePaginatedTable({
   rows: tableRows,
   pageSize: 10,

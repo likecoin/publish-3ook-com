@@ -31,8 +31,8 @@ export interface ArweaveUploadResult {
 }
 
 export function useArweaveUpload() {
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { token } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { token } = storeToRefs(bookstoreAPIStore)
   const { ARWEAVE_ENDPOINT } = useRuntimeConfig().public
 
   // Uploads records lacking an upload result, mutating each record in place with

@@ -2,14 +2,14 @@
 // already carries. Kept free of `~/` imports so `test/iscn-file-links.test.mjs`
 // can import it under `node --test`.
 
-export interface DownloadableUrlRow {
+export interface DownloadableURLRow {
   url: string
   type: string
   fileName: string
 }
 
-export interface IscnFileLinks {
-  downloadableUrls: DownloadableUrlRow[]
+export interface ISCNFileLinks {
+  downloadableUrls: DownloadableURLRow[]
   contentFingerprints: Array<{ url: string }>
 }
 
@@ -17,8 +17,8 @@ export interface IscnFileLinks {
 // Refs rather than the arrays themselves, for the reason `BookListingSettings`
 // is shaped this way: the editor has to write into the host's own state, and a
 // prop it could only replace would drop the edit.
-export interface IscnFileLinksContext {
-  downloadableUrls: Ref<DownloadableUrlRow[]>
+export interface ISCNFileLinksContext {
+  downloadableUrls: Ref<DownloadableURLRow[]>
   contentFingerprints: Ref<Array<{ url: string }>>
 }
 
@@ -38,8 +38,8 @@ export interface IscnFileLinksContext {
  * never read as encrypted, and under ADR 0001 a plaintext anchor is an additive
  * claim about content this book once shipped.
  */
-export function mergeIscnFileLinks(existing: IscnFileLinks, incoming: IscnFileLinks): IscnFileLinks {
-  const incomingByType = new Map<string, DownloadableUrlRow[]>()
+export function mergeISCNFileLinks(existing: ISCNFileLinks, incoming: ISCNFileLinks): ISCNFileLinks {
+  const incomingByType = new Map<string, DownloadableURLRow[]>()
   for (const row of incoming.downloadableUrls) {
     if (!row.type) { continue }
     const rows = incomingByType.get(row.type) || []
@@ -56,7 +56,7 @@ export function mergeIscnFileLinks(existing: IscnFileLinks, incoming: IscnFileLi
     if (!incomingUrls.has(url)) { retiredUrls.add(url) }
   }
   const placedTypes = new Set<string>()
-  const downloadableUrls: DownloadableUrlRow[] = []
+  const downloadableUrls: DownloadableURLRow[] = []
 
   for (const row of existing.downloadableUrls) {
     // Empty rows are the edit form's seed, not a file.

@@ -1,7 +1,7 @@
 import type { ISCNRegisterPayload, ISCNTxPayload, ISCNValidationData, ISCNFormData } from '~/types/iscn'
 import type { NFTTokenMetadata } from '~/composables/useNFTMinter'
 import { MAX_DESCRIPTION_LENGTH } from '~/constant'
-import { getApiEndpoints } from '~/constant/api'
+import { getAPIEndpoints } from '~/constant/api'
 
 // Per-copy token metadata; shared by the single-publish and bulk-upload
 // mint pipelines, which differ only in where the fields come from.
@@ -67,7 +67,7 @@ export function createEmptyISCNFormData(overrides: Partial<ISCNFormData> = {}): 
 // Encrypted content is fingerprinted by its keyed download link instead of a
 // plain ar:// id; detect that to decide download availability.
 export function isContentFingerprintEncrypted(contentFingerprints: string[]): boolean {
-  const apiEndpoints = getApiEndpoints()
+  const apiEndpoints = getAPIEndpoints()
   const arweaveLinkEndpoint = apiEndpoints.API_GET_ARWEAVE_V2_LINK
   return contentFingerprints.some((fingerprint) => {
     return !!fingerprint.startsWith(arweaveLinkEndpoint) || fingerprint.includes('?key=')
@@ -92,22 +92,22 @@ export function hasContentFingerprint(fingerprints: Array<{ url: string }> | und
   return Array.isArray(fingerprints) && fingerprints.some(fingerprint => !!fingerprint.url)
 }
 
-export type CoverUrlErrorKey = 'iscn_form.cover_image_required' | 'iscn_form.cover_image_invalid'
+export type CoverURLErrorKey = 'iscn_form.cover_image_required' | 'iscn_form.cover_image_invalid'
 
 // One cover rule for both callers: the publish pipeline's English list below,
 // and the translated message 書檔 shows against its dropzone.
-export function getCoverUrlErrorKey(coverUrl: string): CoverUrlErrorKey | '' {
-  if (!coverUrl) { return 'iscn_form.cover_image_required' }
-  if (!isValidImageUrl(coverUrl)) { return 'iscn_form.cover_image_invalid' }
+export function getCoverURLErrorKey(coverURL: string): CoverURLErrorKey | '' {
+  if (!coverURL) { return 'iscn_form.cover_image_required' }
+  if (!isValidImageURL(coverURL)) { return 'iscn_form.cover_image_invalid' }
   return ''
 }
 
-const COVER_URL_ERROR_MESSAGES: Record<CoverUrlErrorKey, string> = {
+const COVER_URL_ERROR_MESSAGES: Record<CoverURLErrorKey, string> = {
   'iscn_form.cover_image_required': 'Please provide a cover image URL',
   'iscn_form.cover_image_invalid': 'Cover image URL must be a valid URL with http://, https://, ar://, or ipfs:// protocol',
 }
 
-export function isValidImageUrl(urlString: string): boolean {
+export function isValidImageURL(urlString: string): boolean {
   if (!urlString) { return false }
 
   // Check that non-ASCII characters are percent-encoded
@@ -200,7 +200,7 @@ export function validateISCNForm(
   // A missing cover is only a failure once uploads exist; a malformed one
   // always is.
   if (requireFileUrls || data.coverUrl) {
-    const coverErrorKey = getCoverUrlErrorKey(data.coverUrl || '')
+    const coverErrorKey = getCoverURLErrorKey(data.coverUrl || '')
     if (coverErrorKey) { errors.push(COVER_URL_ERROR_MESSAGES[coverErrorKey]) }
   }
 

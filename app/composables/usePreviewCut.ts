@@ -1,10 +1,10 @@
-import type { EpubSpineItem } from '~/types'
+import type { EPUBSpineItem } from '~/types'
 import type { PreviewPlan } from '~/utils/preview-cut'
-import { planEpubPreviewCut } from '~/utils/preview-cut'
+import { planEPUBPreviewCut } from '~/utils/preview-cut'
 
 // `isPartial` marks the one document the server cuts down inside the file, so
 // the readout never promises a whole chapter the reader only gets the start of.
-export type PreviewCutItem = EpubSpineItem & { isPartial: boolean }
+export type PreviewCutItem = EPUBSpineItem & { isPartial: boolean }
 
 export type PreviewCutResult
   = | Extract<PreviewPlan, { ok: false }>
@@ -13,10 +13,10 @@ export type PreviewCutResult
 // Never re-derive the cut rules here: they must stay in ~/utils/preview-cut, or
 // the readout drifts from what the ebook-cors server actually ships.
 export function computePreviewCut(
-  spineTable: EpubSpineItem[],
+  spineTable: EPUBSpineItem[],
   percentage: number,
 ): PreviewCutResult {
-  const plan = planEpubPreviewCut(spineTable.map(item => item.sizeBytes), percentage)
+  const plan = planEPUBPreviewCut(spineTable.map(item => item.sizeBytes), percentage)
   if (!plan.ok) { return plan }
   const includedItems: PreviewCutItem[] = spineTable
     .slice(0, plan.includedCount)

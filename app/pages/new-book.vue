@@ -208,7 +208,7 @@
 
 <script setup lang="ts">
 import { useEventListener, watchDebounced } from '@vueuse/core'
-import type { FileRecord, EpubMetadata } from '~/types'
+import type { FileRecord, EPUBMetadata } from '~/types'
 import type { ISCNFormData, ISCNPrefillableField } from '~/types/iscn'
 import type {
   PublishBookInput,
@@ -247,7 +247,7 @@ const { wallet } = storeToRefs(walletStore)
 const route = useRoute()
 const localeRoute = useLocaleRoute()
 const { showErrorToast } = useToastComposable()
-const { stripHtmlTags, formatLanguage } = useFileUploadLocal()
+const { stripHTMLTags, formatLanguage } = useFileUploadLocal()
 const { publishBook, isProcessing: isPublishing } = usePublishBook()
 const { loadClassMetadataIntoForm } = useNFTClassUpdater()
 
@@ -263,7 +263,7 @@ const stepTopRef = ref<HTMLElement | null>(null)
 // Collected draft state; persisted to localStorage so an accidental tab close
 // or browser quit keeps everything except the raw file blobs.
 const fileRecords = ref<FileRecord[]>([])
-const epubMetadata = ref<EpubMetadata | undefined>()
+const epubMetadata = ref<EPUBMetadata | undefined>()
 const encryptEbook = ref(true)
 const iscnFormData = ref<ISCNFormData>(createEmptyISCNFormData())
 // Fields the uploaded file filled in, so step 2 can ask for a look rather than
@@ -390,7 +390,7 @@ onMounted(async () => {
   useLogEvent('book_publish_started')
   const session = loadPublishSession()
   const legacyClassId = route.query.class_id?.toString() || ''
-  const legacyIscnId = route.query.iscn_id?.toString() || ''
+  const legacyISCNId = route.query.iscn_id?.toString() || ''
   if (session) {
     // Before the prompt renders, so it can say the files are still here rather
     // than announcing a re-selection that turns out not to be needed.
@@ -410,8 +410,8 @@ onMounted(async () => {
   // reaching either clear point. Not awaited — nothing below needs it, and
   // this is the common path onto a fresh wizard.
   draftFileStore.clearDraftFiles()
-  if (legacyClassId || legacyIscnId) {
-    await initFromLegacyQuery(legacyClassId || legacyIscnId, !!legacyClassId)
+  if (legacyClassId || legacyISCNId) {
+    await initFromLegacyQuery(legacyClassId || legacyISCNId, !!legacyClassId)
   }
   isDraftReady.value = true
 })
@@ -497,7 +497,7 @@ async function hydrateCoverPreview() {
   )
   await Promise.all(images.map(async (record) => {
     try {
-      record.fileData = await fileToDataUrl(record.fileBlob!)
+      record.fileData = await fileToDataURL(record.fileBlob!)
     }
     catch (error) {
       // eslint-disable-next-line no-console
@@ -699,7 +699,7 @@ async function validatePricingStep(): Promise<boolean> {
   return true
 }
 
-function handleFileReady(records: FileRecord[], metadata?: EpubMetadata) {
+function handleFileReady(records: FileRecord[], metadata?: EPUBMetadata) {
   fileRecords.value = records
   // Not deferred to 下一步: the stepper can jump straight back to 確認, and
   // coverImageSrc reads the cover from here. Merged for the reason
@@ -711,7 +711,7 @@ function handleFileReady(records: FileRecord[], metadata?: EpubMetadata) {
 
 function handleFilesCollected(payload: {
   fileRecords: FileRecord[]
-  epubMetadata?: EpubMetadata
+  epubMetadata?: EPUBMetadata
 }) {
   fileRecords.value = payload.fileRecords
   if (payload.epubMetadata) {
@@ -736,7 +736,7 @@ function handleFilesCollected(payload: {
 function seedDetailsFromMetadata() {
   const meta = epubMetadata.value
   if (!meta || iscnFormData.value.title || iscnFormData.value.author.name) { return }
-  const description = stripHtmlTags(meta.description || '')
+  const description = stripHTMLTags(meta.description || '')
   // A long dc:subject list would otherwise seed the form already over the
   // cap, which the keywords field can only block adds against, not trim.
   const tags = (meta.tags || []).slice(0, MAX_BOOK_KEYWORDS)

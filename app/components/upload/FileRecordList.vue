@@ -254,9 +254,9 @@ const coverEntry = computed(() =>
 // record that has no blob, so two drops of one filename coexist as two rows.
 const collapsed = ref(new Set<FileRecord>())
 
-type PdfAdvisory = 'pdf-no-text-layer' | 'pdf-garbled-text' | undefined
+type PDFAdvisory = 'pdf-no-text-layer' | 'pdf-garbled-text' | undefined
 
-const pdfAdvisoryOf = (record: FileRecord): PdfAdvisory => {
+const pdfAdvisoryOf = (record: FileRecord): PDFAdvisory => {
   // Ordered: a file with no text layer has no legible text either, and would
   // otherwise be told it is merely garbled.
   if (record.hasSearchableText === false) { return 'pdf-no-text-layer' }
@@ -266,7 +266,7 @@ const pdfAdvisoryOf = (record: FileRecord): PdfAdvisory => {
 
 // The notice key does not follow from the label key, so both are listed. One
 // table, so a further advisory cannot inherit another's copy by omission.
-const PDF_ADVISORY_COPY: Record<NonNullable<PdfAdvisory>, { label: string, notice: string }> = {
+const PDF_ADVISORY_COPY: Record<NonNullable<PDFAdvisory>, { label: string, notice: string }> = {
   'pdf-no-text-layer': {
     label: 'upload_form.pdf_no_text_layer',
     notice: 'upload_form.pdf_no_text_layer_notice',
@@ -310,7 +310,7 @@ const epubStatusOf = (record: FileRecord) =>
 
 const noticeIdPrefix = useId()
 
-// validateEpub joins one "• " line per message; a message may itself span lines.
+// validateEPUB joins one "• " line per message; a message may itself span lines.
 const splitIssues = (text?: string) => text ? text.split(/\n(?=• )/) : []
 
 const epubIssueSummary = (record: FileRecord) => {

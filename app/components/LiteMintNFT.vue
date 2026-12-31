@@ -15,14 +15,14 @@
 
       <div class="flex justify-center">
         <UProgress
-          v-if="!imagePreviewUrl"
+          v-if="!imagePreviewURL"
           animation="carousel"
           color="primary"
           class="w-full"
         />
         <img
           v-else
-          :src="imagePreviewUrl"
+          :src="imagePreviewURL"
           alt="Cover preview"
           :class="[isRestock ? 'max-w-[150px]' : 'max-w-[300px]', 'object-contain', 'rounded-lg', 'border', 'border-gray-200']"
         >
@@ -147,7 +147,7 @@ const formError = computed(() => {
 const isFormValid = computed(() => !formError.value?.length)
 const bookName = computed(() => localISCNData.value?.contentMetadata?.name || '')
 
-const imagePreviewUrl = computed(() => {
+const imagePreviewURL = computed(() => {
   return parseImageURLFromMetadata(formState.imageUrl)
 })
 

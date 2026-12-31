@@ -113,21 +113,21 @@
         variant="soft"
         icon="i-heroicons-plus"
         class="mb-[2px]"
-        @click="addDownloadableUrl"
+        @click="addDownloadableURL"
       />
       <UButton
         v-if="downloadableUrls.length > 1"
         color="error"
         variant="soft"
         icon="i-heroicons-trash"
-        @click="removeDownloadableUrl(downloadableUrls.length - 1)"
+        @click="removeDownloadableURL(downloadableUrls.length - 1)"
       />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { IscnFileLinksContext } from '~/utils/iscnFileLinks'
+import type { ISCNFileLinksContext } from '~/utils/iscnFileLinks'
 
 const { t: $t } = useI18n()
 const localeRoute = useLocaleRoute()
@@ -143,7 +143,7 @@ const downloadTypeOptions = [
 // the flow cannot serve: a URL that has to be repaired by hand. The rows belong
 // to the host's chain form — which is what the pending-changes ledger diffs —
 // so they are edited in place through the host's own refs.
-const { links } = defineProps<{ links: IscnFileLinksContext }>()
+const { links } = defineProps<{ links: ISCNFileLinksContext }>()
 const { contentFingerprints, downloadableUrls } = links
 
 const hasValidReadAction = computed(() => downloadableUrls.value.some(d => !!d.url))
@@ -156,11 +156,11 @@ function removeContentFingerprint(index: number) {
   contentFingerprints.value.splice(index, 1)
 }
 
-function addDownloadableUrl() {
+function addDownloadableURL() {
   downloadableUrls.value.push({ url: '', type: '', fileName: '' })
 }
 
-function removeDownloadableUrl(index: number) {
+function removeDownloadableURL(index: number) {
   downloadableUrls.value.splice(index, 1)
 }
 </script>

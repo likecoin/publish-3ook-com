@@ -1,10 +1,10 @@
 import { EBOOK_FILE_TYPES } from '~/constant'
 import { isRecordUploaded, isManualCoverRecord } from '~/utils/arweave'
-import { getEbookContentUri, getRecordContentUri } from '~/utils/contentUri'
+import { getEbookContentURI, getRecordContentURI } from '~/utils/contentUri'
 
 // Minimal record shape needed to derive ISCN links; both UploadForm's
 // FileRecord and PublishFileRecord satisfy it.
-export interface IscnLinkSourceRecord {
+export interface ISCNLinkSourceRecord {
   fileName?: string
   fileType?: string
   isGeneratedCover?: boolean
@@ -17,7 +17,7 @@ export interface IscnLinkSourceRecord {
 // Derives the ISCN downloadable URLs, content fingerprints and cover URL from
 // uploaded file records. The first downloadable URL also seeds the
 // deterministic NFT class salt, so this must only run after uploads complete.
-export function buildIscnLinksFromFileRecords(records: IscnLinkSourceRecord[]): {
+export function buildISCNLinksFromFileRecords(records: ISCNLinkSourceRecord[]): {
   downloadableUrls: Array<{ url: string, type: string, fileName: string }>
   contentFingerprints: Array<{ url: string }>
   coverUrl: string
@@ -27,7 +27,7 @@ export function buildIscnLinksFromFileRecords(records: IscnLinkSourceRecord[]): 
   const downloadableUrls = uploadedRecords
     .filter(r => EBOOK_FILE_TYPES.includes(r.fileType || ''))
     .map(file => ({
-      url: getEbookContentUri(file),
+      url: getEbookContentURI(file),
       type: file.fileType === 'application/epub+zip' ? 'epub' : 'pdf',
       fileName: file.fileName || '',
     }))
@@ -37,7 +37,7 @@ export function buildIscnLinksFromFileRecords(records: IscnLinkSourceRecord[]): 
       uploadedRecords
         .flatMap((r) => {
           const isEbook = EBOOK_FILE_TYPES.includes(r.fileType || '')
-          const urls = [isEbook ? getEbookContentUri(r) : getRecordContentUri(r)]
+          const urls = [isEbook ? getEbookContentURI(r) : getRecordContentURI(r)]
           // Plaintext-hash provenance anchor (ADR 0001): anchor the original
           // content for every ebook, since an encrypted book's arweave URL
           // only fingerprints ciphertext.
@@ -53,7 +53,7 @@ export function buildIscnLinksFromFileRecords(records: IscnLinkSourceRecord[]): 
   // position: the author's choice outranks the one the EPUB supplied.
   const coverRecords = records.filter(r => r.fileType?.startsWith('image/') && isRecordUploaded(r))
   const coverRecord = coverRecords.find(r => isManualCoverRecord(r)) || coverRecords[0]
-  const coverUrl = coverRecord ? getRecordContentUri(coverRecord) : ''
+  const coverURL = coverRecord ? getRecordContentURI(coverRecord) : ''
 
-  return { downloadableUrls, contentFingerprints, coverUrl }
+  return { downloadableUrls, contentFingerprints, coverUrl: coverURL }
 }

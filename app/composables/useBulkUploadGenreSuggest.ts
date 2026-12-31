@@ -4,13 +4,13 @@ import type { BulkUploadBook } from '~/types/bulk-upload'
 import { runGenreSuggestQueue } from '~/utils/genreSuggestQueue'
 import { buildGenreSuggestPayload } from '~/utils/genreSuggestPayload'
 
-type EpubSuggestionContext = Awaited<ReturnType<typeof readEpubSuggestionContext>>
+type EPUBSuggestionContext = Awaited<ReturnType<typeof readEPUBSuggestionContext>>
 
 // Best effort: a PDF-only book or an unreadable EPUB is suggested from its title and description alone.
-async function readBookEpubContext(book: BulkUploadBook): Promise<EpubSuggestionContext> {
+async function readBookEPUBContext(book: BulkUploadBook): Promise<EPUBSuggestionContext> {
   if (!book.epubFile) { return {} }
   try {
-    return await readEpubSuggestionContext(book.epubFile)
+    return await readEPUBSuggestionContext(book.epubFile)
   }
   catch (error) {
     // eslint-disable-next-line no-console
@@ -32,7 +32,7 @@ export function useBulkUploadGenreSuggest(books: Ref<BulkUploadBook[]>) {
   // Each call is a paid LLM request, so going back to review never asks twice for the same book.
   const attemptedBookIds = new Set<string>()
   // Parsed only on the book's turn, and kept for the run so a rate-limited retry does not parse again.
-  const epubContextByBookId = new Map<string, Promise<EpubSuggestionContext>>()
+  const epubContextByBookId = new Map<string, Promise<EPUBSuggestionContext>>()
   let runId = 0
 
   function needsSuggestion(book: BulkUploadBook): boolean {
@@ -47,7 +47,7 @@ export function useBulkUploadGenreSuggest(books: Ref<BulkUploadBook[]>) {
     suggestingBookId.value = book.id
     let epubContext = epubContextByBookId.get(book.id)
     if (!epubContext) {
-      epubContext = readBookEpubContext(book)
+      epubContext = readBookEPUBContext(book)
       epubContextByBookId.set(book.id, epubContext)
     }
     const context = await epubContext

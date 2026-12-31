@@ -3,7 +3,7 @@
     <PageHeader :title="nftClassName || classId" />
     <PageBody class="space-y-10 pb-10">
       <BookStatusPendingChangesBar
-        v-if="bookstoreApiStore.isAuthenticated && userIsOwner"
+        v-if="bookstoreAPIStore.isAuthenticated && userIsOwner"
         :changes="changes"
         :audience="changeAudience"
         :sold-count="soldCount"
@@ -59,7 +59,7 @@
       <!-- Nothing mounts before the listing answers: which panes a listing may
          even have is its own answer to give, and the book-shaped ones read the
          chain the moment they mount. -->
-      <template v-if="bookstoreApiStore.isAuthenticated && hasLoadedListing">
+      <template v-if="bookstoreAPIStore.isAuthenticated && hasLoadedListing">
         <!-- Labels only: each pane below mounts on its first visit and then stays
            mounted (v-show), so edits survive visiting another tab while they
            wait in the bar and an unopened tab fetches nothing. -->
@@ -86,7 +86,7 @@
             :sold-count="soldCount"
             :file-links="chainFileLinks"
             :saved-file-urls="chainSavedFileUrls"
-            :cover-url="chainCoverUrl"
+            :cover-url="chainCoverURL"
             :is-cover-pending="isCoverPending"
             @cover-replaced="handleCoverReplaced"
             @files-replaced="handleFilesReplaced"
@@ -102,7 +102,7 @@
           <BookStatusBookTechnicalDetailsCard
             :class-id="classId"
             :can-edit="userIsOwner"
-            :cover-url="chainCoverUrl"
+            :cover-url="chainCoverURL"
             :file-links="chainFileLinks"
             :file-links-error="fileLinksError"
           />
@@ -219,7 +219,7 @@
             :owner-wallet="ownerWallet"
             :is-merch="isMerch"
             :book-name="nftClassName"
-            @reduce-pending-nft="handleReducePendingNft"
+            @reduce-pending-nft="handleReducePendingNFT"
             @shipped="handleShipped"
           />
           <BookStatusPurchaseLinksCard
@@ -246,28 +246,28 @@ import type { PriceFormItem } from '~/types/publish'
 import type { BookEditEditionChange } from '~/composables/useBookEditChanges'
 import { mapListingPriceToFormItem, mapPriceFormItemsToPayload, hasFreeEditionDraft, getSoldCount } from '~/utils/listing'
 import { isBookUnlistedDraft } from '~/utils/listing-status'
-import { getCoverUrlErrorKey, hasContentFingerprint } from '~/utils/iscn'
-import { getReservedNftCount, isSameWallet, pollUntilConfirmed } from '~/utils/ownership-transfer'
-import type { IscnFileLinks, IscnFileLinksContext } from '~/utils/iscnFileLinks'
+import { getCoverURLErrorKey, hasContentFingerprint } from '~/utils/iscn'
+import { getReservedNFTCount, isSameWallet, pollUntilConfirmed } from '~/utils/ownership-transfer'
+import type { ISCNFileLinks, ISCNFileLinksContext } from '~/utils/iscnFileLinks'
 import type { StoreMetadataConflict, StoreMetadataDriftField } from '~/utils/store-metadata-drift'
 import { STOCK_BALANCE_UNKNOWN } from '~/constant'
 
 const { t: $t } = useI18n()
 
 const { BOOK3_URL } = useRuntimeConfig().public
-const apiFetch = useLikeCoApiFetch()
-const bookstoreApiStore = useBookstoreApiStore()
-const { updateBookListingSetting, updateEditionPrice, uploadSignImages } = bookstoreApiStore
-const nftStore = useNftStore()
-const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+const apiFetch = useLikeCoAPIFetch()
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { updateBookListingSetting, updateEditionPrice, uploadSignImages } = bookstoreAPIStore
+const nftStore = useNFTStore()
+const { wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
 const { lazyFetchClassMetadataById } = nftStore
 const { getBalanceOf, getClassOwner } = useNFTContractReader()
 const { showSuccessToast, showErrorToast } = useToastComposable()
 const {
   syncOwnership,
   fetchPendingSyncWallet,
-  fetchReservedNftHolder,
-  transferReservedNftOrWarn,
+  fetchReservedNFTHolder,
+  transferReservedNFTOrWarn,
 } = useBookOwnershipTransfer()
 
 const route = useRoute()
@@ -295,23 +295,23 @@ const hasLoadedListing = ref(false)
 const listingWallet = ref<string>()
 
 // What BookDetailsSection exposes to the save orchestration.
-interface BookDetailsSectionApi {
+interface BookDetailsSectionAPI {
   isChainDirty: boolean
   changedFields: string[]
   storeSourcedFields: StoreMetadataDriftField[]
   storeConflicts: StoreMetadataConflict[]
   coverUrl: string
-  setCoverUrl: (coverUrl: string) => void
-  fileLinks: IscnFileLinksContext
+  setCoverURL: (coverUrl: string) => void
+  fileLinks: ISCNFileLinksContext
   savedFileUrls: string[]
-  setFiles: (links: IscnFileLinks) => void
+  setFiles: (links: ISCNFileLinks) => void
   saveChain: () => Promise<boolean>
   discardChain: () => Promise<void>
 }
 // shallowRef, not ref: ref() deep-unwraps, which would turn the refs inside
 // fileLinks into the plain arrays they are not — and then FileLinksFields'
 // contentFingerprints.value.push() has no .value to push through.
-const detailsSectionRef = shallowRef<BookDetailsSectionApi | null>(null)
+const detailsSectionRef = shallowRef<BookDetailsSectionAPI | null>(null)
 
 // The bookstore holds metadata that disagrees with the chain rather than merely
 // filling a gap; only the author can pick a side, so 狀態與摘要 lists it as a todo.
@@ -320,7 +320,7 @@ const hasStoreMetadataMismatch = computed(() => !!detailsSectionRef.value?.store
 // 書檔 lists the chain form's file rows and 技術資料 hand-edits them; 書籍資料
 // owns them, so both read its form rather than fetching their own copy.
 const chainFileLinks = computed(() => detailsSectionRef.value?.fileLinks ?? null)
-const chainCoverUrl = computed(() => detailsSectionRef.value?.coverUrl ?? '')
+const chainCoverURL = computed(() => detailsSectionRef.value?.coverUrl ?? '')
 const chainSavedFileUrls = computed<string[]>(() => detailsSectionRef.value?.savedFileUrls ?? [])
 // The cover is one key in the chain form's own diff, so 書檔's badge and the save
 // bar's 封面圖片 entry are the same fact rather than two comparisons to keep aligned.
@@ -456,11 +456,11 @@ const nftClassName = computed(() => (isMerch.value
   ? classListingInfo.value.name
   : nftStore.getClassMetadataById(classId.value as string)?.name))
 const affiliationLink = computed(() => {
-  const baseUrl = `${BOOK3_URL}/store/${classId.value}`
+  const baseURL = `${BOOK3_URL}/store/${classId.value}`
   if (publicLikerId.value) {
-    return `${baseUrl}?from=@${publicLikerId.value}`
+    return `${baseURL}?from=@${publicLikerId.value}`
   }
-  return baseUrl
+  return baseURL
 })
 const ownerWallet = computed(() => classListingInfo?.value?.ownerWallet)
 const userIsOwner = computed(() => !!sessionWallet.value && ownerWallet.value === sessionWallet.value)
@@ -548,7 +548,7 @@ async function calculateStock() {
   const wallet = sessionWallet.value
   const [count, reservedNftHolder] = await Promise.all([
     getBalanceOf(classId.value, wallet as string),
-    fetchReservedNftHolder(classId.value).catch(() => undefined),
+    fetchReservedNFTHolder(classId.value).catch(() => undefined),
   ])
   // A switch of account mid-read leaves the newer calculation to answer.
   if (wallet !== sessionWallet.value) { return }
@@ -557,19 +557,19 @@ async function calculateStock() {
     stockBalance.value = STOCK_BALANCE_UNKNOWN
     return
   }
-  const reservedNftCount = getReservedNftCount(reservedNftHolder, wallet)
+  const reservedNFTCount = getReservedNFTCount(reservedNftHolder, wallet)
   const manuallyAssignedNFTCount = prices.value
     .filter(price => !price.isAutoDeliver)
     .reduce((total, price) => total + (price.stock || 0), 0)
-  stockBalance.value = (Number(count) - manuallyAssignedNFTCount - reservedNftCount - pendingNFTCount) || 0
+  stockBalance.value = (Number(count) - manuallyAssignedNFTCount - reservedNFTCount - pendingNFTCount) || 0
 }
 
-function handleCoverReplaced(coverUrl: string) {
-  detailsSectionRef.value?.setCoverUrl(coverUrl)
+function handleCoverReplaced(coverURL: string) {
+  detailsSectionRef.value?.setCoverURL(coverURL)
   coverError.value = ''
 }
 
-function handleFilesReplaced(links: IscnFileLinks) {
+function handleFilesReplaced(links: ISCNFileLinks) {
   detailsSectionRef.value?.setFiles(links)
 }
 
@@ -668,7 +668,7 @@ async function syncPendingOwnership() {
   try {
     await syncOwnership(classId.value, { newOwnerWallet, txHash: pendingSyncTxHash.value })
     if (checkId !== ownershipCheckId) { return }
-    await transferReservedNftOrWarn({
+    await transferReservedNFTOrWarn({
       classId: classId.value,
       fromWallet: fromWallet as `0x${string}`,
       toWallet: newOwnerWallet as `0x${string}`,
@@ -693,7 +693,7 @@ async function handleOwnershipTransferred(recipient: string) {
   await navigateTo(localeRoute({ name: 'my-books' }))
 }
 
-function handleReducePendingNft() {
+function handleReducePendingNFT() {
   classListingInfo.value.pendingNFTCount = (classListingInfo.value.pendingNFTCount || 0) - 1
 }
 
@@ -737,7 +737,7 @@ async function saveAllChanges() {
   // can no longer address either error to a field of its own, and a save that
   // refuses has to say where the fix is.
   if (details?.isChainDirty) {
-    const coverErrorKey = getCoverUrlErrorKey(details.coverUrl)
+    const coverErrorKey = getCoverURLErrorKey(details.coverUrl)
     coverError.value = coverErrorKey ? $t(coverErrorKey) : ''
     if (coverError.value) { return failOnDetailsTab(coverError.value) }
 
@@ -835,7 +835,7 @@ async function saveAllChanges() {
 function handleGroupSaveError(group: string, err: unknown) {
   // eslint-disable-next-line no-console
   console.error(err)
-  const error = getApiErrorMessage(err, $t)
+  const error = getAPIErrorMessage(err, $t)
   showErrorToast($t('status_page.save_group_failed', { group, error }), { duration: 5000 })
 }
 

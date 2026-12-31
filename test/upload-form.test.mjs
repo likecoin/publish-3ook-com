@@ -32,9 +32,9 @@ Object.assign(globalThis, {
   }),
   useEbookProcessing: () => ({
     epubMetadataList: ref([]),
-    validateEpub: async () => ({ hasIssues: false }),
+    validateEPUB: async () => ({ hasIssues: false }),
     processEPub: async ({ file }) => calls.epubs.push(file),
-    processPdf: async ({ file }) => {
+    processPDF: async ({ file }) => {
       calls.pdfs.push(file)
       return {}
     },
@@ -45,7 +45,7 @@ Object.assign(globalThis, {
     fileSHA256: `sha-${file.name}`,
     ipfsHash: `ipfs-${file.name}`,
   }),
-  fileToDataUrl: async file => `data:${file.type};base64,`,
+  fileToDataURL: async file => `data:${file.type};base64,`,
 })
 
 const { useManualCover } = await import('../app/composables/useManualCover.ts')

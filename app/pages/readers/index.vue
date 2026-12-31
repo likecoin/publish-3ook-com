@@ -199,7 +199,7 @@
 <script setup lang="ts">
 const { t: $t } = useI18n()
 
-const bookstoreApiStore = useBookstoreApiStore()
+const bookstoreAPIStore = useBookstoreAPIStore()
 
 const {
   ordersStore,
@@ -232,7 +232,7 @@ watch(currentPage, (newPage: number) => {
 })
 
 onMounted(async () => {
-  if (bookstoreApiStore.isAuthenticated) {
+  if (bookstoreAPIStore.isAuthenticated) {
     await loadReadersData()
   }
 })

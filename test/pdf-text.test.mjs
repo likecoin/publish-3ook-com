@@ -6,7 +6,7 @@ import {
   PDF_TEXT_MIN_CHARS_PER_PAGE,
   PDF_TEXT_SAMPLE_PAGES,
   PDF_TEXT_MAX_UNMAPPED_RATIO,
-  samplePdfPageNumbers,
+  samplePDFPageNumbers,
   hasSearchableText,
   countPagesWithText,
   legibleCharCount,
@@ -14,7 +14,7 @@ import {
 } from '../app/utils/pdf-text.ts'
 
 const sample = (pageCount, size = PDF_TEXT_SAMPLE_PAGES) =>
-  samplePdfPageNumbers(pageCount, size)
+  samplePDFPageNumbers(pageCount, size)
 
 // A page of prose, and a page carrying nothing but a stamped folio.
 const PROSE = 900
@@ -65,8 +65,8 @@ test('has nothing to sample in a document of one page or less', () => {
 // Production never passes a size — useEbookProcessing calls it with the page
 // count alone — so the default is the only path that ships.
 test('defaults to the shipped sample size', () => {
-  assert.deepEqual(samplePdfPageNumbers(100), sample(100, PDF_TEXT_SAMPLE_PAGES))
-  assert.equal(samplePdfPageNumbers(100).length, PDF_TEXT_SAMPLE_PAGES)
+  assert.deepEqual(samplePDFPageNumbers(100), sample(100, PDF_TEXT_SAMPLE_PAGES))
+  assert.equal(samplePDFPageNumbers(100).length, PDF_TEXT_SAMPLE_PAGES)
 })
 
 test('refuses to sample when asked for no pages', () => {

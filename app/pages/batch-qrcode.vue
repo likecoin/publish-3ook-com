@@ -116,7 +116,7 @@ const { BOOK3_URL } = useRuntimeConfig().public
 
 const { showErrorToast } = useToastComposable()
 
-const { csvInput, csvInputPlaceholder, handleFileChange, parseKeyUrlCsv } = useCsvKeyUrlInput({
+const { csvInput, csvInputPlaceholder, handleFileChange, parseKeyURLCSV } = useCSVKeyURLInput({
   sessionKey: SESSION_KEY_BATCH_QRCODE,
   onLoaded: () => {
     nextTick(() => {
@@ -169,7 +169,7 @@ function getQRCodeStyleOptions() {
 
 async function drawQRCodes() {
   try {
-    urlItems.value = parseKeyUrlCsv()
+    urlItems.value = parseKeyURLCSV()
   }
   catch (error) {
     // eslint-disable-next-line no-console

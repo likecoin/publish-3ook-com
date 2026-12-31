@@ -125,7 +125,7 @@ import type { PayoutData, PayoutItemDetail } from '~/types'
 
 const { t: $t } = useI18n()
 
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 
 const route = useRoute()
 const payoutId = ref(route.params.payoutId as string)

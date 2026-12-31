@@ -1,6 +1,6 @@
 import type { Book, NavItem } from '@likecoin/epub-ts'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { FileRecord, EpubMetadata, EpubSpineItem } from '~/types'
+import type { FileRecord, EPUBMetadata, EPUBSpineItem } from '~/types'
 import {
   EBOOK_FILE_TYPES,
   GENERATED_COVER_SUFFIX,
@@ -8,11 +8,11 @@ import {
   PDF_COVER_MAX_SCALE,
   PDF_COVER_JPEG_QUALITY,
 } from '~/constant'
-import { getPdfDocument } from '~/utils/pdf'
-import { sanitizePdfTitle, sanitizePdfAuthor } from '~/utils/pdf-metadata'
+import { getPDFDocument } from '~/utils/pdf'
+import { sanitizePDFTitle, sanitizePDFAuthor } from '~/utils/pdf-metadata'
 import {
   PDF_TEXT_MIN_CHARS_PER_PAGE,
-  samplePdfPageNumbers,
+  samplePDFPageNumbers,
   hasSearchableText,
   countPagesWithText,
   legibleCharCount,
@@ -36,7 +36,7 @@ const PDF_EXCERPT_PROBE_MIN_CHARS = 200
 // excerpt of the opening documents for AI metadata suggestions.
 async function extractSpineData(
   book: Book,
-): Promise<{ spineItems: EpubSpineItem[], contentExcerpt: string }> {
+): Promise<{ spineItems: EPUBSpineItem[], contentExcerpt: string }> {
   const labelByHref = new Map<string, string>()
   const labelByFilename = new Map<string, string>()
   const collectTocLabels = (items: NavItem[]) => {
@@ -57,7 +57,7 @@ async function extractSpineData(
   if (!archive) { return { spineItems: [], contentExcerpt: '' } }
 
   const parser = new DOMParser()
-  const spineItems: EpubSpineItem[] = []
+  const spineItems: EPUBSpineItem[] = []
   let excerpt = ''
   for (const item of book.spine?.items || []) {
     const href = item.href?.split('#')[0]
@@ -99,7 +99,7 @@ function tocToMarkdown(items: NavItem[], indent = 0): string {
 }
 
 // The EPUB context the AI metadata suggestion reads, for hosts that need only that, not all of processEPub.
-export async function readEpubSuggestionContext(
+export async function readEPUBSuggestionContext(
   file: Blob,
 ): Promise<{ tableOfContents?: string, contentExcerpt?: string }> {
   const { default: ePub } = await import('@likecoin/epub-ts')
@@ -118,7 +118,7 @@ export async function readEpubSuggestionContext(
   }
 }
 
-async function readPdfPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
+async function readPDFPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
   const page = await pdf.getPage(pageNumber)
   const { items } = await page.getTextContent()
   // Items are positioned runs, not words, so join with a space and collapse
@@ -132,48 +132,48 @@ async function readPdfPageText(pdf: PDFDocumentProxy, pageNumber: number): Promi
 
 // The two ways a PDF can fail a reader, per page: a scan has no characters, and
 // a file whose fonts carry no ToUnicode has plenty that decode to nothing.
-interface PdfPageStat {
+interface PDFPageStat {
   chars: number
   legibleChars: number
 }
 
 // Undefined where the file would not open or reading it threw — see FileRecord,
 // which carries both to the author on the same terms.
-interface PdfTextLayerVerdict {
+interface PDFTextLayerVerdict {
   hasSearchableText?: boolean
   hasLegibleText?: boolean
 }
 
-function toPdfPageStat(pageText: string): PdfPageStat {
+function toPDFPageStat(pageText: string): PDFPageStat {
   return { chars: pageText.length, legibleChars: legibleCharCount(pageText) }
 }
 
-const hasTextLayer = (stats: PdfPageStat[]) =>
+const hasTextLayer = (stats: PDFPageStat[]) =>
   hasSearchableText(stats.map(stat => stat.chars))
 
-const hasLegibleTextLayer = (stats: PdfPageStat[]) =>
+const hasLegibleTextLayer = (stats: PDFPageStat[]) =>
   hasSearchableText(stats.map(stat => stat.legibleChars))
 
 // Held to the same floor as every other rule here: a half-title carrying one
 // PUA ornament is entirely unmapped over three characters, and would otherwise
 // buy the probe for a book with nothing wrong with it. A blank page is neither
 // garbled nor legible — books have blank pages.
-const isPageGarbled = (stat: PdfPageStat) =>
+const isPageGarbled = (stat: PDFPageStat) =>
   stat.chars >= PDF_TEXT_MIN_CHARS_PER_PAGE && stat.legibleChars === 0
 
 // The PDF counterpart of extractSpineData's excerpt half, feeding the same AI
 // metadata suggestion. The per-page stats are the same walk's answer to whether
-// the file carries a text layer, and whether it can be read — see processPdf.
-async function extractPdfExcerpt(
+// the file carries a text layer, and whether it can be read — see processPDF.
+async function extractPDFExcerpt(
   pdf: PDFDocumentProxy,
-): Promise<{ excerpt: string, pageStats: PdfPageStat[] }> {
+): Promise<{ excerpt: string, pageStats: PDFPageStat[] }> {
   let excerpt = ''
   let charsSeen = 0
-  const pageStats: PdfPageStat[] = []
+  const pageStats: PDFPageStat[] = []
   const pageCount = Math.min(pdf.numPages, PDF_EXCERPT_MAX_PAGES)
   for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
-    const pageText = await readPdfPageText(pdf, pageNumber)
-    const stat = toPdfPageStat(pageText)
+    const pageText = await readPDFPageText(pdf, pageNumber)
+    const stat = toPDFPageStat(pageText)
     pageStats.push(stat)
     charsSeen += stat.chars
     // A garbled page is skipped rather than stopped on: the pages after it may
@@ -199,18 +199,18 @@ async function extractPdfExcerpt(
 // front, so on its own it would call a book that opens on full-page plates a
 // scan. Cheapest on the scan — an image-only page has no embedded font, so
 // getTextContent fetches no cmap — and eight pages either way.
-async function probePdfTextLayer(
+async function probePDFTextLayer(
   pdf: PDFDocumentProxy,
-  excerptStats: PdfPageStat[],
-): Promise<PdfPageStat[]> {
-  const pageStats: PdfPageStat[] = []
-  for (const pageNumber of samplePdfPageNumbers(pdf.numPages)) {
+  excerptStats: PDFPageStat[],
+): Promise<PDFPageStat[]> {
+  const pageStats: PDFPageStat[] = []
+  for (const pageNumber of samplePDFPageNumbers(pdf.numPages)) {
     // The walk read pages 1..n of this same document with this same function,
     // so a sampled page it already covered costs nothing to reuse — on a book
     // short enough that the sample falls inside the walk, all of them do.
     // `??` and not `||`: an all-zero stat is an answer, not a missing one.
     pageStats.push(
-      excerptStats[pageNumber - 1] ?? toPdfPageStat(await readPdfPageText(pdf, pageNumber)),
+      excerptStats[pageNumber - 1] ?? toPDFPageStat(await readPDFPageText(pdf, pageNumber)),
     )
   }
   return pageStats
@@ -232,14 +232,14 @@ async function probePdfTextLayer(
 // Joining the two would let a long stretch of plates outvote a body the probe
 // found to be all text. The walk is the fallback only for a document too short
 // to have anything to probe.
-async function samplePdfTextLayer(
+async function samplePDFTextLayer(
   pdf: PDFDocumentProxy,
-  excerptStats: PdfPageStat[],
-): Promise<{ stats: PdfPageStat[], source: 'excerpt' | 'probe' }> {
+  excerptStats: PDFPageStat[],
+): Promise<{ stats: PDFPageStat[], source: 'excerpt' | 'probe' }> {
   if (hasTextLayer(excerptStats) && !excerptStats.some(isPageGarbled)) {
     return { stats: excerptStats, source: 'excerpt' }
   }
-  const stats = await probePdfTextLayer(pdf, excerptStats)
+  const stats = await probePDFTextLayer(pdf, excerptStats)
   return stats.length
     ? { stats, source: 'probe' }
     : { stats: excerptStats, source: 'excerpt' }
@@ -259,14 +259,14 @@ interface UseEbookProcessingOptions {
 export function useEbookProcessing(options: UseEbookProcessingOptions) {
   const { t: $t } = useI18n()
 
-  const epubMetadataList = ref<EpubMetadata[]>([])
+  const epubMetadataList = ref<EPUBMetadata[]>([])
 
   // False when the cover could not be hashed. Names and types the file here so
   // GENERATED_COVER_SUFFIX and the MIME type cannot drift apart.
   const attachCover = async (
     blob: Blob,
     baseName: string,
-    metadata: EpubMetadata,
+    metadata: EPUBMetadata,
   ): Promise<boolean> => {
     const coverFile = new File(
       [blob],
@@ -293,7 +293,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     // hashes, so an unreadable one must not cost the entry its spine
     // items and excerpt.
     try {
-      coverFileRecord.fileData = await fileToDataUrl(coverFile)
+      coverFileRecord.fileData = await fileToDataURL(coverFile)
       metadata.coverData = coverFileRecord.fileData
     }
     catch (coverError) {
@@ -320,7 +320,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     return formattedLanguage
   }
 
-  const validateEpub = async (buffer: ArrayBuffer): Promise<{ errors: string, warnings: string, hasIssues: boolean }> => {
+  const validateEPUB = async (buffer: ArrayBuffer): Promise<{ errors: string, warnings: string, hasIssues: boolean }> => {
     try {
       const { EpubCheck } = await import('@likecoin/epubcheck-ts')
       const result = await EpubCheck.validate(new Uint8Array(buffer))
@@ -371,7 +371,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
       // Named up front, not inside the metadata branch: this is what ties the
       // entry and its extracted cover to the file, and an EPUB that declares no
       // metadata at all still has both.
-      const epubMetadata: EpubMetadata = { epubFileName: file.name }
+      const epubMetadata: EPUBMetadata = { epubFileName: file.name }
 
       // Get metadata
       const metadata = book.packaging?.metadata
@@ -420,9 +420,9 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
       }
 
       // Get cover file
-      const coverUrl = await book.coverUrl()
-      if (coverUrl) {
-        const response = await fetch(coverUrl)
+      const coverURL = await book.coverUrl()
+      if (coverURL) {
+        const response = await fetch(coverURL)
         const blobData = await response.blob()
         if (blobData) {
           await attachCover(blobData, metadata?.title || 'cover', epubMetadata)
@@ -440,7 +440,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
   // Filtered before reaching the form; see ~/utils/pdf-metadata for why. Left
   // unset rather than blanked, so seedDetailsFromMetadata only marks a field
   // prefilled-from-file when the file really supplied it.
-  const applyPdfInfo = async (pdf: PDFDocumentProxy, metadata: EpubMetadata) => {
+  const applyPDFInfo = async (pdf: PDFDocumentProxy, metadata: EPUBMetadata) => {
     // pdf.js types `info` as bare Object: it mirrors whatever the information
     // dictionary held, so every entry is optional and untyped. XMP is not
     // consulted — across the sample its dc:title never differed from Title.
@@ -450,8 +450,8 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     const rawTitle = typeof info?.Title === 'string' ? info.Title : ''
     const rawAuthor = typeof info?.Author === 'string' ? info.Author : ''
 
-    const title = sanitizePdfTitle(rawTitle)
-    const author = sanitizePdfAuthor(rawAuthor)
+    const title = sanitizePDFTitle(rawTitle)
+    const author = sanitizePDFAuthor(rawAuthor)
     const language = formatLanguage(
       typeof info?.Language === 'string' ? info.Language.trim() : '')
     if (title) { metadata.title = title }
@@ -469,7 +469,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     })
   }
 
-  const applyPdfCover = async (pdf: PDFDocumentProxy, file: File, metadata: EpubMetadata) => {
+  const applyPDFCover = async (pdf: PDFDocumentProxy, file: File, metadata: EPUBMetadata) => {
     const page = await pdf.getPage(1)
     const unscaled = page.getViewport({ scale: 1 })
     const viewport = page.getViewport({
@@ -497,12 +497,12 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     }
   }
 
-  const judgePdfTextLayer = async (
+  const judgePDFTextLayer = async (
     pdf: PDFDocumentProxy,
-    excerptStats: PdfPageStat[],
-  ): Promise<PdfTextLayerVerdict> => {
+    excerptStats: PDFPageStat[],
+  ): Promise<PDFTextLayerVerdict> => {
     try {
-      const { stats, source } = await samplePdfTextLayer(pdf, excerptStats)
+      const { stats, source } = await samplePDFTextLayer(pdf, excerptStats)
       // No sample at all means no verdict, which is not the same as "scan".
       if (!stats.length) { return {} }
       const searchable = hasTextLayer(stats)
@@ -534,12 +534,12 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
   // without a cover or metadata, and validateFiles then asks the author for a
   // cover. That path is recoverable, so it stays silent rather than raising
   // onError.
-  const processPdf = async (
+  const processPDF = async (
     { buffer, file }: { buffer: ArrayBuffer, file: File },
-  ): Promise<PdfTextLayerVerdict> => {
+  ): Promise<PDFTextLayerVerdict> => {
     let pdf: PDFDocumentProxy
     try {
-      pdf = await getPdfDocument(buffer)
+      pdf = await getPDFDocument(buffer)
     }
     catch (error) {
       // eslint-disable-next-line no-console
@@ -550,14 +550,14 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
     try {
       // Named after the PDF so removeMetadataForDeletedFile can find this entry
       // again; without it a deleted PDF would leave its cover behind.
-      const metadata: EpubMetadata = { epubFileName: file.name }
+      const metadata: EPUBMetadata = { epubFileName: file.name }
 
       // Three independent best-effort steps, ordered by how soon the author
       // sees the result: the Info fields seed the next step's form, the cover
       // lands in the file list as it renders, and nothing reads the excerpt
       // until the AI suggestion two steps later.
       try {
-        await applyPdfInfo(pdf, metadata)
+        await applyPDFInfo(pdf, metadata)
       }
       catch (infoError) {
         // eslint-disable-next-line no-console
@@ -565,19 +565,19 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
       }
 
       try {
-        await applyPdfCover(pdf, file, metadata)
+        await applyPDFCover(pdf, file, metadata)
       }
       catch (coverError) {
         // eslint-disable-next-line no-console
         console.warn('Failed to extract a cover from the PDF:', coverError)
       }
 
-      let excerptStats: PdfPageStat[] = []
+      let excerptStats: PDFPageStat[] = []
       try {
         // Left unset when the PDF is a scan or reads as glyph indices:
         // handleFilesCollected merges this entry over the last one, so an empty
         // string would blank an excerpt an earlier pass had read.
-        const { excerpt, pageStats } = await extractPdfExcerpt(pdf)
+        const { excerpt, pageStats } = await extractPDFExcerpt(pdf)
         excerptStats = pageStats
         if (excerpt) { metadata.contentExcerpt = excerpt }
       }
@@ -598,7 +598,7 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
         epubMetadataList.value.push(metadata)
       }
 
-      return await judgePdfTextLayer(pdf, excerptStats)
+      return await judgePDFTextLayer(pdf, excerptStats)
     }
     finally {
       // A book-sized PDF stays resident in the worker until destroyed. Caught
@@ -611,28 +611,28 @@ export function useEbookProcessing(options: UseEbookProcessingOptions) {
   const removeMetadataForDeletedFile = (removedFile: FileRecord) => {
     if (removedFile.fileType?.startsWith('image/')) {
       epubMetadataList.value = epubMetadataList.value
-        .map((metadata: EpubMetadata) => {
+        .map((metadata: EPUBMetadata) => {
           if (metadata.thumbnailIpfsHash === removedFile.ipfsHash) {
             return { ...metadata, thumbnailIpfsHash: null, coverData: null }
           }
           return metadata
         })
-        .filter((metadata: EpubMetadata) =>
+        .filter((metadata: EPUBMetadata) =>
           metadata.epubFileName || metadata.thumbnailIpfsHash,
         )
     }
     else if (removedFile.fileType && EBOOK_FILE_TYPES.includes(removedFile.fileType)) {
       epubMetadataList.value = epubMetadataList.value.filter(
-        (metadata: EpubMetadata) => metadata.epubFileName !== removedFile.fileName,
+        (metadata: EPUBMetadata) => metadata.epubFileName !== removedFile.fileName,
       )
     }
   }
 
   return {
     epubMetadataList,
-    validateEpub,
+    validateEPUB,
     processEPub,
-    processPdf,
+    processPDF,
     removeMetadataForDeletedFile,
   }
 }

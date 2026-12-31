@@ -11,8 +11,8 @@ export const useWalletStore = defineStore('wallet', () => {
   const { disconnectAsync: wagmiDisconnect } = useDisconnect()
   const { address, isConnected, chain } = useConnection()
   const { signMessageAsync } = useSignMessage()
-  const bookstoreApiStore = useBookstoreApiStore()
-  const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+  const bookstoreAPIStore = useBookstoreAPIStore()
+  const { wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
   const { LIKECOIN_V3_BOOK_MIGRATION_SITE_URL } = useRuntimeConfig().public
   const { $wagmiConfig } = useNuxtApp()
 
@@ -32,13 +32,13 @@ export const useWalletStore = defineStore('wallet', () => {
   const getLikeCoinV3BookMigrationSiteURL = computed(() => ({ utmSource }: { utmSource?: string } = {}) => {
     const { locale } = useI18n()
 
-    let baseUrl = LIKECOIN_V3_BOOK_MIGRATION_SITE_URL
+    let baseURL = LIKECOIN_V3_BOOK_MIGRATION_SITE_URL
     if (locale.value === 'en') {
-      baseUrl = `${baseUrl}/en`
+      baseURL = `${baseURL}/en`
     }
 
     const migrationURL = appendUTMParamsToURL({
-      url: baseUrl,
+      url: baseURL,
       source: `publish_${utmSource}`,
       medium: 'publish',
     })
@@ -66,7 +66,7 @@ export const useWalletStore = defineStore('wallet', () => {
         color: 'warning',
       })
 
-      bookstoreApiStore.clearSession()
+      bookstoreAPIStore.clearSession()
       await disconnect()
 
       throw new Error('WALLET_NOT_MATCH')
@@ -361,7 +361,7 @@ export const useWalletStore = defineStore('wallet', () => {
       type ModalResult = { accountId: string, email: string, displayName?: string }
       let modalResult: ModalResult | null = null
       // Close login panel first to avoid focus trap
-      bookstoreApiStore.closeLoginPanel()
+      bookstoreAPIStore.closeLoginPanel()
       await nextTick()
       await new Promise<void>((resolve) => {
         registrationModal.open({

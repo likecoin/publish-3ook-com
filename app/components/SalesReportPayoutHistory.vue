@@ -80,11 +80,11 @@
 import { whenever } from '@vueuse/core'
 import type { PayoutRow } from '~/types'
 
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 const { t: $t } = useI18n()
 
-const bookstoreApiStore = useBookstoreApiStore()
-const { wallet } = storeToRefs(bookstoreApiStore)
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { wallet } = storeToRefs(bookstoreAPIStore)
 const localeRoute = useLocaleRoute()
 const stripeStore = useStripeStore()
 const { getStripeConnectStatusByWallet } = storeToRefs(stripeStore)

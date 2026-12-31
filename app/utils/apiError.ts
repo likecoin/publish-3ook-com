@@ -7,7 +7,7 @@ import { FetchError } from 'ofetch'
  * a bare string for a plain ValidationError, or as JSON *text* when the error
  * carries a payload, since the text/plain header survives `res.json()`.
  */
-export function getApiErrorCode(error: unknown): string | undefined {
+export function getAPIErrorCode(error: unknown): string | undefined {
   const data = error instanceof FetchError ? error.data : undefined
   if (!data) { return undefined }
   if (typeof data === 'object') {
@@ -21,7 +21,7 @@ export function getApiErrorCode(error: unknown): string | undefined {
   try {
     // Matches the object branch above: a body carrying neither field has no code
     // to report, so fall through to the error's own message rather than handing
-    // the author raw JSON — which would also defeat isBatchFatalApiError.
+    // the author raw JSON — which would also defeat isBatchFatalAPIError.
     const parsed = JSON.parse(body) as { error?: string, message?: string }
     return parsed.error || parsed.message || undefined
   }
@@ -54,15 +54,15 @@ const API_ERROR_I18N_KEYS: Record<string, string> = {
  * The daily quota is per wallet per UTC day, so once it is spent nothing else
  * in the run can succeed and continuing only wastes the author's time.
  */
-export function isBatchFatalApiError(error: unknown): boolean {
-  return getApiErrorCode(error) === 'DAILY_QUOTA_EXCEEDED'
+export function isBatchFatalAPIError(error: unknown): boolean {
+  return getAPIErrorCode(error) === 'DAILY_QUOTA_EXCEEDED'
 }
 
-export function getApiErrorMessage(
+export function getAPIErrorMessage(
   error: unknown,
   t: (key: string) => string,
 ): string {
-  const code = getApiErrorCode(error)
+  const code = getAPIErrorCode(error)
   if (code) {
     const key = API_ERROR_I18N_KEYS[code]
     return key ? t(key) : code

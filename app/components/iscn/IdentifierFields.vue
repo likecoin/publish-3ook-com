@@ -71,6 +71,6 @@ const emit = defineEmits<{ applyStoreValue: [field: StoreMetadataDriftField] }>(
 
 const formData = defineModel<ISCNFormData>({ required: true })
 
-const prefilledHint = useIscnPrefilledHint(() => prefilledFields)
-const storeHint = useIscnStoreHint(() => storeSourcedFields)
+const prefilledHint = useISCNPrefilledHint(() => prefilledFields)
+const storeHint = useISCNStoreHint(() => storeSourcedFields)
 </script>

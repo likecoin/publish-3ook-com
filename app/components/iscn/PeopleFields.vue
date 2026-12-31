@@ -57,5 +57,5 @@ const { prefilledFields = [] } = defineProps<{
 
 const formData = defineModel<ISCNFormData>({ required: true })
 
-const prefilledHint = useIscnPrefilledHint(() => prefilledFields)
+const prefilledHint = useISCNPrefilledHint(() => prefilledFields)
 </script>

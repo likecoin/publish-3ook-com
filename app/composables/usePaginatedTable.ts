@@ -158,7 +158,7 @@ export function usePaginatedTable<T>(options: UsePaginatedTableOptions<T>) {
 
   // aria-sort can't reach UTable's <th> from the header slot, so the sort state
   // joins the header button's accessible name instead.
-  function getSortAriaLabel(column: { accessorKey: string, header: string }) {
+  function getSortARIALabel(column: { accessorKey: string, header: string }) {
     if (sortState.value.column !== column.accessorKey || !sortState.value.direction) {
       return column.header
     }
@@ -183,6 +183,6 @@ export function usePaginatedTable<T>(options: UsePaginatedTableOptions<T>) {
     setPage,
     setPageSize,
     getSortIcon,
-    getSortAriaLabel,
+    getSortARIALabel,
   }
 }

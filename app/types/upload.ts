@@ -29,13 +29,13 @@ export interface FileRecord {
 
 // One spine content document of an EPUB, in spine order; sizeBytes is the
 // uncompressed byte size and label is the best-matching ToC title.
-export interface EpubSpineItem {
+export interface EPUBSpineItem {
   href: string
   sizeBytes: number
   label: string
 }
 
-export interface EpubMetadata {
+export interface EPUBMetadata {
   title?: string
   author?: string
   language?: string
@@ -47,7 +47,7 @@ export interface EpubMetadata {
   thumbnailArweaveId?: string | null
   coverData?: string | null
   tableOfContents?: string
-  spineItems?: EpubSpineItem[]
+  spineItems?: EPUBSpineItem[]
   contentExcerpt?: string
 }
 

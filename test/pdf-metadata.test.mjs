@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { sanitizePdfTitle, sanitizePdfAuthor } from '../app/utils/pdf-metadata.ts'
+import { sanitizePDFTitle, sanitizePDFAuthor } from '../app/utils/pdf-metadata.ts'
 
 // Every string below is invented, but each keeps the shape of an Info-dictionary
 // value seen while evaluating this feature, so the filter stays tuned against
@@ -24,7 +24,7 @@ test('keeps titles that read as a book', () => {
     'PROC 2274 - Threshold Signatures and Perfect Ballot Secrecy',
   ]
   for (const title of kept) {
-    assert.equal(sanitizePdfTitle(title), title, title)
+    assert.equal(sanitizePDFTitle(title), title, title)
   }
 })
 
@@ -32,10 +32,10 @@ test('keeps titles that read as a book', () => {
 // book at least as often. Rejecting the overlap cost more real titles than it
 // saved junk, and the junk it caught the identifier rule catches anyway.
 test('keeps a title that happens to match its filename', () => {
-  assert.equal(sanitizePdfTitle('風的南方'), '風的南方')
-  assert.equal(sanitizePdfTitle('99Roads'), '99Roads')
+  assert.equal(sanitizePDFTitle('風的南方'), '風的南方')
+  assert.equal(sanitizePDFTitle('99Roads'), '99Roads')
   assert.equal(
-    sanitizePdfTitle('ACME Certified Solutions Architect - Associate'),
+    sanitizePDFTitle('ACME Certified Solutions Architect - Associate'),
     'ACME Certified Solutions Architect - Associate',
   )
 })
@@ -68,27 +68,27 @@ test('drops export artefacts masquerading as titles', () => {
     'Microsoft Word - CD5678_9012_HK-ZH.doc',
   ]
   for (const title of dropped) {
-    assert.equal(sanitizePdfTitle(title), '', title)
+    assert.equal(sanitizePDFTitle(title), '', title)
   }
 })
 
 test('recovers a real title from behind a source-application prefix', () => {
   assert.equal(
-    sanitizePdfTitle('Microsoft Word - The Harbour Institute of Design'),
+    sanitizePDFTitle('Microsoft Word - The Harbour Institute of Design'),
     'The Harbour Institute of Design',
   )
 })
 
 test('collapses whitespace and enforces the length bounds', () => {
-  assert.equal(sanitizePdfTitle('A   Tale   of  Two'), 'A Tale of Two')
-  assert.equal(sanitizePdfTitle('A'), '')
-  assert.equal(sanitizePdfTitle('x'.repeat(201)), '')
+  assert.equal(sanitizePDFTitle('A   Tale   of  Two'), 'A Tale of Two')
+  assert.equal(sanitizePDFTitle('A'), '')
+  assert.equal(sanitizePDFTitle('x'.repeat(201)), '')
 })
 
 test('keeps author names that read as a byline', () => {
   const kept = ['Sinclair, Rowan', 'Dr. Mira Vance', '林知遠', 'ACME', '城市規劃學會']
   for (const author of kept) {
-    assert.equal(sanitizePdfAuthor(author), author, author)
+    assert.equal(sanitizePDFAuthor(author), author, author)
   }
 })
 
@@ -109,11 +109,11 @@ test('drops the export account rather than publishing it on-chain', () => {
     '12345',
   ]
   for (const author of dropped) {
-    assert.equal(sanitizePdfAuthor(author), '', author)
+    assert.equal(sanitizePDFAuthor(author), '', author)
   }
 })
 
 test('enforces the author length bounds', () => {
-  assert.equal(sanitizePdfAuthor('X'), '')
-  assert.equal(sanitizePdfAuthor('x'.repeat(101)), '')
+  assert.equal(sanitizePDFAuthor('X'), '')
+  assert.equal(sanitizePDFAuthor('x'.repeat(101)), '')
 })

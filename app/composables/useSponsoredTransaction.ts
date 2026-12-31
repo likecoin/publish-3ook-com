@@ -57,13 +57,13 @@ export function useSponsoredTransaction() {
   const config = useRuntimeConfig()
   const { address, connector } = useConnection()
 
-  const alchemyApiKey = computed(() => (config.public.CUSTOM_RPC_URL as string)?.split('/v2/')[1])
+  const alchemyAPIKey = computed(() => (config.public.CUSTOM_RPC_URL as string)?.split('/v2/')[1])
 
   const isLoginWithMagic = computed(() => connector.value?.id === 'magic')
 
   const isSponsoredMode = computed(() =>
     !!isLoginWithMagic.value
-    && !!alchemyApiKey.value
+    && !!alchemyAPIKey.value
     && !!config.public.ALCHEMY_GAS_POLICY_ID,
   )
 
@@ -90,7 +90,7 @@ export function useSponsoredTransaction() {
     const { WalletClientSigner, alchemy, base, baseSepolia, createSmartWalletClient: create } = alchemyModules
 
     const alchemyChain = config.public.IS_TESTNET ? baseSepolia : base
-    const apiKey = alchemyApiKey.value!
+    const apiKey = alchemyAPIKey.value!
 
     const walletClient = createWalletClient({
       chain: alchemyChain,

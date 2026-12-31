@@ -3,13 +3,13 @@
 // login/logout without re-creating the instance.
 let apiFetch: typeof $fetch | undefined
 
-export function useLikeCoApiFetch(): typeof $fetch {
+export function useLikeCoAPIFetch(): typeof $fetch {
   if (!apiFetch) {
     const { LIKE_CO_API } = useRuntimeConfig().public
     apiFetch = $fetch.create({
       baseURL: LIKE_CO_API as string,
       onRequest({ options }) {
-        const { token } = useBookstoreApiStore()
+        const { token } = useBookstoreAPIStore()
         if (token) {
           options.headers.set('Authorization', `Bearer ${token}`)
         }

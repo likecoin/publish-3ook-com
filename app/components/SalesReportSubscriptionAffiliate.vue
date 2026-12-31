@@ -82,7 +82,7 @@
 import { whenever } from '@vueuse/core'
 import type { SubscriptionAffiliateReport, SubscriptionAffiliateRow } from '~/types'
 
-const apiFetch = useLikeCoApiFetch()
+const apiFetch = useLikeCoAPIFetch()
 const { t: $t } = useI18n()
 
 const { showErrorToast } = useToastComposable()

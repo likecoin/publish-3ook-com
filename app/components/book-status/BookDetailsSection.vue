@@ -90,7 +90,7 @@ import type { ISCNFormData, ClassMetadata } from '~/types/iscn'
 import type ISCNForm from '~/components/ISCNForm.vue'
 import type { BookListingSettingsContext } from '~/composables/useBookListingSettings'
 import { shouldHideDownload, createEmptyISCNFormData } from '~/utils/iscn'
-import { mergeIscnFileLinks, type IscnFileLinks, type IscnFileLinksContext } from '~/utils/iscnFileLinks'
+import { mergeISCNFileLinks, type ISCNFileLinks, type ISCNFileLinksContext } from '~/utils/iscnFileLinks'
 import { resolveShortDescription } from '~/utils/description'
 import {
   getStoreMetadataDrift,
@@ -101,8 +101,8 @@ import { MAX_DESCRIPTION_LENGTH, MAX_BOOK_KEYWORDS, BOOK_CATEGORY_VALUES } from 
 
 const { t: $t } = useI18n()
 
-const bookstoreApiStore = useBookstoreApiStore()
-const { wallet: sessionWallet } = storeToRefs(bookstoreApiStore)
+const bookstoreAPIStore = useBookstoreAPIStore()
+const { wallet: sessionWallet } = storeToRefs(bookstoreAPIStore)
 // The connected wallet, which is what the recent-genre list is keyed on — not
 // sessionWallet above, whose address the chips in ISCNForm never read.
 const { wallet } = storeToRefs(useWalletStore())
@@ -309,19 +309,19 @@ watch(iscnFormRef, (form) => {
   })
 })
 
-const coverUrl = computed(() => iscnFormData.value.coverUrl)
+const coverURL = computed(() => iscnFormData.value.coverUrl)
 
 // The 書檔 tab owns the cover but not the transaction that writes it, so it
 // hands the new URL here, where it joins the rest of the chain diff.
-function setCoverUrl(url: string) {
+function setCoverURL(url: string) {
   iscnFormData.value.coverUrl = url
 }
 
 // Same hand-off for a replaced book file. Merged rather than assigned: the
 // replacement covers one format, and the rest of a published book's files have
 // readers depending on them.
-function setFiles(incoming: IscnFileLinks) {
-  const merged = mergeIscnFileLinks(iscnFormData.value, incoming)
+function setFiles(incoming: ISCNFileLinks) {
+  const merged = mergeISCNFileLinks(iscnFormData.value, incoming)
   iscnFormData.value.downloadableUrls = merged.downloadableUrls
   iscnFormData.value.contentFingerprints = merged.contentFingerprints
 }
@@ -329,7 +329,7 @@ function setFiles(incoming: IscnFileLinks) {
 // Handed to 書檔's 技術資料 drawer, which edits the rows in place — they are
 // the chain form's own arrays, which is what the pending-changes ledger diffs.
 // A stable object of refs, so the drawer keeps working across a metadata reload.
-const fileLinks: IscnFileLinksContext = {
+const fileLinks: ISCNFileLinksContext = {
   downloadableUrls: computed(() => iscnFormData.value.downloadableUrls),
   contentFingerprints: computed(() => iscnFormData.value.contentFingerprints),
 }
@@ -411,8 +411,8 @@ defineExpose({
   changedFields,
   storeSourcedFields,
   storeConflicts,
-  coverUrl,
-  setCoverUrl,
+  coverUrl: coverURL,
+  setCoverURL,
   fileLinks,
   savedFileUrls,
   setFiles,
