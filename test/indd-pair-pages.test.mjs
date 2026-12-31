@@ -20,9 +20,10 @@ test('a book is in place where its stories begin on the pages told', () => {
 
 test('files put together page by page are told of, with the pages that were not matched', () => {
   const pair = { name: 'a.indd', pages: ['11', '12', '13', '14'], pdfPages: 6 }
-  assert.deepEqual(pairedItems([{ ...pair, aligned: null }]), [])
-  assert.deepEqual(pairedItems([{ ...pair, aligned: { own: [1, 2, 3, 4], added: [], unsure: [] } }]), [])
-  const [item] = pairedItems([{ ...pair, aligned: { own: [1, 2, null, 6], added: [3], unsure: [4, 5] } }])
+  const read = { layout: { pages }, keptPages: [2] }
+  assert.deepEqual(pairedItems([{ ...pair, aligned: null }], read), [])
+  assert.deepEqual(pairedItems([{ ...pair, aligned: { own: [1, 2, 3, 4], added: [], unsure: [] } }], read), [])
+  const [item] = pairedItems([{ ...pair, aligned: { own: [1, 2, null, 6], added: [3], unsure: [4, 5] } }], read)
   assert.equal(item.level, 'yellow')
   assert.deepEqual(item.detail.split('\n'), [
     'a.indd：INDD 有 4 頁，PDF 有 6 頁',
@@ -33,12 +34,25 @@ test('files put together page by page are told of, with the pages that were not 
   assert.doesNotMatch(inEnglish(item).message + inEnglish(item).detail, /\p{Script=Han}/u)
 })
 
+test('of the pages that the PDF lacks, only those whose text is in the book are told as kept', () => {
+  // Two pages have the same name, and one was put in for the PDF before those of the second file.
+  const layout = { pages: [{ label: '1#1', file: 1 }, { label: '1#1', file: 1, isAdded: true }, { label: '2#1', file: 2 }, { label: '2#2', file: 2 }, { label: '2#1', file: 2 }] }
+  const pair = { name: 'b.indd', pages: ['1', '2', '1'], pdfPages: 1, file: 2, aligned: { own: [null, 1, null], added: [], unsure: [] } }
+  const linesWith = keptPages => pairedItems([pair], { layout, keptPages })[0].detail.split('\n').slice(1)
+  const kept = '在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 1 頁。請核對前後的圖片位置'
+  const others = '在 PDF 找不到，不能擷取圖片：INDD 的第 1 頁。這些頁如有文字，請看「沒有放入 EPUB」的項目'
+  assert.deepEqual(linesWith([4]), [kept, others])
+  assert.deepEqual(linesWith([2, 4]), [kept.replace('第 1 頁', '第 1、1 頁')])
+  assert.deepEqual(linesWith([]), [others.replace('第 1 頁', '第 1、1 頁')])
+  assert.doesNotMatch(inEnglish(pairedItems([pair], { layout, keptPages: [4] })[0]).detail, /\p{Script=Han}/u)
+})
+
 test('of files that do not go together, each picture is told of with its page', () => {
   // In a book of several files, the converter puts the place of the file before the number.
   const layout = { pages: ['1#1', '1#2', '2#1', '2#2'].map((label, i) => ({ label, file: i < 2 ? 1 : 2 })), graphics: [{ page: 0, file: 'x.jpg' }, { page: 3, file: 'y.jpg' }, { page: 3, file: 'y.jpg' }] }
   const report = [{ level: 'yellow', code: 'pictures-judged', message: '', detail: 'PDF 第 4 頁：1 張' }]
-  assert.deepEqual(unpairedItems([], { layout }, report), [])
-  const [item] = unpairedItems([{ name: 'b.indd', pages: ['1', '2'], pdfPages: 3, file: 2, aligned: null }], { layout }, report)
+  assert.deepEqual(unpairedItems([], { layout, keptPages: [] }, report), [])
+  const [item] = unpairedItems([{ name: 'b.indd', pages: ['1', '2'], pdfPages: 3, file: 2, aligned: null }], { layout, keptPages: [] }, report)
   assert.deepEqual([item.level, item.detail.split('\n')], ['yellow', ['b.indd：INDD 有 2 頁，PDF 有 3 頁', 'INDD 第 2#2 頁：y.jpg', 'PDF 第 4 頁：1 張']])
   assert.match(inEnglish(item).message, /^1 INDD files have another number/)
 
@@ -87,7 +101,7 @@ test('other pages are read only where more of the stories go by them', () => {
 
 test('files put together by numbers that may be of others have their pictures told of, and the pages with no match', () => {
   const pair = { name: 'a.indd', pages: ['11', '12'], pdfPages: 3, aligned: { own: [1, 2], added: [3], unsure: [], isDoubtful: true } }
-  assert.deepEqual(pairedItems([pair]), [])
-  const [item] = unpairedItems([pair], { layout: { pages, graphics: [{ page: 1, file: 'x.jpg' }] } }, [])
+  assert.deepEqual(pairedItems([pair], { layout: { pages }, keptPages: [] }), [])
+  const [item] = unpairedItems([pair], { layout: { pages, graphics: [{ page: 1, file: 'x.jpg' }] }, keptPages: [] }, [])
   assert.deepEqual(item.detail.split('\n'), ['a.indd：INDD 有 2 頁，PDF 有 3 頁', '只在 PDF 的頁，內容沒有放入電子書：PDF 的第 3 頁', 'INDD 第 12 頁：x.jpg'])
 })

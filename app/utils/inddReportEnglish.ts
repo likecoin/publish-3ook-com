@@ -112,6 +112,9 @@ const MESSAGES: Record<string, string> = {
   'pdf-only-picture': 'Pictures on $1 pages of the PDF are not in the EPUB. Please check the pages, and add the pictures if needed',
   'captions-in-text': '$1 captions set among the text were put under their pictures, by how they are set and where they stand',
   'captions-unsure': '$1 paragraphs are set like captions, but which picture they belong to is not certain. They stay in the text. Please check',
+  // These read as well for one as for many.
+  'jacket-left-out': 'Texts of the jacket that are neither on the pages of the book nor in the EPUB: $1. If any is about the author or the book, please decide whether to add it',
+  'captions-of-two': 'Captions that may be of two pictures of about the same size: $1. Please check whether each is of one or both',
   'pictures-skipped': '$1 picture objects are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-judged': '$1 pictures are in the EPUB by the judgement of AI. Please check the pictures, their captions and their places',
   'pictures-overruled': 'AI took $1 pictures for decoration or was not sure of them, but they look like photographs or have captions, so they are in the EPUB. Please check, and delete them if they are not needed',
@@ -264,6 +267,7 @@ const DETAILS: Record<string, Wording[]> = {
   ],
   'contents-wording': [[/」，正文是「/, '」, in the text「']],
   'jacket-added': [[/^(「.*」)：標題照書衣$/, '$1: the title of the jacket'], [/^(「.*」)：頁上沒有標題，名稱只在目錄$/, '$1: only in the table of contents, as the page has no title'], [/^(「.*」)：標題是加上的$/, '$1: a title that was added']],
+  'jacket-left-out': [[/^(INDD page [^:（]*)（書衣稱為(「[^」]*」)）：/, '$1 (called $2 on the jacket): '], [/(?<=」)，共 (\d+) 字$/, ', $1 characters']],
   'picture-words-left': [[/圖內 (\d+) 段文字/, '$1 pieces of text in the picture'], [/，圖說(?=「)/, ', caption '], [/圖說(?=「)/, 'caption ']],
   'labels-in-text': [[/^(PDF page [^:]*: )(\d+) 個標籤，圖已放入（(.*)）$/, '$1labels: $2; the picture is in the EPUB ($3)'], [/^(PDF page [^:]*: )(\d+) 個標籤，圖沒有放入或不完整（(.*)）$/, '$1labels: $2; the picture is missing or not complete ($3)']],
   'pictures-halved': [[/: 圖的一半沒有放入$/, ': one half of the picture is not in the EPUB'], [/: 的圖已放入，(?:PDF )?第 ([^ ]+) 頁的另一半沒有放入$/, ': the picture is in the EPUB, but not its other half on PDF page $1']],

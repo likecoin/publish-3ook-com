@@ -68,32 +68,41 @@ export function unevenPairs(files: FilePages[], taken: Taken[], read: Pick<IdmlB
 }
 
 const isDoubted = ({ aligned }: PairPages) => !aligned || !!aligned.isDoubtful
+/** What a book read tells of the pages that its PDF lacks. */
+type KeptPages = Pick<IdmlBook, 'layout' | 'keptPages'>
 /** How many pages both have, and those that go with none. */
-function linesOf({ name, pages, pdfPages, aligned }: PairPages): string[] {
+function linesOf({ name, pages, pdfPages, aligned, file }: PairPages, { layout, keptPages }: KeptPages): string[] {
   const { own = [], added = [], unsure = [] } = aligned ?? {}
-  const lacks = pages.filter((_, at) => own[at] === null)
+  // Where its pages are among all of the book, which has some put in for the PDF. Their names may repeat.
+  const places = layout.pages.flatMap((page, place) => (!page.isAdded && page.file === file ? [place] : []))
+  const isKept = (at: number) => keptPages.includes(places[at]!)
+  const kept = pages.filter((_, at) => own[at] === null && isKept(at))
+  const others = pages.filter((_, at) => own[at] === null && !isKept(at))
   return [
     `${name}：INDD 有 ${pages.length} 頁，PDF 有 ${pdfPages} 頁`,
     ...(added.length ? [`只在 PDF 的頁，內容沒有放入電子書：PDF 的第 ${pageList(added)} 頁`] : []),
     ...(unsure.length ? [`未能確定屬於哪一頁，沒有用來核對文字和擷取圖片：PDF 的第 ${pageList(unsure)} 頁`] : []),
-    ...(lacks.length ? [`在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 ${lacks.join('、')} 頁。請核對前後的圖片位置`] : []),
+    ...(kept.length ? [`在 PDF 找不到，文字已保留，但不能核對，也不能擷取圖片：INDD 的第 ${kept.join('、')} 頁。請核對前後的圖片位置`] : []),
+    // Some of these are empty, so none is said to have lost its text.
+    ...(others.length ? [`在 PDF 找不到，不能擷取圖片：INDD 的第 ${others.join('、')} 頁。這些頁如有文字，請看「沒有放入 EPUB」的項目`] : []),
   ]
 }
 
 /** Tells of files that were put together page by page. The pages are not told as “PDF 第 1 頁”, which stands for one of those read. */
-export function pairedItems(pairs: PairPages[]): ReportItem[] {
-  const known = pairs.filter(pair => !isDoubted(pair) && linesOf(pair).length > 1)
+export function pairedItems(pairs: PairPages[], read: KeptPages): ReportItem[] {
+  const known = pairs.filter(pair => !isDoubted(pair)).map(pair => linesOf(pair, read)).filter(({ length }) => length > 1)
   if (!known.length) { return [] }
   return [{
     level: 'yellow',
     code: 'pdf-pages-paired',
     message: `有 ${known.length} 份 INDD 和 PDF 的頁數不同，已逐頁對好。請核對沒有對上的頁`,
-    detail: known.flatMap(linesOf).join('\n'),
+    detail: known.flat().join('\n'),
   }]
 }
 
 /** Tells of files that could not be put together page by page with certainty, and of the pictures that may be wrong for it. */
-export function unpairedItems(all: PairPages[], { layout }: Pick<IdmlBook, 'layout'>, report: ReportItem[]): ReportItem[] {
+export function unpairedItems(all: PairPages[], read: KeptPages, report: ReportItem[]): ReportItem[] {
+  const { layout } = read
   const pairs = all.filter(isDoubted)
   if (!pairs.length) { return [] }
   const files = new Set(pairs.map(({ file }) => file))
@@ -106,7 +115,7 @@ export function unpairedItems(all: PairPages[], { layout }: Pick<IdmlBook, 'layo
     level: 'yellow',
     code: 'pdf-pages-unpaired',
     message: `有 ${pairs.length} 份 INDD 和 PDF 的頁數不同，圖片位置可能不準。請逐一核對以下圖片`,
-    detail: [...pairs.flatMap(linesOf), ...new Set(pictures), ...judged].join('\n'),
+    detail: [...pairs.flatMap(pair => linesOf(pair, read)), ...new Set(pictures), ...judged].join('\n'),
   }]
 }
 
@@ -114,7 +123,8 @@ const LINES: [RegExp, (...found: string[]) => string][] = [
   [/^(.*)：INDD 有 (\d+) 頁，PDF 有 (\d+) 頁$/, (name, indd, pdf) => `${name}: the INDD has ${indd} pages and the PDF ${pdf}`],
   [/^只在 PDF 的頁，.*：PDF 的第 (.*) 頁$/, pages => `Only in the PDF, so not in the ebook: ${pagesInEnglish(pages!)} of the PDF`],
   [/^未能確定屬於哪一頁，.*：PDF 的第 (.*) 頁$/, pages => `Not certain which page each is, so no text was checked and no picture was taken there: ${pagesInEnglish(pages!)} of the PDF`],
-  [/^在 PDF 找不到，.*：INDD 的第 (.*) 頁。/, pages => `Not found in the PDF, so the text is kept but not checked, and no picture was taken: ${pagesInEnglish(pages!)} of the INDD. Please check the places of the pictures near there`],
+  [/^在 PDF 找不到，文字已保留.*：INDD 的第 (.*) 頁。/, pages => `Not found in the PDF, so the text is kept but not checked, and no picture was taken: ${pagesInEnglish(pages!)} of the INDD. Please check the places of the pictures near there`],
+  [/^在 PDF 找不到，不能擷取圖片：INDD 的第 (.*) 頁。/, pages => `Not found in the PDF, so no picture was taken: ${pagesInEnglish(pages!)} of the INDD. If they have text, please see the items “Left out of the EPUB”`],
 ]
 /** A line of these items in English, null for any other. */
 export function pairLineInEnglish(line: string): string | null {

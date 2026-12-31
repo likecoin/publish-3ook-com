@@ -42,6 +42,19 @@ test('inEnglish says both names of a chapter that differ', () => {
   assert.equal(detail, 'PDF page 4「二 沉睡的鐘聲」, in the text「二 睡的鐘聲」')
 })
 
+test('inEnglish tells of captions that may be of two pictures', () => {
+  const said = n => inEnglish(item('captions-of-two', `有 ${n} 條圖說可能同時說兩張大小相近的圖，請核對圖說屬於一張還是兩張`, 'PDF 第 8 頁「山谷與漁網」'))
+  assert.equal(said(1).message, 'Captions that may be of two pictures of about the same size: 1. Please check whether each is of one or both')
+  assert.match(said(12).message, /size: 12\./)
+  assert.equal(said(1).detail, 'PDF page 8「山谷與漁網」')
+})
+
+test('inEnglish tells of the texts of a jacket left out', () => {
+  const { message, detail } = inEnglish(item('jacket-left-out', '書衣有 2 段文字，內頁沒有，也沒有放入 EPUB。如有作者簡介或內容簡介，請決定要不要補回', 'INDD 第 5 頁：「山谷的鐘聲，共 3 字⋯⋯」，共 120 字\nINDD 第 2#6 頁（書衣稱為「作者簡介」）：「漁人」，共 8 字'))
+  assert.match(message, /: 2\. If any is about the author/)
+  assert.deepEqual(detail.split('\n'), ['INDD page 5: 「山谷的鐘聲，共 3 字⋯⋯」, 120 characters', 'INDD page 2#6 (called 「作者簡介」 on the jacket): 「漁人」, 8 characters'])
+})
+
 test('inEnglish tells when two versions could not be matched', () => {
   const said = rest => inEnglish(item('versions-differ', `INDD 有 387 頁，PDF 有 400 頁。${rest}`)).message
   assert.match(said('未能重新對位，圖片和獨立文字的位置可能不準'), /387 pages and the PDF has 400.*wrong places/)
