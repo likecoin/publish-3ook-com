@@ -420,6 +420,7 @@
   "iscn_form.pdf": "PDF",
   "iscn_form.prefilled_from_file": "已從檔案帶入，請確認",
   "iscn_form.preview": "預覽",
+  "iscn_form.preview_in_reader_hint": "已儲存的 EPUB 和 PDF 會在 3ook.com 開啟，請以持有本書的帳戶登入。",
   "iscn_form.publisher_description": "出版社描述",
   "iscn_form.recent_genres": "最近用過",
   "iscn_form.search_genre": "搜尋分類",

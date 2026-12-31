@@ -20,6 +20,30 @@ export interface IscnFileLinks {
 export interface IscnFileLinksContext {
   downloadableUrls: Ref<DownloadableUrlRow[]>
   contentFingerprints: Ref<Array<{ url: string }>>
+  // The rows as last saved, empty ones included: a row's position is its file index on chain.
+  savedDownloadableUrls: Readonly<Ref<DownloadableUrlRow[]>>
+}
+
+const READER_FILE_TYPES = ['epub', 'pdf']
+
+/**
+ * Where 3ook.com's reader opens a file this book already has on chain,
+ * or '' for one it cannot: a URL not saved yet, or neither an EPUB nor a PDF.
+ */
+export function getSavedFileReaderUrl({ url, savedDownloadableUrls, classId, book3Url }: {
+  url: string
+  savedDownloadableUrls: DownloadableUrlRow[]
+  classId: string
+  book3Url: string
+}): string {
+  // The saved type rather than the edited one, since the reader only sees what is on chain.
+  const index = savedDownloadableUrls.findIndex(row => (
+    !!url
+    && row.url === url
+    && READER_FILE_TYPES.includes(row.type.toLowerCase())
+  ))
+  const type = savedDownloadableUrls[index]?.type.toLowerCase()
+  return type ? `${book3Url}/reader/${type}?nft_class_id=${classId.toLowerCase()}&index=${index}` : ''
 }
 
 /**

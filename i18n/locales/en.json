@@ -420,6 +420,7 @@
   "iscn_form.pdf": "PDF",
   "iscn_form.prefilled_from_file": "Carried over from your file — please check",
   "iscn_form.preview": "Preview",
+  "iscn_form.preview_in_reader_hint": "Saved EPUB and PDF files open on 3ook.com. Sign in there with the account that owns this book.",
   "iscn_form.publisher_description": "Publisher Description",
   "iscn_form.recent_genres": "Recently used",
   "iscn_form.search_genre": "Search categories",

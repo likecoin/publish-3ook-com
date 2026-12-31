@@ -102,6 +102,7 @@
           <BookStatusBookTechnicalDetailsCard
             :class-id="classId"
             :can-edit="userIsOwner"
+            :can-open-in-reader="userIsOwner && !pendingSyncWallet"
             :cover-url="chainCoverUrl"
             :file-links="chainFileLinks"
             :file-links-error="fileLinksError"

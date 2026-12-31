@@ -1,5 +1,11 @@
 <template>
   <div class="flex flex-col gap-4">
+    <p
+      v-if="hasReaderPreview"
+      class="text-sm text-muted"
+      v-text="$t('iscn_form.preview_in_reader_hint')"
+    />
+
     <!-- Content fingerprints -->
     <div class="flex flex-col border p-4 rounded-lg gap-4">
       <h3
@@ -25,7 +31,7 @@
           </UFormField>
           <UButton
             v-if="fingerprint.url && !fingerprint.url.startsWith('hash://')"
-            :to="localeRoute({ name: 'preview-book', query: { url: fingerprint.url } })"
+            :to="getPreviewRoute(fingerprint.url)"
             target="_blank"
             rel="noopener noreferrer"
             :label="$t('iscn_form.preview')"
@@ -100,7 +106,7 @@
         </div>
         <UButton
           v-if="download.url"
-          :to="localeRoute({ name: 'preview-book', query: { url: download.url } })"
+          :to="getPreviewRoute(download.url)"
           target="_blank"
           rel="noopener noreferrer"
           :label="$t('iscn_form.preview')"
@@ -127,10 +133,11 @@
 </template>
 
 <script setup lang="ts">
-import type { IscnFileLinksContext } from '~/utils/iscnFileLinks'
+import { getSavedFileReaderUrl, type IscnFileLinksContext } from '~/utils/iscnFileLinks'
 
 const { t: $t } = useI18n()
 const localeRoute = useLocaleRoute()
+const { BOOK3_URL } = useRuntimeConfig().public
 
 const downloadTypeOptions = [
   { label: 'EPUB', value: 'epub' },
@@ -143,8 +150,31 @@ const downloadTypeOptions = [
 // the flow cannot serve: a URL that has to be repaired by hand. The rows belong
 // to the host's chain form — which is what the pending-changes ledger diffs —
 // so they are edited in place through the host's own refs.
-const { links } = defineProps<{ links: IscnFileLinksContext }>()
-const { contentFingerprints, downloadableUrls } = links
+const { links, classId, canOpenInReader = false } = defineProps<{
+  links: IscnFileLinksContext
+  classId: string
+  canOpenInReader?: boolean
+}>()
+const { contentFingerprints, downloadableUrls, savedDownloadableUrls } = links
+
+function getReaderUrl(url: string) {
+  if (!canOpenInReader) { return '' }
+  return getSavedFileReaderUrl({
+    url,
+    savedDownloadableUrls: savedDownloadableUrls.value,
+    classId,
+    book3Url: BOOK3_URL as string,
+  })
+}
+
+// 3ook.com can only read what is on chain, so any other URL keeps this site's own preview.
+function getPreviewRoute(url: string) {
+  return getReaderUrl(url) || localeRoute({ name: 'preview-book', query: { url } })
+}
+
+const hasReaderPreview = computed(() => (
+  [...contentFingerprints.value, ...downloadableUrls.value].some(row => getReaderUrl(row.url))
+))
 
 const hasValidReadAction = computed(() => downloadableUrls.value.some(d => !!d.url))
 
