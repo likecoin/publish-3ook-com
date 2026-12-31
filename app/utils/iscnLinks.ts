@@ -24,7 +24,7 @@ export function buildISCNLinksFromFileRecords(records: ISCNLinkSourceRecord[]): 
 } {
   const uploadedRecords = records.filter(isRecordUploaded)
 
-  const downloadableUrls = uploadedRecords
+  const downloadableURLs = uploadedRecords
     .filter(r => EBOOK_FILE_TYPES.includes(r.fileType || ''))
     .map(file => ({
       url: getEbookContentURI(file),
@@ -55,5 +55,5 @@ export function buildISCNLinksFromFileRecords(records: ISCNLinkSourceRecord[]): 
   const coverRecord = coverRecords.find(r => isManualCoverRecord(r)) || coverRecords[0]
   const coverURL = coverRecord ? getRecordContentURI(coverRecord) : ''
 
-  return { downloadableUrls, contentFingerprints, coverUrl: coverURL }
+  return { downloadableUrls: downloadableURLs, contentFingerprints, coverUrl: coverURL }
 }

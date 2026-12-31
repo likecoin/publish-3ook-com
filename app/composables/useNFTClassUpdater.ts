@@ -46,20 +46,20 @@ export function useNFTClassUpdater() {
 
   function mapClassMetadataToISCNForm(metadata: ClassMetadata): ISCNFormData {
     // Parse potentialAction targets (or legacy sameAs URLs) into downloadableUrls
-    let downloadableUrls = [{
+    let downloadableURLs = [{
       url: '',
       type: '',
       fileName: '',
     }]
     if (metadata.potentialAction?.target && Array.isArray(metadata.potentialAction.target)) {
-      downloadableUrls = metadata.potentialAction.target.map((target: { contentType: string, url?: string, name?: string }) => ({
+      downloadableURLs = metadata.potentialAction.target.map((target: { contentType: string, url?: string, name?: string }) => ({
         type: getFileTypeFromMIME(target.contentType),
         url: target.url || '',
         fileName: target.name || '',
       }))
     }
     else if (metadata.sameAs && Array.isArray(metadata.sameAs)) {
-      downloadableUrls = metadata.sameAs.map(parseDownloadableURL)
+      downloadableURLs = metadata.sameAs.map(parseDownloadableURL)
     }
     // Shared with the bookstore-drift comparison, which reads the tags this
     // produces: parsed the same way, they dedupe the same way.
@@ -84,7 +84,7 @@ export function useNFTClassUpdater() {
       contentFingerprints: metadata.contentFingerprints?.map((url: string) => ({
         url,
       })) || [{ url: '' }],
-      downloadableUrls,
+      downloadableUrls: downloadableURLs,
       customLicense: '',
       language: metadata.inLanguage || '',
       bookInfoUrl: metadata.url || '',

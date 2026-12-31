@@ -85,7 +85,7 @@
             :file-links-error="fileLinksError"
             :sold-count="soldCount"
             :file-links="chainFileLinks"
-            :saved-file-urls="chainSavedFileUrls"
+            :saved-file-urls="chainSavedFileURLs"
             :cover-url="chainCoverURL"
             :is-cover-pending="isCoverPending"
             @cover-replaced="handleCoverReplaced"
@@ -321,7 +321,7 @@ const hasStoreMetadataMismatch = computed(() => !!detailsSectionRef.value?.store
 // owns them, so both read its form rather than fetching their own copy.
 const chainFileLinks = computed(() => detailsSectionRef.value?.fileLinks ?? null)
 const chainCoverURL = computed(() => detailsSectionRef.value?.coverUrl ?? '')
-const chainSavedFileUrls = computed<string[]>(() => detailsSectionRef.value?.savedFileUrls ?? [])
+const chainSavedFileURLs = computed<string[]>(() => detailsSectionRef.value?.savedFileUrls ?? [])
 // The cover is one key in the chain form's own diff, so 書檔's badge and the save
 // bar's 封面圖片 entry are the same fact rather than two comparisons to keep aligned.
 const isCoverPending = computed(() => !!detailsSectionRef.value?.changedFields.includes('coverUrl'))

@@ -307,10 +307,10 @@ const hasPickedEbook = computed(() => pickedRecords.value.some(
 // in the save bar. Anything the last save did not write is unsaved.
 const displayedFileRows = computed(() => {
   const rows = fileLinks?.downloadableUrls.value.length ? fileLinks.downloadableUrls.value : fileRows.value
-  const savedUrls = new Set(savedFileUrls)
+  const savedURLs = new Set(savedFileUrls)
   return rows
     .filter(row => row.url)
-    .map(row => ({ ...row, isPending: !savedUrls.has(row.url) }))
+    .map(row => ({ ...row, isPending: !savedURLs.has(row.url) }))
 })
 
 // The chain form's cover, which a replacement writes the moment it uploads, so

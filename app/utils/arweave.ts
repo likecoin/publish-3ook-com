@@ -146,7 +146,7 @@ export async function estimateBundlrFilePrice({
   return data
 }
 
-export interface GcsStageParams {
+export interface GCSStageParams {
   fileType: string
   fileName?: string
   fileSHA256: string
@@ -156,11 +156,11 @@ export interface GcsStageParams {
 // Stage bytes in the tier's GCS bucket via a short-TTL signed resumable URL, and
 // return the upload id. Shared by both tiers: init → resumable session → PUT.
 // What happens next differs, so this deliberately stops before any finalize step.
-async function stageFileInGcs(
+async function stageFileInGCS(
   file: Blob,
   {
     fileType, fileName, fileSHA256, token, tier,
-  }: GcsStageParams & { tier: UploadTier },
+  }: GCSStageParams & { tier: UploadTier },
 ): Promise<string> {
   const apiEndpoints = getAPIEndpoints()
   const { id, uploadUrl } = await $fetch<{ id: string, uploadUrl: string }>(
@@ -199,12 +199,12 @@ async function stageFileInGcs(
 
 // GCS-direct upload for DRM ebooks (ADR 0001 Phase 3): plaintext goes straight
 // to the private bucket — no Arweave, no fee, no client AES.
-export async function uploadEbookToGcsDirect(
+export async function uploadEbookToGCSDirect(
   file: Blob,
-  { fileType, fileName, fileSHA256, token }: GcsStageParams,
+  { fileType, fileName, fileSHA256, token }: GCSStageParams,
 ): Promise<{ id: string, link: string }> {
   const apiEndpoints = getAPIEndpoints()
-  const id = await stageFileInGcs(file, {
+  const id = await stageFileInGCS(file, {
     fileType, fileName, fileSHA256, token, tier: 'protected',
   })
   const { link } = await $fetch<{ id: string, link: string }>(
@@ -231,14 +231,14 @@ export async function uploadEbookToGcsDirect(
  * quota, never an on-chain payment. A batch the quota cannot cover fails at
  * upload_init, which is why callers check the quota before starting.
  */
-export async function uploadFileToGcsOpen(
+export async function uploadFileToGCSOpen(
   file: Blob,
   {
     fileType, fileName, fileSHA256, token, ipfsHash,
-  }: GcsStageParams & { ipfsHash: string },
+  }: GCSStageParams & { ipfsHash: string },
 ): Promise<{ id: string, arweaveId?: string, link: string }> {
   const apiEndpoints = getAPIEndpoints()
-  const id = await stageFileInGcs(file, {
+  const id = await stageFileInGCS(file, {
     fileType, fileName, fileSHA256, token, tier: 'open',
   })
   const { arweaveId, link } = await $fetch<{ id: string, arweaveId?: string, link: string }>(

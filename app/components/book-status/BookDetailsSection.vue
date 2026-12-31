@@ -338,7 +338,7 @@ const fileLinks: ISCNFileLinksContext = {
 // ledger diffs against, so 書檔's 待儲存 agrees with the save bar rather than with
 // a chain re-read that can still be answering with the state the tx replaced.
 // Row-level, which `changedFields` cannot be: it only says the array moved.
-const savedFileUrls = computed<string[]>(() => {
+const savedFileURLs = computed<string[]>(() => {
   if (!chainFormSnapshot.value) { return [] }
   const saved = JSON.parse(chainFormSnapshot.value) as ISCNFormData
   return (saved.downloadableUrls || []).map(row => row.url).filter(Boolean)
@@ -414,7 +414,7 @@ defineExpose({
   coverUrl: coverURL,
   setCoverURL,
   fileLinks,
-  savedFileUrls,
+  savedFileUrls: savedFileURLs,
   setFiles,
   saveChain,
   discardChain,

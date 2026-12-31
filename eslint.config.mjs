@@ -9,7 +9,7 @@ export default withNuxt(
       // Property names are skipped: many are API and Firestore fields
       // that cannot change.
       'acrocase/acrocase': ['error', {
-        acronyms: ['DID', 'EPUB', 'EVM', 'ISCN', 'NFT', 'TTS', 'UTM'],
+        acronyms: ['DID', 'EPUB', 'EVM', 'GCS', 'ISCN', 'NFT', 'TTS', 'UTM'],
         properties: 'never',
       }],
       'no-console': 'warn',
