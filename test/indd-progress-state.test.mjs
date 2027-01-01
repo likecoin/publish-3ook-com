@@ -25,6 +25,8 @@ setUpNuxt({
       lineAfterTitle: () => null,
       joinTitles: () => {},
       partTitle: () => [],
+      labelsByGroup: (_, labels) => labels,
+      numbersUnder: (_, labels) => labels,
       comparePair: async () => ({ pages: ['1', '2', '3'] }),
       readIdml: async ({ pdf, onProgress }) => {
         for (let number = 1; number <= pdf.numPages; number += 1) {

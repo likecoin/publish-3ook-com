@@ -113,7 +113,11 @@ const MESSAGES: Record<string, string> = {
   'opener-pages': '$1 chapter opening pages are kept whole as pictures, as their titles and art are one design. The titles stay in the table of contents and in the picture descriptions. To use text titles instead, choose this under the layout options above',
   'opener-drawn': 'The titles of $1 chapter opening pages are drawn as shapes in the PDF. They were checked against the INDD by their place and length, and the pages are kept whole. Please check that the title in each picture is the one in the table of contents',
   'opener-unsure': '$1 chapter opening pages may be designed as a whole, but this is not certain. They have text titles. Please check',
-  'title-pages': 'The title page is kept whole as a picture, as its title and art are one design. Please check any letters of the title that are drawn as shapes',
+  'opener-numbers-dropped': 'The large numbers on $1 chapter opening pages are part of the design. With text titles they are left out of the titles, while the table of contents still has the numbers of the chapters',
+  'text-drawn': 'The text of $1 pages is drawn as shapes in both the INDD and the PDF, so there is none to use. The pages are kept whole as pictures. To have text instead, please type it in yourself',
+  'title-line-twice': '$1 lines of the title page are in the INDD twice, while the PDF prints them once. The EPUB keeps them as the INDD has them. Please check',
+  'inner-cover-dropped': 'PDF page $1 is the cover inside the book. It has the same design as the cover you uploaded, so it is not in the EPUB again',
+  'title-pages': 'The title page (PDF page $pages) is kept whole as a picture, as its title and art are one design',
   'title-page-lacks': 'The text of the title page lacks the book title, which may be drawn as a shape. Please add it',
   'pdf-only-picture': 'Pictures on $1 pages of the PDF are not in the EPUB. Please check the pages, and add the pictures if needed',
   'captions-in-text': '$1 captions set among the text were put under their pictures, by how they are set and where they stand',
@@ -175,11 +179,19 @@ const MESSAGES: Record<string, string> = {
 const TYPEFACES: Record<string, string> = { 明體: 'Song (Ming)', 黑體: 'Hei (sans serif)', 楷體: 'Kai', 仿宋: 'Fangsong' }
 
 // Messages of these codes that have certain words in them say something else.
-const VARIANTS: Record<string, [words: string, message: string]> = {
-  'versions-differ': ['未能重新對位', 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF'],
+// `$pages` stands for the pages of the PDF that the item is of.
+const VARIANTS: Record<string, [words: string, message: string][]> = {
+  'versions-differ': [['未能重新對位', 'The INDD has $1 pages and the PDF has $2, so they may be of different versions. If the INDD was changed for the ebook, you can go on with it; please check the places below. If not, please upload files of the same version. The two could not be matched again, so pictures and separate texts may be in the wrong places. The EPUB takes its text from the INDD and its pictures from the PDF']],
   // The names of the step and the button are as the page has them in English.
-  'labels-in-text': ['「讓 AI 判斷」', 'On $1 pages, labels on pictures are in the text. Please check the pages. Where the picture is in the EPUB as a whole, please delete these words. Where it is missing or not complete, go back to “Headings” and press “Let AI judge”, or take the whole picture from the PDF yourself, and then delete them'],
-  'pictures-skipped': ['「讓 AI 判斷」', '$1 picture objects are not in the EPUB. Please check the pages. To put them in, go back to “Headings” and press “Let AI judge”, or add the pictures yourself'],
+  'labels-in-text': [['「讓 AI 判斷」', 'On $1 pages, labels on pictures are in the text. Please check the pages. Where the picture is in the EPUB as a whole, please delete these words. Where it is missing or not complete, go back to “Headings” and press “Let AI judge”, or take the whole picture from the PDF yourself, and then delete them']],
+  'pictures-skipped': [['「讓 AI 判斷」', '$1 picture objects are not in the EPUB. Please check the pages. To put them in, go back to “Headings” and press “Let AI judge”, or add the pictures yourself']],
+  'title-pages': [['書名有圖形字', 'The title page (PDF page $pages) is kept whole as a picture, as its title and art are one design. Letters of the title are drawn as shapes. Please check them']],
+  'inner-cover-kept': [
+    ['沒有封面可以比較', 'PDF page $1 may be the cover inside the book. There is no cover to compare it with. The whole page is kept as a picture. Please check, and delete it if it is not needed'],
+    ['可能有封面沒有的文字', 'PDF page $1 may be the cover inside the book. It is like the cover you uploaded, but may have text that the cover lacks. The whole page is kept as a picture. Please check, and delete it if it is not needed'],
+    ['跟你上載的封面不同', 'PDF page $1 may be the cover inside the book. It differs from the cover you uploaded. The whole page is kept as a picture. Please check, and delete it if it is not needed'],
+    ['未能跟你上載的封面比較', 'PDF page $1 may be the cover inside the book. It could not be compared with the cover you uploaded. The whole page is kept as a picture. Please check, and delete it if it is not needed'],
+  ],
 }
 
 // The converter's own words in the details. Each stands alone, before or after a page.
@@ -205,6 +217,7 @@ const PHRASES: [RegExp, string][] = [
   [/跨頁圖，未能拼合/, 'a picture over two pages that could not be joined'],
   [/整頁圖/, 'a full-page picture'],
   [/圖上有文字/, 'text over the picture'],
+  [/圖上的引言較長/, 'the opening words over the picture are long'],
   [/幾幅圖重疊/, 'pictures over one another'],
   [/多頁重複的圖案/, 'a design repeated on many pages'],
   [/細小圖案/, 'a small design'],
@@ -322,15 +335,14 @@ export function inEnglish(item: ReportItem): ReportItem {
   const numbers = item.code === 'font-differs'
     ? [...item.message.matchAll(/(?:INDD|PDF) 是(明體|黑體|楷體|仿宋)/g)].map(([, name]) => TYPEFACES[name!]!)
     : item.message.match(/\d+/g) ?? []
-  const variant = VARIANTS[item.code]
-  const message = variant && item.message.includes(variant[0]) ? variant[1] : MESSAGES[item.code]
+  const message = VARIANTS[item.code]?.find(([words]) => item.message.includes(words))?.[1] ?? MESSAGES[item.code]
   // Where a page of the PDF has two of the book, its own number of pages follows.
   const [, files] = /（PDF 檔有 (\d+) 頁，跨頁當作兩頁計算）/.exec(item.message) ?? []
   // A message with fewer numbers than its English one has changed, and is better as it is.
-  const isKnown = !!message && [...message.matchAll(/\$(\d)/g)].every(([, n]) => numbers[Number(n) - 1] !== undefined)
+  const isKnown = !!message && (!!item.pages || !message.includes('$pages')) && [...message.matchAll(/\$(\d)/g)].every(([, n]) => numbers[Number(n) - 1] !== undefined)
   return {
     ...item,
-    message: isKnown ? message.replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!).replace(/(?<=the PDF has \d+)(?=,)/, files ? ` (${files} in the file, with each spread counted as two)` : '') : item.message,
+    message: isKnown ? message.replace('$pages', (item.pages ?? []).join(', ')).replace(/\$(\d)/g, (_, n: string) => numbers[Number(n) - 1]!).replace(/(?<=the PDF has \d+)(?=,)/, files ? ` (${files} in the file, with each spread counted as two)` : '') : item.message,
     ...(item.detail !== undefined && { detail: item.detail.split('\n').map(line => pairLineInEnglish(line) ?? lineInEnglish(line)).map(line => [...DETAILS[item.code] ?? [], ...ANYWHERE].reduce((said, [pattern, english]) => said.replace(pattern, english as string), line)).join('\n') }),
   }
 }

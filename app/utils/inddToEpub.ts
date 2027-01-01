@@ -72,6 +72,9 @@ const CREDIT_MAX_CHARS = 30
 const NUMBERED = /^第\s*[\d０-９〇零一二三四五六七八九十百]/u
 const isChinese = (text: string) => /\p{Script=Han}/u.test(text)
 
+/** Whether a line is a number and nothing else, as those at the foot of pages and over sections are. */
+export const isNumberAlone = (text: string) => /^[\s\p{P}]*\p{Nd}+[\s\p{P}]*$/u.test(text)
+
 /** Whether a line says who wrote or translated something, and nothing else; `before` is the line it follows. */
 export function isCredit(text: string, before = ''): boolean {
   const line = text.trim()
@@ -82,7 +85,7 @@ export function isCredit(text: string, before = ''): boolean {
 
 /**
  * What the numbering and AI make of a book's titles. Those of the file itself stand, but for an author's name on
- * the title page; what else reads as a sentence or an author's name starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
+ * the title page; what else is a number alone, or reads as a sentence or an author's name, starts unticked, and so does all that AI adds where `isTrusted`, or with nothing after it but the `imprint`.
  */
 export function reviewTitles(paragraphs: ParaInfo[], labels: IdmlLabel[], isTrusted: boolean, imprint: ReadonlySet<number> = new Set()) {
   const { labels: reviewed, numbered, doubtful } = labelChapterNumbers(paragraphs, labels, isTrusted)
@@ -106,7 +109,7 @@ export function reviewTitles(paragraphs: ParaInfo[], labels: IdmlLabel[], isTrus
     isHeading: row.isHeading && !doubtful.has(row.index)
       // A title page may set its author as large as a title.
       && !((!known.has(row.index) || row.index < textStart) && isCredit(row.text, before.get(row.index)))
-      && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text))),
+      && (known.has(row.index) || (row.index !== lastText && !isSpoken(row.text) && !isNumberAlone(row.text))),
   }))
   return {
     candidates,
@@ -124,6 +127,8 @@ export interface TitleCandidate extends HeadingCandidate<Level> {
   isSigned?: TitleKind['isSigned']
   /** Whether only how it is set, all through the book, tells that it is a title. */
   isInferred?: true
+  /** The group of those set as it is, where nothing surer than that tells them. */
+  alike?: number
 }
 /** How a title was found, where that keeps it out of the contents. */
 export interface TitleKind {
@@ -183,13 +188,29 @@ export function possibleRows(groups: PossibleTitles[], paragraphs: ParaInfo[], k
     .map((index): TitleCandidate => ({ index, text: textOf.get(index)!, level: own.length > 1 ? 2 : 1, source: 'number', isHeading: false, possible: id })))
 }
 
+/** Rows by the group they are of, in the order these come, less the rows of none. */
+function rowsByGroup<Row extends TitleCandidate>(rows: Row[], key: 'possible' | 'alike'): { id: number, rows: Row[] }[] {
+  const groups = new Map<number, Row[]>()
+  for (const row of rows) {
+    const id = row[key]
+    if (id === undefined) { continue }
+    const own = groups.get(id)
+    if (own) { own.push(row) }
+    else { groups.set(id, [row]) }
+  }
+  return [...groups].map(([id, own]) => ({ id, rows: own }))
+}
+
 // More lines than this are ticked by group.
 const POSSIBLE_LINES_MAX = 30
 /** The lines that may be titles as groups to tick as a whole, none where there are few enough to go through one by one. */
 export function possibleGroups<Row extends TitleCandidate>(rows: Row[]): { id: number, rows: Row[] }[] {
-  const own = rows.filter(({ possible }) => possible !== undefined)
-  if (own.length <= POSSIBLE_LINES_MAX) { return [] }
-  return [...new Set(own.map(({ possible }) => possible!))].map(id => ({ id, rows: own.filter(({ possible }) => possible === id) }))
+  return rows.filter(({ possible }) => possible !== undefined).length > POSSIBLE_LINES_MAX ? rowsByGroup(rows, 'possible') : []
+}
+
+/** The groups of titles set alike that the list has, to tick as a whole. One where few are titles is not among them, as ticking it would make titles of text. */
+export function alikeGroups<Row extends TitleCandidate>(rows: Row[]): { id: number, rows: Row[] }[] {
+  return rowsByGroup(rows, 'alike').filter(({ rows: own }) => own.length > 1 && own.filter(({ isHeading }) => isHeading).length > own.length / 2)
 }
 
 /** The most pages of one book that are shown to AI; the rest are left out and listed. */
