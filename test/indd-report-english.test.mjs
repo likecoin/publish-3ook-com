@@ -228,3 +228,25 @@ test('inEnglish says which pages the PDF lacks, and what was made of sentences, 
   assert.match(notes.message, /^3 note numbers are small drawings/)
   assert.equal(notes.detail, 'PDF page 8: 12')
 })
+
+test('inEnglish tells why a cover inside the book is kept, and what is drawn or left out with it', () => {
+  const kept = why => inEnglish(item('inner-cover-kept', `PDF 第 3 頁可能是內頁封面，${why}，已保留整頁的圖，請核對；如不需要，請自行刪去`)).message
+  const said = ['沒有封面可以比較', '跟你上載的封面相似，但可能有封面沒有的文字', '跟你上載的封面不同', '未能跟你上載的封面比較'].map(kept)
+  for (const [i, why] of [/no cover to compare/, /text that the cover lacks/, /differs from the cover/, /could not be compared/].entries()) {
+    assert.match(said[i], /^PDF page 3 may be/)
+    assert.match(said[i], why)
+  }
+  assert.match(inEnglish(item('inner-cover-dropped', 'PDF 第 1 頁是內頁封面，跟你上載的封面是同一設計，沒有重複放入 EPUB')).message, /^PDF page 1 is the cover inside.*not in the EPUB again/)
+  const title = more => inEnglish({ ...item('title-pages', `書名頁（PDF 第 3、5 頁）的書名和圖是一個整體，已保留整頁設計${more}`), pages: [3, 5] }).message
+  assert.match(title(''), /PDF page 3, 5\).*one design$/)
+  assert.match(title('。書名有圖形字，請核對'), /PDF page 3, 5\).*drawn as shapes/)
+  const drawn = inEnglish(item('text-drawn', '有 2 頁的文字在 INDD 和 PDF 都是圖形，沒有文字可用，已保留整頁的圖；如要改為文字，請自行輸入', 'PDF 第 5、9 頁'))
+  assert.match(drawn.message, /^The text of 2 pages is drawn/)
+  assert.equal(drawn.detail, 'PDF page 5, 9')
+  assert.match(inEnglish(item('opener-numbers-dropped', '有 40 個章首頁的大數字是版面裝飾，改用文字標題後沒有放入標題，目錄仍有章次')).message, /^The large numbers on 40 chapter/)
+})
+
+test('inEnglish tells of title lines that are there twice, and of openings kept as text for their long words', () => {
+  assert.match(inEnglish(item('title-line-twice', '書名頁有 2 行文字在 INDD 出現兩次，PDF 只印一次，EPUB 已照 INDD 保留，請核對')).message, /^2 lines of the title page/)
+  assert.equal(inEnglish(item('opener-unsure', '有 1 頁章首頁可能是整頁設計，未能確定，已用文字標題，請核對', 'PDF 第 7 頁：圖上的引言較長')).detail, 'PDF page 7: the opening words over the picture are long')
+})

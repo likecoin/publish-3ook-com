@@ -429,7 +429,7 @@ export function applyEditsToRows<L extends Level, C extends HeadingCandidate<L> 
 }
 
 /** The titles someone ticked one by one that another look by AI no longer lists. */
-export function confirmedTitles<L extends Level>(rows: HeadingRow<L>[], settled: Set<number>, listed: { index: number }[]): HeadingCandidate<L>[] {
+export function confirmedTitles<L extends Level>(rows: HeadingRow<L>[], settled: ReadonlySet<number>, listed: { index: number }[]): HeadingCandidate<L>[] {
   const shown = new Set(listed.map(({ index }) => index))
   return rows
     .filter(({ index, checked }) => checked && settled.has(index) && !shown.has(index))
@@ -440,7 +440,7 @@ export function confirmedTitles<L extends Level>(rows: HeadingRow<L>[], settled:
  * The edits that outlast another look by AI: those made one by one. A title goes with its row, or it would
  * stay in the book unseen, while what was turned down stays so for when AI names it again.
  */
-export function keptEdits<R extends Role>(edits: Map<number, R>, settled: Set<number>, listed: { index: number }[]): Map<number, R> {
+export function keptEdits<R extends Role>(edits: Map<number, R>, settled: ReadonlySet<number>, listed: { index: number }[]): Map<number, R> {
   const shown = new Set(listed.map(({ index }) => index))
   return new Map([...edits].filter(([index, role]) => settled.has(index) && (role === 'body' || shown.has(index))))
 }

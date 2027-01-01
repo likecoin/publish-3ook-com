@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { FetchError, ofetch } from 'ofetch'
 
 import { applyUserEdits, cleanMeta, confirmedTitles, detectStructure, isPdfRefused, keptEdits, outlineFromLabels } from '../app/utils/docxToEpub.ts'
-import { addedRows, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isUnlisted, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, stageShown, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
+import { addedRows, alikeGroups, isCredit, isPdfFileName, isSpoken, judgePages, isNeverListed, isNumberAlone, isUnlisted, levelToStart, linesWith, possibleGroups, possibleRows, reviewTitles, searchLines, stageShown, suggestSplitLevels } from '../app/utils/inddToEpub.ts'
 
 test('isPdfFileName goes by the extension, whatever its case', () => {
   assert.equal(isPdfFileName('book.PDF'), true)
@@ -468,4 +468,22 @@ test('isUnlisted has the title of a signed piece only in contents that are to ha
   assert.deepEqual([[2, true], [2, false], [1, true]].map(([depth, isSignedIn]) => isUnlisted(signed, depth, isSignedIn)), [false, true, true])
   assert.deepEqual([[2, false], [1, false]].map(([depth, isSignedIn]) => isUnlisted({ level: 2 }, depth, isSignedIn)), [false, true])
   assert.equal(isUnlisted({ isSection: true, level: 2 }, 4, true), true)
+})
+
+test('a number alone is told from a title with a number in it', () => {
+  for (const text of ['21', ' ２１ ', '— 7 —', '3.']) { assert.equal(isNumberAlone(text), true, text) }
+  for (const text of ['1994年', '第3章', '3 木橋', '1984 1985', '', '——']) { assert.equal(isNumberAlone(text), false, text) }
+})
+
+test('titles set alike are ticked as a whole, but not one alone, nor lines of which few are titles', () => {
+  const rows = [[1, 1, true], [2, undefined, true], [3, 1, true], [4, 4, true], [5, 5, true], [6, 5, false], [7, 1, false]]
+    .map(([index, alike, isHeading]) => ({ index, text: '山谷', level: 2, source: 'word', isHeading, ...(alike && { alike }) }))
+  assert.deepEqual(alikeGroups(rows).map(({ id, rows }) => [id, rows.map(({ index }) => index)]), [[1, [1, 3, 7]]])
+})
+
+test('a number alone that only AI calls a title is listed unticked, and stays out of the book', () => {
+  const paragraphs = [['山谷', 1], ['21', 0], ['細雨落在屋簷，久久不停。', 0], ['木橋', 0], ['22', 2], ['樹影在水上。', 0]].map(([text, headingLevel], index) => ({ index, text, headingLevel, inTable: false, styleName: '' }))
+  const { candidates, labels } = reviewTitles(paragraphs, [{ index: 1, role: 'h1' }, { index: 3, role: 'h2' }], false)
+  assert.deepEqual(candidates.map(({ index, isHeading }) => [index, isHeading]), [[0, true], [1, false], [3, true], [4, true]])
+  assert.equal(labels.find(({ index }) => index === 1).role, 'body')
 })
