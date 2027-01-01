@@ -177,6 +177,21 @@ test('making the EPUB that is cancelled keeps the answers of AI', async (t) => {
   assert.equal(sent.length, length)
 })
 
+test('the package is told whether the author picked the levels that start a page', async (t) => {
+  const book = await start(t)
+  contents = new Set([0])
+  await book.runRead()
+  await until(() => !book.pictures.count.value)
+  await book.runBuild()
+  const suggested = book.headings.splitLevels.value
+  assert.deepEqual([built[0].options.splitLevels, built[0].options.isSplitChosen], [suggested, false])
+  book.headings.splitLevels.value = suggested
+  await book.runBuild()
+  assert.deepEqual([built[1].options.splitLevels, built[1].options.isSplitChosen], [suggested, true])
+  await book.runRead()
+  assert.equal(book.headings.isSplitChosen.value, false)
+})
+
 test('waiting for AI can be given up without stopping it', async (t) => {
   const book = await start(t)
   contents = new Set([0])

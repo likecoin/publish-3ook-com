@@ -169,9 +169,12 @@ test('inEnglish says which letters print lacks, and what may be a running head',
   const missing = inEnglish(item('letters-missing', '有 2 個字在 PDF 印成空白方格（字型沒有這個字），沒有放入 EPUB，請核對原來是甚麼字', 'PDF 第 5 頁：「牧人〔字〕過橋」'))
   assert.match(missing.message, /^2 letters are printed as empty boxes/)
   assert.equal(missing.detail, 'PDF page 5: 「牧人〔字〕過橋」')
-  const heads = inEnglish(item('heads-kept', '有 1 組文字在連續幾頁的同一位置重複，可能是書眉，也可能是欄目名，已保留在正文，請核對', '「山谷」：PDF 第 5、6 頁'))
+  const heads = inEnglish(item('heads-kept', '有 1 組文字在幾頁重複，可能是書眉，也可能是欄目名，已保留在正文，請核對', '「山谷」：PDF 第 5、6 頁'))
   assert.match(heads.message, /^1 pieces of text/)
   assert.equal(heads.detail, '「山谷」: PDF page 5, 6')
+  const large = inEnglish(item('heads-large', '有 2 組文字比正文大，在多頁的同一位置重複，已當作書眉，沒有放入 EPUB，請核對；如是欄目名，請自行補回', '「默想」：PDF 第 5、6、8、9 頁'))
+  assert.match(large.message, /^2 pieces of text in larger type/)
+  assert.equal(large.detail, '「默想」: PDF page 5, 6, 8, 9')
 })
 
 test('inEnglish knows every code of the converter', async () => {
@@ -249,4 +252,35 @@ test('inEnglish tells why a cover inside the book is kept, and what is drawn or 
 test('inEnglish tells of title lines that are there twice, and of openings kept as text for their long words', () => {
   assert.match(inEnglish(item('title-line-twice', '書名頁有 2 行文字在 INDD 出現兩次，PDF 只印一次，EPUB 已照 INDD 保留，請核對')).message, /^2 lines of the title page/)
   assert.equal(inEnglish(item('opener-unsure', '有 1 頁章首頁可能是整頁設計，未能確定，已用文字標題，請核對', 'PDF 第 7 頁：圖上的引言較長')).detail, 'PDF page 7: the opening words over the picture are long')
+})
+
+test('inEnglish tells of background patterns and of notes left in the text', () => {
+  const { message, detail } = inEnglish(item('pattern-left-out', '有 48 字是底紋：字極小或鋪滿整頁，顏色又跟底色很接近，印刷時不是給人閱讀的，沒有放入 EPUB，請按頁碼核對', 'PDF 第 7 頁：48 字'))
+  assert.match(message, /^48 characters are a background pattern/)
+  assert.equal(detail, 'PDF page 7: 48 characters')
+  assert.match(inEnglish(item('pattern-unsure', '有 9 字可能是底紋，未能確定，仍保留在 EPUB，請按頁碼核對；如是底紋，請自行刪去')).message, /^9 characters may be a background pattern/)
+  assert.match(inEnglish(item('typed-notes-unlinked', '有 3 段文字像註釋，但未能連到註號，仍在正文，請核對')).message, /^3 paragraphs look like notes/)
+})
+
+test('inEnglish tells of pages that AI did not look at', () => {
+  const { message, detail } = inEnglish(item('pictures-unasked', '有 2 頁未經 AI 判斷，圖沒有放入 EPUB，請按頁碼核對；如需要，請自行補圖', 'PDF 第 4 頁：圖片\nPDF 第 5 頁：圖形或標誌\nPDF 第 6 頁：細小圖形\nPDF 第 9 頁：標誌'))
+  assert.match(message, /^AI did not look at 2 pages/)
+  assert.equal(detail, 'PDF page 4: a picture\nPDF page 5: a drawing or a logo\nPDF page 6: a small drawing\nPDF page 9: a logo')
+})
+
+test('inEnglish tells of pale pictures and the pages that have only one', () => {
+  const pages = inEnglish(item('figure-pages', '有 2 頁只有淡色插圖、沒有正文，已收入整頁', 'PDF 第 4、9 頁'))
+  assert.match(pages.message, /^2 pages have only a pale drawing/)
+  assert.equal(pages.detail, 'PDF page 4, 9')
+  assert.match(inEnglish(item('pictures-pale', '有 3 幅淡色的圖是襯底（在正文後面，或鋪滿沒有正文的頁），沒有放入 EPUB；如需要，請自行補圖')).message, /^3 pale pictures are backgrounds/)
+  const pale = inEnglish(item('pictures-pale-chosen', '有 2 幅淡色的圖 AI 認為是圖片，但看來是襯底（在正文後面，或鋪滿沒有正文的頁），沒有放入 EPUB，請按頁碼核對；如需要，請自行補圖', 'PDF 第 4 頁：約佔版面 35%\nPDF 第 9 頁：約佔版面 8%'))
+  assert.match(pale.message, /^AI took 2 pale images for pictures/)
+  assert.equal(pale.detail, 'PDF page 4: about 35% of the page\nPDF page 9: about 8% of the page')
+  const again = inEnglish(item('pictures-repeated', '有 3 個圖案 AI 認為是圖片，但在其他頁的同一位置重複出現，已當作裝飾，沒有放入 EPUB，請按頁碼核對；如需要，請自行補圖', 'PDF 第 7 頁：約佔版面 12%'))
+  assert.match(again.message, /^AI took 3 designs for pictures/)
+  assert.equal(again.detail, 'PDF page 7: about 12% of the page')
+})
+
+test('inEnglish tells of a book without a title page', () => {
+  assert.match(inEnglish(item('title-page-unfound', '書內沒有書名頁，如需要請自行加上')).message, /^The book has no title page/)
 })

@@ -217,6 +217,8 @@ export function useHeadingReview(progress: Ref<string>) {
     get: () => [...new Set([levels.value[0] ?? 1, ...(splitChoice.value ?? suggestedSplit.value)])].sort(),
     set: (levels: SplitLevel[]) => { splitChoice.value = levels },
   })
+  /** Whether the author picked those levels, which then hold for every title of them. */
+  const isSplitChosen = computed(() => splitChoice.value !== null)
 
   function setRoles(indexes: number[], role: Role) {
     generation.bump()
@@ -311,6 +313,6 @@ export function useHeadingReview(progress: Ref<string>) {
 
   return {
     reset, runAi, stopAi: () => { controller?.abort() }, isAiDue, setRole: (index: number, role: Role) => choose([index], role), setRoles: choose, setAll, search, addTitle, joinable, joined, joinNext, part,
-    isTrusted, imprint, listed, rows, main, gaps, aiHeadings, aiFailure, aiResume, levels, navLevels, toldLevels, splitLevels, splitOffered, structure,
+    isTrusted, imprint, listed, rows, main, gaps, aiHeadings, aiFailure, aiResume, levels, navLevels, toldLevels, splitLevels, isSplitChosen, splitOffered, structure,
   }
 }
