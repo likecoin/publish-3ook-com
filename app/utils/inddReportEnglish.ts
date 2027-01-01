@@ -77,9 +77,11 @@ const MESSAGES: Record<string, string> = {
   'address-broken': 'Some web addresses are on two lines in print and may not be whole, so they are not links. Please check',
   'colour-voices': '$1 paragraphs are told apart by another colour and may be someone else speaking. The EPUB sets them in another typeface or in bold. Please check',
   'colour-stress': '$1 paragraphs have words that stand out by their colour, which are bold in the EPUB',
-  'title-page-unfound': 'No title page was found: the text of the book does not have the title and author you typed in. They may be mistyped, or be drawn as shapes. Please check',
+  'title-page-unfound': 'The book has no title page. Please add one if it is needed',
   'font-differs': 'The INDD sets the text in $1 and the PDF in $2, perhaps as a font was replaced when the PDF was made. The EPUB follows the INDD. Please check',
   'picture-words-left': '$1 pictures are not in the EPUB, but the words in them or their captions are in the text. Please check',
+  'pattern-left-out': '$1 characters are a background pattern: very small, or all over the page, in a colour close to the background, and not meant to be read in print. They are not in the EPUB. Please check by page',
+  'pattern-unsure': '$1 characters may be a background pattern. That is not certain, so they are still in the EPUB. Please check by page, and delete them if they are one',
   'contents-order': 'The printed list of contents has $1 entries in another order than the text. The EPUB follows the text. Please check',
   'labels-in-text': 'On $1 pages, labels on pictures are in the text. Please check the pages. Where the picture is in the EPUB as a whole, please delete these words. Where it is missing or not complete, please take the whole picture from the PDF yourself, and then delete them',
   'pictures-halved': 'Only one half of $1 pictures over two pages may be in the EPUB. Please check the pages. If so, please take the whole picture from the PDF yourself, and replace the half in the EPUB with it',
@@ -87,7 +89,8 @@ const MESSAGES: Record<string, string> = {
   'note-marks-unlinked': '$1 small numbers in the text look like the marks of notes, but which notes they belong to could not be told. They are set small, without links. Please check',
   'note-mark-alone': '$1 marks of notes in the text have no note that could be found. They are kept as they are, without links. Please check',
   'letters-missing': '$1 letters are printed as empty boxes in the PDF, as the font does not have them, and are left out of the EPUB. Please check what they should be',
-  'heads-kept': '$1 pieces of text are in the same place on several pages in a row. They may be running heads or the names of columns, and are kept in the text. Please check',
+  'heads-kept': '$1 pieces of text are repeated on two or more pages. They may be running heads or the names of columns, and are kept in the text. Please check',
+  'heads-large': '$1 pieces of text in larger type than the text are in the same place on many pages. They were taken for running heads and are not in the EPUB. Please check. If they are the names of columns, please add them back',
   'titles-joined': '$1 titles are printed on two lines set alike, and were joined into one each. If they are two titles, go back to the step of the titles to part them',
   'subtitles-joined': '$1 titles have a main title and a subtitle that are set differently, and were joined into one each. If they are two titles, go back to the step of the titles to part them',
   'box-moved': 'Text boxes in $1 places are printed before the title of their chapter, and were moved after it. Their text and its order are as they were',
@@ -105,6 +108,7 @@ const MESSAGES: Record<string, string> = {
   'typed-notes-drawn': '$1 note numbers are small drawings in the INDD. They were numbered in order and linked. Please check',
   'typed-notes-loose': '$1 typed notes could not be matched to a single number and are at the end of the chapter. Please check',
   'typed-notes-kept': '$1 typed notes could not be matched to a single number and are kept as they are at the end of the chapter. Please check',
+  'typed-notes-unlinked': '$1 paragraphs look like notes but could not be linked to a mark. They are still in the text. Please check',
   'typed-notes-after': 'Text follows the notes at the end of a chapter in $1 places. It may or may not belong to the last note, and is kept in the text. Please check',
   'grounds-design': 'The shade on nearly every page is part of the page design and is not in the EPUB',
   'grounds-boxed': '$1 shaded paragraphs are in lightly shaded boxes',
@@ -120,6 +124,7 @@ const MESSAGES: Record<string, string> = {
   'title-pages': 'The title page (PDF page $pages) is kept whole as a picture, as its title and art are one design',
   'title-page-lacks': 'The text of the title page lacks the book title, which may be drawn as a shape. Please add it',
   'pdf-only-picture': 'Pictures on $1 pages of the PDF are not in the EPUB. Please check the pages, and add the pictures if needed',
+  'pictures-unasked': 'AI did not look at $1 pages. Their pictures are not in the EPUB. Please check the pages, and add the pictures if needed',
   'captions-in-text': '$1 captions set among the text were put under their pictures, by how they are set and where they stand',
   'captions-unsure': '$1 paragraphs are set like captions, but which picture they belong to is not certain. They stay in the text. Please check',
   'caption-unbound': '$1 captions have no picture that could be told to be theirs. They stay in the text. Please check the places of the pictures and the captions',
@@ -131,7 +136,10 @@ const MESSAGES: Record<string, string> = {
   'pictures-overruled': 'AI took $1 pictures for decoration or was not sure of them, but they look like photographs or have captions, so they are in the EPUB. Please check, and delete them if they are not needed',
   'pictures-alike': '$1 pictures recur on several pages where AI judged them differently. They are now treated alike. Please check',
   'pictures-outside': '$1 pages before the text or after the imprint are nearly one colour without words, probably endpapers, and are not in the EPUB. Add them if needed',
-  'pictures-pale': '$1 pale pictures are on pages without running text, probably as backgrounds, and are not in the EPUB. Add them if needed',
+  'figure-pages': '$1 pages have only a pale drawing and no text, and are in the EPUB as whole pages',
+  'pictures-pale': '$1 pale pictures are backgrounds, behind the text or all over a page without text. They are not in the EPUB. If you need them, please add them',
+  'pictures-pale-chosen': 'AI took $1 pale images for pictures, but they look like backgrounds, behind the text or all over a page without text. They are not in the EPUB. Please check the pages, and add the pictures if needed',
+  'pictures-repeated': 'AI took $1 designs for pictures, but they are in the same place on other pages too, and are treated as decoration. They are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-unsure': '$1 pictures are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-decoration': 'AI took $1 larger designs for decoration. They are not in the EPUB. Please check the pages',
   'decoration-words': 'AI took designs on $1 pages for decoration. They are not in the EPUB but have words in them. Please check, and add them if needed',
@@ -198,6 +206,7 @@ const VARIANTS: Record<string, [words: string, message: string][]> = {
 const PHRASES: [RegExp, string][] = [
   [/起始頁/, 'Starting'],
   [/(\d+) 張/, '$1 pictures'],
+  [/(\d+) 字/, '$1 characters'],
   [/(\d+) 處/, '$1 places'],
   [/之前：INDD 少 (\d+) 頁/, 'before this, the INDD has $1 pages fewer'],
   [/有底色、框線或上下線的方框/, 'Boxes with a shade, a frame or rules'],
@@ -233,6 +242,7 @@ const PHRASES: [RegExp, string][] = [
   [/圖片/, 'a picture'],
   [/圖形或標誌/, 'a drawing or a logo'],
   [/細小圖形/, 'a small drawing'],
+  [/標誌/, 'a logo'],
   [/章名頁/, 'a chapter title page'],
   [/標題旁邊有每頁相同的大字，沒有放入/, 'large words beside the title are the same on every page, and are left out'],
   [/約佔版面 (\d+)%/, 'about $1% of the page'],
@@ -271,6 +281,7 @@ const OVERSET: Wording[] = [
   [/；正文沒有的字句：(?=「)/, '; words that the text lacks: '],
 ]
 const LOST: Wording[] = [[/^刪 (\d+) 字，增 (\d+) 字$/, '$1 characters lost, $2 added']]
+const HEADS: Wording[] = [[/^(「.*」)：PDF 第 ([^ ]+) 頁$/, '$1: PDF page $2'], [/、(?=[^」]*$)/g, ', ']]
 /** What may be in the details of any item. */
 const ANYWHERE: Wording[] = [[/^註釋(?:：|(?=「))/, 'Note: '], [/^⋯⋯另有 (\d+) 處$/, '⋯⋯and $1 more places']]
 const DETAILS: Record<string, Wording[]> = {
@@ -308,7 +319,8 @@ const DETAILS: Record<string, Wording[]> = {
   ],
   'note-mark-alone': [[/、(?=[^「]*，「)/g, ', '], [/，(「.*」)之後$/, ', after $1']],
   'sentence-unjoined': [[/^章名未能確定：/, 'Chapter not known: ']],
-  'heads-kept': [[/^(「.*」)：PDF 第 ([^ ]+) 頁$/, '$1: PDF page $2'], [/、(?=[^」]*$)/g, ', ']],
+  'heads-kept': HEADS,
+  'heads-large': HEADS,
   'unpainted-letters': UNPAINTED,
   'unpainted-unsure': UNPAINTED,
 }

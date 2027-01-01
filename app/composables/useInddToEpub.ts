@@ -358,7 +358,7 @@ export function useInddToEpub() {
         meta: cleanMeta(meta.value),
         structure: headings.structure.value,
         judged: pictures.judged.value,
-        options: { splitLevels: headings.splitLevels.value, navLevel: questions.navLevel.value, isSignedInNav: questions.isSignedInNav.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
+        options: { splitLevels: headings.splitLevels.value, isSplitChosen: headings.isSplitChosen.value, navLevel: questions.navLevel.value, isSignedInNav: questions.isSignedInNav.value, jacket: questions.jacket.value, sceneBreaks: chosen.sceneBreaks && [...chosen.sceneBreaks], pangu: chosen.hasSpacing, hasTextOpeners: chosen.hasTextOpeners },
         signal,
         onProgress: one => isCurrent() && showStage(one),
       })
