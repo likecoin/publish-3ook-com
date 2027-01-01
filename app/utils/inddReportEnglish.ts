@@ -141,6 +141,7 @@ const MESSAGES: Record<string, string> = {
   'pictures-pale-chosen': 'AI took $1 pale images for pictures, but they look like backgrounds, behind the text or all over a page without text. They are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-repeated': 'AI took $1 designs for pictures, but they are in the same place on other pages too, and are treated as decoration. They are not in the EPUB. Please check the pages, and add the pictures if needed',
   'pictures-unsure': '$1 pictures are not in the EPUB. Please check the pages, and add the pictures if needed',
+  'repeated-decoration': '$1 designs are in the same place on other pages too, and are treated as decoration, so they are not in the EPUB',
   'pictures-decoration': 'AI took $1 larger designs for decoration. They are not in the EPUB. Please check the pages',
   'decoration-words': 'AI took designs on $1 pages for decoration. They are not in the EPUB but have words in them. Please check, and add them if needed',
   'text-ground-left': 'Text in $1 places is printed over a design or a frame. The text is in the EPUB, and the design is not. Please check the pages',
